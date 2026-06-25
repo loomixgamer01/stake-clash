@@ -241,7 +241,6 @@ def public_bet(doc: dict, users_cache: dict | None = None, viewer_id: str | None
         "payout": doc.get("payout"),
         "is_draw": doc.get("is_draw", False),
         "is_quickplay": doc.get("is_quickplay", False),
-        "rtp": doc.get("rtp"),
         "house_rake": doc.get("house_rake"),
         "creator_pick_locked": doc.get("creator_choice") is not None,
         "opponent_pick_locked": doc.get("opponent_choice") is not None,

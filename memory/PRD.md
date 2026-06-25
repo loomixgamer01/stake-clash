@@ -65,6 +65,18 @@
 - Tracks `bets_played` and `total_wagered` on the user document for the rigging algorithm.
 - Default routes: landing-after-login is now `/games`. Lobby and Create still exist but are dropped from primary nav.
 
+### Iteration 7 additions (Feb 2026)
+- **Dual lottery period engine** running 24/7:
+  - **Color Prediction** at `/games/color` — 30s rounds, 5s bet lock at the end. Pick from Red (2x), Green (2x), Violet (4.5x), Big (5–9, 2x), Small (0–4, 2x), or any digit 0–9 (9x). Period IDs prefixed `C`.
+  - **Lucky Number** at `/games/number-lottery` — 15s rounds, 5s bet lock. Pick any digit 0–9 (9x). Period IDs prefixed `N`.
+- Both pages include: SSE-synced countdown timer, live picks ticker (real + simulated bot players with fake usernames), period history table (date / time / period#), "How to play" toggleable instructions, "Your bets this period" badges, full-screen result splash on settle.
+- **Realistic 3D rolling cube** — Dice Duel and game pages now use a true CSS 3D cube (`Cube3D` in GamePlay.jsx) that physically rotates on all axes and lands on the correct face. No more digital number flicker.
+- **Game instructions** displayed below the setup card on every quickplay game (`instructions-coin`, `instructions-dice`, `instructions-number`).
+- **Recharge button** in header (`recharge-btn`) → `/wallet`.
+- **Admin Stripe key configurable** via Admin panel (`PUT /api/admin/stripe-key`). Key stored in `db.settings._id=stripe_api_key` and read via `get_stripe_key()` at every Stripe call. UI shows masked key + Configured/Not-configured badge.
+- **Removed `rtp` leak** from `/api/bets/quickplay` and bet payloads — UI scrubbed of all RTP / rigging vocabulary. Admin panel renamed "RTP" → "Payout factor". Admin link no longer in public nav.
+- All endpoints accept `game=color|number` query param: `GET /api/lottery/current`, `POST /api/lottery/bet`, `GET /api/lottery/history`.
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up
