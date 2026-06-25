@@ -291,6 +291,8 @@ async def get_current_user(request: Request) -> dict:
     user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
+    if user.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended. Contact support.")
     return user
 
 
@@ -348,6 +350,31 @@ class LotteryBetIn(BaseModel):
 
 class StripeKeyIn(BaseModel):
     stripe_api_key: str = Field(min_length=8, max_length=400)
+
+
+# Email settings
+class EmailSettingsIn(BaseModel):
+    enabled: bool = True
+    smtp_host: str = Field(min_length=1, max_length=200)
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = Field(min_length=1, max_length=200)
+    smtp_pass: str = Field(min_length=1, max_length=300)
+    from_addr: str = Field(min_length=3, max_length=200)
+    from_name: str = Field(default="CoinClash", max_length=80)
+    use_tls: bool = True
+
+
+class EmailTestIn(BaseModel):
+    to: str = Field(min_length=3, max_length=200)
+
+
+# Admin per-user updates
+class AdminUserUpdateIn(BaseModel):
+    coins_delta: Optional[int] = None  # signed; positive credit, negative debit
+    role: Optional[Literal["user", "admin", "bot"]] = None
+    banned: Optional[bool] = None
+    notes: Optional[str] = Field(default=None, max_length=600)
+    reason: Optional[str] = Field(default=None, max_length=300)
 
 
 # Payment channels & manual recharge
@@ -938,11 +965,8 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
     doc["_id"] = res.inserted_id
     bet_public, winner_id, payout, is_draw = await _settle_bet(doc, bot, opponent_choice, secret)
 
-    # Track user betting profile (for rigging next time)
-    await db.users.update_one(
-        {"_id": user["_id"]},
-        {"$inc": {"bets_played": 1, "total_wagered": payload.stake}},
-    )
+    # VIP wager tracking (also handles tier-upgrade notification/email)
+    await _record_wager(str(user["_id"]), payload.stake)
     # 3-level commission accrual for uplines
     await _record_commission(user, payload.stake, f"quickplay:{payload.game}")
     return {"bet": bet_public}
@@ -2479,6 +2503,20 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
         f"Your ₹{p['amount']} recharge was approved!" + (f" Plus ₹{bonus_credited} first-deposit bonus 🎁" if bonus_credited else ""),
         {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "bonus": bonus_credited},
     )
+    # Email
+    if deposited_user and deposited_user.get("email"):
+        asyncio.create_task(send_email(
+            deposited_user["email"],
+            "Your recharge is in 💰",
+            f"₹{p['amount']} has been credited to your CoinClash balance." + (f" Plus ₹{bonus_credited} first-deposit bonus." if bonus_credited else ""),
+            _email_html(
+                "Recharge approved 💰",
+                f"Hey @{deposited_user.get('username')}, your <b>₹{p['amount']:,}</b> recharge has been credited to your balance." +
+                (f"<br/><br/>🎁 <b>+₹{bonus_credited} first-deposit bonus</b> has also been added on top!" if bonus_credited else ""),
+                "Play now",
+                "/games",
+            ),
+        ))
     # Qualified referral reward for inviter
     if deposited_user:
         try:
@@ -2668,6 +2706,22 @@ async def admin_approve_withdrawal(withdrawal_id: str, payload: WithdrawalDecisi
         f"Your ₹{w['amount']} withdrawal was paid! UTR: {(payload.paid_utr if payload else '—')}",
         {"amount": w["amount"], "upi_id": w["upi_id"]},
     )
+    # Email
+    try:
+        target_user = await db.users.find_one({"_id": ObjectId(w["user_id"])})
+        if target_user and target_user.get("email"):
+            utr = (payload.paid_utr if payload else None) or "—"
+            asyncio.create_task(send_email(
+                target_user["email"],
+                "Your withdrawal was paid 💸",
+                f"Your ₹{w['amount']} withdrawal to {w['upi_id']} has been paid. UTR: {utr}",
+                _email_html(
+                    "Withdrawal paid 💸",
+                    f"Hey @{target_user.get('username')}, your <b>₹{w['amount']:,}</b> withdrawal to <code style=\"background:#1f1f29;padding:2px 6px;border-radius:4px;\">{w['upi_id']}</code> has been paid.<br/><br/>UTR: <b>{utr}</b>",
+                ),
+            ))
+    except Exception:
+        logger.exception("withdrawal email failed")
     await _audit_log(admin, "withdrawal_approve", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]},
                      ip=(request.client.host if request and request.client else None))
     return {"ok": True}
@@ -2945,7 +2999,204 @@ async def _record_wager(user_id: str, amount: int) -> None:
         uid = ObjectId(user_id) if isinstance(user_id, str) else user_id
     except Exception:
         return
+    before = await db.users.find_one({"_id": uid})
+    if not before:
+        return
+    prev_total = int(before.get("total_wagered", 0))
+    prev_tier = _compute_vip_tier(prev_total)
+    new_total = prev_total + int(amount)
+    new_tier = _compute_vip_tier(new_total)
     await db.users.update_one({"_id": uid}, {"$inc": {"bets_played": 1, "total_wagered": int(amount)}})
+    if new_tier["level"] > prev_tier["level"]:
+        # Tier upgrade notification + email
+        await create_notification(
+            str(uid), "vip_tier_upgrade",
+            f"🎉 Tier up! You're now {new_tier['name']} VIP. New perks unlocked.",
+            {"new_tier": new_tier["name"], "level": new_tier["level"]},
+        )
+        if before.get("email"):
+            asyncio.create_task(send_email(
+                before["email"],
+                f"Welcome to {new_tier['name']} VIP",
+                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_total:,} total wagered. New perks are now active.",
+                _email_html(
+                    f"You're {new_tier['name']} VIP 👑",
+                    f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_total:,} total wagered.<br/><br/>"
+                    f"<b>Your new perks:</b><br/>"
+                    f"• Daily bonus multiplier: <b>{new_tier['perks']['daily_bonus_multiplier']}×</b><br/>"
+                    f"• Extra spins per day: <b>+{new_tier['perks']['spin_extra_per_day']}</b><br/>"
+                    f"• Withdraw priority: <b>{'Yes' if new_tier['perks']['withdraw_priority'] else 'Standard'}</b><br/>"
+                    f"Keep playing to climb higher!",
+                ),
+            ))
+
+
+# ---------------------------------------------------------------------------
+# Email notifications (SMTP)
+# ---------------------------------------------------------------------------
+import aiosmtplib
+from email.message import EmailMessage
+
+
+async def get_email_settings() -> dict | None:
+    doc = await db.settings.find_one({"_id": "email"})
+    if not doc or not doc.get("value"):
+        return None
+    return doc["value"]
+
+
+async def set_email_settings(v: dict) -> None:
+    await db.settings.update_one({"_id": "email"}, {"$set": {"value": v}}, upsert=True)
+
+
+async def send_email(to: str, subject: str, body_text: str, body_html: str | None = None) -> bool:
+    cfg = await get_email_settings()
+    if not cfg or not cfg.get("enabled"):
+        return False
+    msg = EmailMessage()
+    msg["From"] = f"{cfg.get('from_name', 'CoinClash')} <{cfg['from_addr']}>"
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg.set_content(body_text)
+    if body_html:
+        msg.add_alternative(body_html, subtype="html")
+    try:
+        await aiosmtplib.send(
+            msg,
+            hostname=cfg["smtp_host"],
+            port=int(cfg.get("smtp_port", 587)),
+            username=cfg["smtp_user"],
+            password=cfg["smtp_pass"],
+            start_tls=bool(cfg.get("use_tls", True)),
+            timeout=20,
+        )
+        return True
+    except Exception:
+        logger.exception("Email send failed to %s", to)
+        return False
+
+
+def _email_html(title: str, body: str, cta_text: str | None = None, cta_url: str | None = None) -> str:
+    cta_html = ""
+    if cta_text and cta_url:
+        cta_html = f'<p style="margin:24px 0;"><a href="{cta_url}" style="background:#eab308;color:#0a0a0f;padding:12px 22px;border-radius:10px;font-weight:700;text-decoration:none;">{cta_text}</a></p>'
+    return f"""<!doctype html><html><body style="background:#0a0a0f;font-family:Roboto,Arial,sans-serif;color:#f1f5f9;padding:24px;margin:0;">
+  <div style="max-width:560px;margin:auto;background:#0e0e13;border-radius:18px;padding:28px;border:1px solid rgba(255,255,255,0.08);">
+    <div style="font-size:11px;letter-spacing:4px;color:#facc15;text-transform:uppercase;font-weight:700;">CoinClash</div>
+    <h1 style="font-size:22px;margin:8px 0 16px;color:#facc15;">{title}</h1>
+    <div style="font-size:14px;line-height:1.6;color:#e2e8f0;">{body}</div>
+    {cta_html}
+    <p style="margin-top:32px;font-size:11px;color:#64748b;">CoinClash · Provably fair gaming arena · Play responsibly.</p>
+  </div></body></html>"""
+
+
+@api.get("/admin/email-settings")
+async def admin_get_email_settings(admin=Depends(get_admin_user)):
+    cfg = await get_email_settings()
+    if not cfg:
+        return {"enabled": False, "smtp_host": "", "smtp_port": 587, "smtp_user": "", "smtp_pass_set": False, "from_addr": "", "from_name": "CoinClash", "use_tls": True}
+    return {**cfg, "smtp_pass_set": bool(cfg.get("smtp_pass")), "smtp_pass": ""}
+
+
+@api.put("/admin/email-settings")
+async def admin_set_email_settings(payload: EmailSettingsIn, admin=Depends(get_admin_user)):
+    # Preserve existing password if user submits blank
+    current = await get_email_settings() or {}
+    new_pass = payload.smtp_pass.strip() or current.get("smtp_pass", "")
+    if not new_pass:
+        raise HTTPException(status_code=400, detail="SMTP password required")
+    cfg = payload.model_dump()
+    cfg["smtp_pass"] = new_pass
+    await set_email_settings(cfg)
+    return {"ok": True}
+
+
+@api.post("/admin/email-test")
+async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
+    ok = await send_email(payload.to, "CoinClash test email",
+                          "If you received this, SMTP is configured correctly.",
+                          _email_html("SMTP works ✅", "If you received this, your SMTP settings are configured correctly."))
+    if not ok:
+        raise HTTPException(status_code=400, detail="Send failed — check SMTP settings and logs")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Admin: per-user editor
+# ---------------------------------------------------------------------------
+@api.get("/admin/users/{user_id}")
+async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    # recent bets count
+    bets_count = await db.bets.count_documents({"$or": [{"creator_id": str(u["_id"])}, {"joiner_id": str(u["_id"])}]})
+    lottery_count = await db.lottery_bets.count_documents({"user_id": str(u["_id"])})
+    recharges = await db.manual_payments.count_documents({"user_id": str(u["_id"]), "status": "approved"})
+    withdrawals = await db.withdrawals.count_documents({"user_id": str(u["_id"]), "status": "approved"})
+    return {
+        "id": str(u["_id"]),
+        "email": u["email"],
+        "username": u["username"],
+        "role": u.get("role", "user"),
+        "coins": u.get("coins", 0),
+        "wins": u.get("wins", 0),
+        "losses": u.get("losses", 0),
+        "total_wagered": u.get("total_wagered", 0),
+        "bets_played": u.get("bets_played", 0),
+        "lottery_bets": lottery_count,
+        "pvp_bets": bets_count,
+        "recharges_count": recharges,
+        "withdrawals_count": withdrawals,
+        "referral_code": u.get("referral_code"),
+        "referred_by": u.get("referred_by_username"),
+        "qualified_referrals_count": u.get("qualified_referrals_count", 0),
+        "commission_earned_total": u.get("commission_earned_total", 0),
+        "first_deposit_bonus_received": bool(u.get("first_deposit_bonus_received")),
+        "first_deposit_bonus_expired": bool(u.get("first_deposit_bonus_expired")),
+        "first_deposit_bonus_amount": u.get("first_deposit_bonus_amount", 0),
+        "banned": bool(u.get("banned")),
+        "notes": u.get("admin_notes", ""),
+        "created_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
+    }
+
+
+@api.put("/admin/users/{user_id}")
+async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: Request = None, admin=Depends(get_admin_user)):
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    sets, incs = {}, {}
+    if payload.coins_delta is not None:
+        incs["coins"] = int(payload.coins_delta)
+    if payload.role is not None:
+        sets["role"] = payload.role
+    if payload.banned is not None:
+        sets["banned"] = bool(payload.banned)
+    if payload.notes is not None:
+        sets["admin_notes"] = payload.notes
+    update = {}
+    if sets:
+        update["$set"] = sets
+    if incs:
+        update["$inc"] = incs
+    if update:
+        await db.users.update_one({"_id": u["_id"]}, update)
+    await _audit_log(admin, "user_update", {
+        "user_id": user_id, "coins_delta": payload.coins_delta, "role": payload.role,
+        "banned": payload.banned, "reason": payload.reason,
+    }, ip=(request.client.host if request and request.client else None))
+    if payload.coins_delta:
+        await create_notification(user_id, "admin_adjustment",
+            f"Admin {'credited' if payload.coins_delta > 0 else 'debited'} ₹{abs(payload.coins_delta)} to your balance" + (f" ({payload.reason})" if payload.reason else ""),
+            {"amount": payload.coins_delta, "reason": payload.reason})
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------

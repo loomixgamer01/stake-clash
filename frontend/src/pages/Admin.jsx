@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -185,6 +185,8 @@ export default function Admin() {
       <PaymentChannelsAdmin />
       <ManualPaymentsAdmin />
       <FirstDepositBonusAdmin />
+      <EmailSettingsAdmin />
+      <UserEditorAdmin />
       <WithdrawalsAdmin />
       <AuditLogsAdmin />
     </div>
@@ -785,6 +787,225 @@ function FirstDepositBonusAdmin() {
       </div>
       <button onClick={save} disabled={busy} data-testid="fdb-save"
               className="btn-gold mt-4 px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save"}</button>
+    </div>
+  );
+}
+
+
+function EmailSettingsAdmin() {
+  const [cfg, setCfg] = useState(null);
+  const [pwd, setPwd] = useState("");
+  const [test, setTest] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try { const r = await api.get("/admin/email-settings"); setCfg(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    if (!cfg) return;
+    setBusy(true);
+    try {
+      await api.put("/admin/email-settings", {
+        enabled: !!cfg.enabled,
+        smtp_host: cfg.smtp_host,
+        smtp_port: Number(cfg.smtp_port) || 587,
+        smtp_user: cfg.smtp_user,
+        smtp_pass: pwd, // empty means keep existing
+        from_addr: cfg.from_addr,
+        from_name: cfg.from_name || "CoinClash",
+        use_tls: !!cfg.use_tls,
+      });
+      toast.success("Email settings saved");
+      setPwd(""); load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+  const sendTest = async () => {
+    if (!test.trim()) return toast.error("Enter a recipient");
+    try { await api.post("/admin/email-test", { to: test.trim() }); toast.success("Test email sent"); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  if (!cfg) return null;
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-email-settings">
+      <div className="flex items-center gap-2 mb-4">
+        <Mail className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Email notifications (SMTP)</h2>
+        <span className="ml-auto text-xs">
+          {cfg.enabled
+            ? <span className="text-emerald-300">enabled</span>
+            : <span className="text-slate-400">disabled</span>}
+        </span>
+      </div>
+      <p className="text-xs text-slate-400 mb-4">
+        Used for: recharge approved, withdrawal paid, VIP tier upgrade. Any SMTP provider works — Gmail App Password, Resend, AWS SES, etc.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="SMTP host" value={cfg.smtp_host} onChange={(v) => setCfg({ ...cfg, smtp_host: v })} testid="email-host" />
+        <Field label="SMTP port" type="number" value={cfg.smtp_port} onChange={(v) => setCfg({ ...cfg, smtp_port: v })} testid="email-port" />
+        <Field label="SMTP user" value={cfg.smtp_user} onChange={(v) => setCfg({ ...cfg, smtp_user: v })} testid="email-user" />
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">
+            SMTP password {cfg.smtp_pass_set && <span className="text-emerald-400 normal-case">· stored</span>}
+          </label>
+          <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)}
+                 placeholder={cfg.smtp_pass_set ? "•••••••• (leave blank to keep)" : ""}
+                 data-testid="email-pass"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500" />
+        </div>
+        <Field label="From address" value={cfg.from_addr} onChange={(v) => setCfg({ ...cfg, from_addr: v })} testid="email-from" />
+        <Field label="From name" value={cfg.from_name} onChange={(v) => setCfg({ ...cfg, from_name: v })} testid="email-from-name" />
+        <label className="inline-flex items-center gap-2 text-sm cursor-pointer mt-2">
+          <input type="checkbox" checked={!!cfg.enabled} onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })} data-testid="email-enabled" className="w-4 h-4" />
+          <span>Enabled</span>
+        </label>
+        <label className="inline-flex items-center gap-2 text-sm cursor-pointer mt-2">
+          <input type="checkbox" checked={!!cfg.use_tls} onChange={(e) => setCfg({ ...cfg, use_tls: e.target.checked })} data-testid="email-tls" className="w-4 h-4" />
+          <span>STARTTLS (port 587)</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-5">
+        <button onClick={save} disabled={busy} data-testid="email-save" className="btn-gold px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save settings"}</button>
+        <input type="email" value={test} onChange={(e) => setTest(e.target.value)} placeholder="test@email.com"
+               data-testid="email-test-input"
+               className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-yellow-500" />
+        <button onClick={sendTest} data-testid="email-test-btn" className="px-4 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Send test</button>
+      </div>
+    </div>
+  );
+}
+
+function UserEditorAdmin() {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState([]);
+  const [editing, setEditing] = useState(null);
+
+  const search = async () => {
+    if (!q.trim()) return;
+    try { const r = await api.get(`/admin/users/search?q=${encodeURIComponent(q.trim())}`); setResults(r.data.users); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  const open = async (uid) => {
+    try { const r = await api.get(`/admin/users/${uid}`); setEditing(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-user-editor">
+      <div className="flex items-center gap-2 mb-4">
+        <UserCog className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">User accounts</h2>
+      </div>
+      <div className="flex gap-2 mb-4">
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()}
+               placeholder="search by username / email / referral code"
+               data-testid="ue-search"
+               className="flex-1 bg-black/40 border border-white/10 rounded-lg px-4 py-2 text-sm outline-none focus:border-yellow-500" />
+        <button onClick={search} data-testid="ue-search-btn" className="px-4 py-2 rounded-md text-xs border border-white/10 text-slate-300 hover:bg-white/5 inline-flex items-center gap-2">
+          <Search className="w-3.5 h-3.5" /> Search
+        </button>
+      </div>
+      {results.length > 0 && (
+        <div className="space-y-1 mb-4">
+          {results.map((u) => (
+            <button key={u.id} onClick={() => open(u.id)} className="w-full text-left p-2 rounded-md border border-white/5 hover:bg-white/5 flex items-center justify-between text-sm">
+              <span>@{u.username} · {u.email}</span>
+              <span className="text-xs text-yellow-300">{u.referral_code}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {editing && <UserEditorModal user={editing} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function UserEditorModal({ user, onClose, onSaved }) {
+  const [coinsDelta, setCoinsDelta] = useState(0);
+  const [reason, setReason] = useState("");
+  const [role, setRole] = useState(user.role);
+  const [banned, setBanned] = useState(user.banned);
+  const [notes, setNotes] = useState(user.notes || "");
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put(`/admin/users/${user.id}`, {
+        coins_delta: coinsDelta ? Number(coinsDelta) : null,
+        role: role !== user.role ? role : null,
+        banned: banned !== user.banned ? banned : null,
+        notes,
+        reason: reason || null,
+      });
+      toast.success("User updated");
+      onSaved();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur flex items-center justify-center p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" data-testid="ue-modal">
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500">User</div>
+            <h3 className="font-heading text-2xl font-black mt-0.5">@{user.username}</h3>
+            <div className="text-xs text-slate-400 mt-0.5">{user.email} · UID {user.id.slice(-6).toUpperCase()}</div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white"><XCircle className="w-5 h-5" /></button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
+          <Stat label="Balance" value={`₹${user.coins.toLocaleString()}`} accent="text-yellow-300" />
+          <Stat label="Wagered" value={`₹${user.total_wagered.toLocaleString()}`} />
+          <Stat label="Bets" value={user.bets_played} />
+          <Stat label="Wins / Losses" value={`${user.wins} / ${user.losses}`} />
+          <Stat label="Recharges" value={user.recharges_count} />
+          <Stat label="Withdraws" value={user.withdrawals_count} />
+          <Stat label="Referral code" value={user.referral_code || "—"} />
+          <Stat label="Referred by" value={user.referred_by || "—"} />
+          <Stat label="Qualified ref" value={user.qualified_referrals_count} />
+          <Stat label="Commission" value={`₹${user.commission_earned_total.toLocaleString()}`} />
+          <Stat label="First-dep bonus" value={user.first_deposit_bonus_received ? `received ₹${user.first_deposit_bonus_amount}` : user.first_deposit_bonus_expired ? "expired" : "eligible"} />
+          <Stat label="Joined" value={new Date(user.created_at).toLocaleDateString()} />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Adjust balance (₹)" type="number" value={coinsDelta} onChange={(v) => setCoinsDelta(v)} testid="ue-coins-delta" />
+          <Field label="Reason (shown in notification)" value={reason} onChange={(v) => setReason(v)} testid="ue-reason" />
+          <SelectField label="Role" value={role} onChange={setRole}
+                       options={[["user", "User"], ["admin", "Admin"]]} testid="ue-role" />
+          <div className="flex items-end">
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={banned} onChange={(e) => setBanned(e.target.checked)} data-testid="ue-banned" className="w-4 h-4" />
+              <span className="text-red-300">Suspended (banned)</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Admin notes</label>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
+                    data-testid="ue-notes"
+                    className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-yellow-500" />
+        </div>
+
+        <div className="flex gap-2 mt-5">
+          <button onClick={save} disabled={busy} data-testid="ue-save" className="btn-gold px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save changes"}</button>
+          <button onClick={onClose} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, accent }) {
+  return (
+    <div className="p-3 rounded-lg bg-black/30 border border-white/5">
+      <div className="text-[9px] uppercase tracking-widest text-slate-500">{label}</div>
+      <div className={`text-sm font-bold mt-0.5 ${accent || "text-slate-100"}`}>{value}</div>
     </div>
   );
 }
