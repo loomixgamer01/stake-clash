@@ -16,7 +16,7 @@ export default function BetDetail() {
   const [err, setErr] = useState("");
   const [number, setNumber] = useState(50);
   const [busy, setBusy] = useState(false);
-  const reveal = params.get("reveal") === "1";
+  const [reveal, setReveal] = useState(params.get("reveal") === "1");
 
   const load = useCallback(async () => {
     try {
@@ -29,8 +29,12 @@ export default function BetDetail() {
 
   useLiveEvents((ev) => {
     if (["bet_updated", "bet_settled"].includes(ev.type) && ev.payload?.id === id) {
+      if (ev.type === "bet_settled" && ev.payload?.status === "completed") {
+        setReveal(true);
+        window.history.replaceState(null, "", `/bet/${id}?reveal=1`);
+        refresh();
+      }
       load();
-      if (ev.type === "bet_settled") refresh();
     }
   });
 
@@ -76,7 +80,7 @@ export default function BetDetail() {
       await refresh();
       setBet(data.bet);
       if (data.bet.status === "completed") {
-        // reveal animation handled by the state change
+        setReveal(true);
         window.history.replaceState(null, "", `/bet/${id}?reveal=1`);
       } else {
         toast.success("Pick locked in — waiting for opponent");

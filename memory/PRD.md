@@ -40,6 +40,14 @@
 - Pagination on `/notifications` (15 per page, "Load more") and `/history` (15 per page, "Load more").
 - Lobby optimistic insertion/removal/update from SSE — no full refetch flash on `bet_created`, `bet_settled`, `bet_cancelled`.
 
+### Iteration 4 additions
+- **Quick Play vs house bot** — solo play instantly. Endpoint `POST /api/bets/quickplay`. Modal dialog in lobby (`quickplay-btn` + `quickplay-modal`).
+- **Currency: 1 coin = ₹1 (INR)** — Stripe checkout charges INR; all UI uses ₹ with Indian number format. Coin packs: ₹100 / ₹500 / ₹1000 / ₹5000 with bonus tiers.
+- **Number Guess: invite-then-pick flow** — creator must invite a specific player. Invitee accepts (`/accept`), then both submit numbers (`/pick`). Picks are masked from each other during picking phase for fairness.
+- **Configurable RTP (default 0.98)** — winner gets `floor(stake * 2 * rtp)`; house takes `stake * 2 * (1 - rtp)` as rake. Draws refund both with no rake.
+- **Admin panel** at `/admin` (role=admin only): editable RTP, live stats, recent bets, `Seed demos` button.
+- **House bot ("@house")** seeded at startup with 4 open coinflip bets, auto-replenishes after each join.
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up
