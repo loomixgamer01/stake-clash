@@ -184,6 +184,7 @@ export default function Admin() {
       <InviteTreeBrowser />
       <PaymentChannelsAdmin />
       <ManualPaymentsAdmin />
+      <FirstDepositBonusAdmin />
       <WithdrawalsAdmin />
       <AuditLogsAdmin />
     </div>
@@ -700,6 +701,90 @@ function AuditLogsAdmin() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+
+function FirstDepositBonusAdmin() {
+  const [cfg, setCfg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try { const r = await api.get("/admin/first-deposit-bonus"); setCfg(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put("/admin/first-deposit-bonus", {
+        enabled: cfg.enabled,
+        percent: Number(cfg.percent),
+        min_deposit: Number(cfg.min_deposit),
+        max_bonus: Number(cfg.max_bonus),
+      });
+      toast.success("First-deposit bonus updated");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+  if (!cfg) return null;
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-first-deposit-bonus">
+      <div className="flex items-center gap-2 mb-4">
+        <Gift className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">First-deposit bonus</h2>
+        <span className="ml-auto text-xs">
+          {cfg.enabled
+            ? <span className="text-emerald-300">enabled</span>
+            : <span className="text-slate-400">disabled</span>}
+        </span>
+      </div>
+      <p className="text-xs text-slate-400 mb-4">
+        Applied automatically when an admin approves the user's <b>first manual recharge</b>.
+        Formula: <code className="text-yellow-300">bonus = min(amount × percent%, max_bonus)</code>.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Bonus %</label>
+          <input type="number" min="0" max="500" value={cfg.percent}
+                 onChange={(e) => setCfg({ ...cfg, percent: e.target.value })}
+                 data-testid="fdb-percent"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500" />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Min deposit (₹)</label>
+          <input type="number" min="1" value={cfg.min_deposit}
+                 onChange={(e) => setCfg({ ...cfg, min_deposit: e.target.value })}
+                 data-testid="fdb-min"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500" />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Max bonus (₹)</label>
+          <input type="number" min="1" value={cfg.max_bonus}
+                 onChange={(e) => setCfg({ ...cfg, max_bonus: e.target.value })}
+                 data-testid="fdb-max"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500" />
+        </div>
+        <div className="flex items-end">
+          <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={cfg.enabled}
+                   onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })}
+                   data-testid="fdb-enabled"
+                   className="w-4 h-4" />
+            <span>Enabled</span>
+          </label>
+        </div>
+      </div>
+      <div className="mt-4 p-3 rounded-lg bg-black/30 border border-yellow-500/20 text-xs">
+        Preview: A user who deposits <b className="text-yellow-300">₹500</b> will receive{" "}
+        <b className="text-emerald-300">
+          ₹{Math.min(Math.round(500 * Number(cfg.percent || 0) / 100), Number(cfg.max_bonus || 0)).toLocaleString()}
+        </b>{" "}
+        bonus.
+      </div>
+      <button onClick={save} disabled={busy} data-testid="fdb-save"
+              className="btn-gold mt-4 px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save"}</button>
     </div>
   );
 }

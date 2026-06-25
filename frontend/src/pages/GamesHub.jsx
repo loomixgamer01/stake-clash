@@ -68,9 +68,9 @@ export default function GamesHub() {
           <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2">Pick a game</h1>
           <p className="text-slate-400 mt-2 text-sm">24/7 timed rounds + instant matches. Provably fair, real money rewards.</p>
         </div>
-        <div className="text-right">
-          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
-          <div className="font-mono text-3xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
+        <div className="clay-gold px-6 py-4 min-w-[220px]">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 font-bold">Balance</div>
+          <div className="font-heading text-3xl text-yellow-200 font-black mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
       </div>
 
@@ -86,19 +86,21 @@ export default function GamesHub() {
               key={g.id}
               to={g.to}
               data-testid={`game-tile-${g.id}`}
-              className="group relative card-surface rounded-2xl p-7 overflow-hidden hover:border-yellow-500/40 transition-all"
+              className="clay group relative p-7 overflow-hidden transition-transform hover:-translate-y-1 active:scale-95"
             >
               <div className={`absolute -top-20 -right-20 w-56 h-56 rounded-full bg-gradient-to-br ${g.accent} blur-3xl opacity-60 group-hover:opacity-100 transition-opacity`} />
               <div className="relative z-10">
                 <div className="flex items-start justify-between">
-                  <Icon className={`w-9 h-9 ${g.iconColor} mb-4`} strokeWidth={1.6} />
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-widest px-2 py-1 rounded-full bg-black/40 border border-white/10 text-slate-300">
+                  <div className="clay-chip w-14 h-14 flex items-center justify-center">
+                    <Icon className={`w-7 h-7 ${g.iconColor}`} strokeWidth={1.8} />
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-1 rounded-full bg-black/40 border border-white/10 text-slate-300">
                     <Clock className="w-3 h-3" /> {g.badge}
                   </span>
                 </div>
-                <h2 className="font-heading text-2xl font-black">{g.title}</h2>
+                <h2 className="font-heading text-2xl font-black mt-4">{g.title}</h2>
                 <p className="text-slate-400 text-sm mt-2">{g.tagline}</p>
-                <div className="mt-6 inline-flex items-center gap-2 text-yellow-400 font-mono text-xs uppercase tracking-widest">
+                <div className="mt-6 inline-flex items-center gap-2 text-yellow-400 text-xs uppercase tracking-widest font-bold">
                   Play <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </div>

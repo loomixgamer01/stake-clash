@@ -26,10 +26,10 @@ export default function Landing() {
             Stake. Flip. <span className="text-yellow-400">Win.</span>
           </h1>
           <p className="mt-6 text-slate-300 text-lg max-w-md leading-relaxed">
-            Challenge anyone to a coin flip or a number guess. Wager virtual coins, settle in seconds, take the pot.
+            Challenge anyone to a coin flip or a number guess. Wager real ₹, settle in seconds, take the pot.
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
-            <Link to="/register" data-testid="hero-cta" className="btn-gold px-8 py-4 rounded-md text-sm">Get 1,000 free coins</Link>
+            <Link to="/register" data-testid="hero-cta" className="btn-gold px-8 py-4 rounded-md text-sm">Get ₹1,000 free</Link>
             <Link to="/login" className="px-6 py-4 rounded-md text-sm border border-white/15 text-slate-200 hover:bg-white/5 transition-colors">I have an account</Link>
           </div>
           <div className="mt-12 grid grid-cols-3 gap-4 max-w-md">
@@ -45,7 +45,7 @@ export default function Landing() {
             <div className="relative z-10 space-y-6">
               <Feature icon={<Coins className="w-5 h-5" />} title="Coin Flip" desc="Pick heads or tails. Server flips. 2× the stake to the winner." />
               <Feature icon={<Dices className="w-5 h-5" />} title="Number Guess" desc="Both guess 1–100, closest to the secret takes the pot." />
-              <Feature icon={<Sparkles className="w-5 h-5" />} title="Top up via Stripe" desc="Buy coin packs anytime. Test mode supported out of the box." />
+              <Feature icon={<Sparkles className="w-5 h-5" />} title="Top up via UPI / Card" desc="Instant deposits with Manual UPI or Stripe — first recharge bonus included." />
             </div>
           </div>
         </div>

@@ -55,7 +55,7 @@ export default function PaymentSuccess() {
           <>
             <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-4" />
             <h1 className="font-heading text-3xl font-black" data-testid="payment-success-title">Payment received</h1>
-            <p className="text-slate-300 mt-3">+<span className="font-mono text-yellow-400 font-bold">{state.coins}</span> coins added to your wallet.</p>
+            <p className="text-slate-300 mt-3">+<span className="font-mono text-yellow-400 font-bold">₹{state.coins}</span> added to your balance.</p>
           </>
         )}
         {state.status === "expired" && (

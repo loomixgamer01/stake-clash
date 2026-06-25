@@ -144,6 +144,28 @@ async def set_stripe_key(value: str) -> bool:
     return True
 
 
+# First-deposit bonus settings ----
+DEFAULT_FIRST_DEPOSIT_BONUS = {"enabled": True, "percent": 50.0, "min_deposit": 100, "max_bonus": 500}
+
+
+async def get_first_deposit_bonus() -> dict:
+    doc = await db.settings.find_one({"_id": "first_deposit_bonus"})
+    if not doc or "value" not in doc:
+        return dict(DEFAULT_FIRST_DEPOSIT_BONUS)
+    v = doc["value"]
+    return {
+        "enabled": bool(v.get("enabled", True)),
+        "percent": float(v.get("percent", 50)),
+        "min_deposit": int(v.get("min_deposit", 100)),
+        "max_bonus": int(v.get("max_bonus", 500)),
+    }
+
+
+async def set_first_deposit_bonus(payload: dict) -> dict:
+    await db.settings.update_one({"_id": "first_deposit_bonus"}, {"$set": {"value": payload}}, upsert=True)
+    return payload
+
+
 async def get_bot_user() -> dict:
     bot = await db.users.find_one({"email": BOT_EMAIL})
     if not bot:
@@ -367,6 +389,13 @@ class WithdrawalIn(BaseModel):
 class WithdrawalDecisionIn(BaseModel):
     note: Optional[str] = Field(default=None, max_length=400)
     paid_utr: Optional[str] = Field(default=None, max_length=64)
+
+
+class FirstDepositBonusIn(BaseModel):
+    enabled: bool = True
+    percent: float = Field(default=50, ge=0, le=500)
+    min_deposit: int = Field(default=100, ge=1)
+    max_bonus: int = Field(default=500, ge=1)
 
 
 # ---------------------------------------------------------------------------
@@ -1206,6 +1235,24 @@ async def admin_set_settings(payload: SettingsIn, user=Depends(get_admin_user)):
 async def admin_set_stripe_key(payload: StripeKeyIn, user=Depends(get_admin_user)):
     await set_stripe_key(payload.stripe_api_key.strip())
     return {"ok": True, "stripe_configured": True}
+
+
+@api.get("/promotions/first-deposit-bonus")
+async def public_first_deposit_bonus(user=Depends(get_current_user)):
+    """Show banner + estimate to users on the wallet page."""
+    cfg = await get_first_deposit_bonus()
+    already = bool(user.get("first_deposit_bonus_received"))
+    return {**cfg, "already_received": already}
+
+
+@api.get("/admin/first-deposit-bonus")
+async def admin_get_first_deposit_bonus(admin=Depends(get_admin_user)):
+    return await get_first_deposit_bonus()
+
+
+@api.put("/admin/first-deposit-bonus")
+async def admin_set_first_deposit_bonus(payload: FirstDepositBonusIn, admin=Depends(get_admin_user)):
+    return await set_first_deposit_bonus(payload.model_dump())
 
 
 @api.get("/admin/stats")
@@ -2356,28 +2403,47 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid user on payment")
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": int(p["amount"])}})
+
+    # First-deposit bonus
+    deposited_user = await db.users.find_one({"_id": uid})
+    bonus_credited = 0
+    if deposited_user and not deposited_user.get("first_deposit_bonus_received"):
+        cfg = await get_first_deposit_bonus()
+        if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
+            bonus_credited = min(int(round(p["amount"] * cfg["percent"] / 100)), cfg["max_bonus"])
+            if bonus_credited > 0:
+                await db.users.update_one({"_id": uid}, {
+                    "$inc": {"coins": bonus_credited},
+                    "$set": {"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
+                })
+                await create_notification(
+                    p["user_id"], "first_deposit_bonus",
+                    f"🎁 First-deposit bonus credited: +₹{bonus_credited} ({int(cfg['percent'])}% on ₹{p['amount']})",
+                    {"amount": bonus_credited, "percent": cfg["percent"]},
+                )
+
     await db.manual_payments.update_one({"_id": oid}, {"$set": {
         "status": "approved",
         "reviewer_id": str(admin["_id"]),
         "reviewer_username": admin["username"],
         "reviewed_at": datetime.now(timezone.utc),
         "review_note": (payload.note if payload else None),
+        "first_deposit_bonus_credited": bonus_credited,
     }})
     await create_notification(
         p["user_id"], "recharge_approved",
-        f"Your ₹{p['amount']} recharge was approved!",
-        {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr")},
+        f"Your ₹{p['amount']} recharge was approved!" + (f" Plus ₹{bonus_credited} first-deposit bonus 🎁" if bonus_credited else ""),
+        {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "bonus": bonus_credited},
     )
     # Qualified referral reward for inviter
-    deposited_user = await db.users.find_one({"_id": uid})
     if deposited_user:
         try:
             await _award_qualified_referral(deposited_user, int(p["amount"]))
         except Exception:
             logger.exception("award qualified referral failed")
-    await _audit_log(admin, "recharge_approve", {"payment_id": payment_id, "amount": p["amount"], "user_id": p["user_id"]},
+    await _audit_log(admin, "recharge_approve", {"payment_id": payment_id, "amount": p["amount"], "user_id": p["user_id"], "bonus": bonus_credited},
                      ip=(request.client.host if request and request.client else None))
-    return {"ok": True}
+    return {"ok": True, "bonus_credited": bonus_credited}
 
 
 @api.post("/admin/payments/manual/{payment_id}/reject")
@@ -2643,7 +2709,6 @@ async def _ensure_spin_state(user: dict) -> dict:
     """Return current spin state, refreshing the daily free-spin counter if a new IST day."""
     today = _date_key()
     last = user.get("spin_last_day")
-    free_today = 1 if last != today else int(user.get("spin_free_remaining_today", 0))
     if last != today:
         await db.users.update_one({"_id": user["_id"]}, {"$set": {
             "spin_free_remaining_today": 1,

@@ -22,7 +22,7 @@ export default function Leaderboard() {
             <div className="col-span-5">Player</div>
             <div className="col-span-2 text-right">Wins</div>
             <div className="col-span-2 text-right">Losses</div>
-            <div className="col-span-2 text-right">Coins</div>
+            <div className="col-span-2 text-right">Balance</div>
           </div>
           {rows.map((r, i) => (
             <div key={r.username} className="grid grid-cols-12 px-5 py-3.5 items-center text-sm border-b border-white/5 last:border-0 hover:bg-white/[0.02]">

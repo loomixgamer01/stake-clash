@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
   Coins, ShoppingBag, Loader2, Smartphone, Copy, Check, ArrowLeft, Clock, CheckCircle2,
-  XCircle, Image as ImageIcon, ScrollText, Wallet as WalletIcon, Banknote, Send,
+  XCircle, Image as ImageIcon, ScrollText, Wallet as WalletIcon, Banknote, Send, Gift, Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -56,19 +56,20 @@ export default function Wallet() {
     <div data-testid="wallet-page">
       <div className="flex items-end justify-between flex-wrap gap-4 mb-8">
         <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// wallet</span>
+          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold">// wallet</span>
           <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
             <WalletIcon className="w-9 h-9 text-yellow-400" /> Top up
           </h1>
         </div>
-        <div className="card-surface rounded-2xl px-6 py-4 min-w-[260px]">
-          <div className="text-xs uppercase tracking-widest text-slate-400 font-bold">Current balance</div>
-          <div className="font-mono text-4xl text-yellow-400 font-bold flex items-center gap-2 mt-1" data-testid="wallet-balance">
-            <Coins className="w-7 h-7" /> {formatINR(user.coins)}
+        <div className="clay-gold px-7 py-5 min-w-[260px]">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 font-bold">Current balance</div>
+          <div className="font-heading text-4xl text-yellow-200 font-black flex items-center gap-2 mt-1" data-testid="wallet-balance">
+            {formatINR(user.coins)}
           </div>
         </div>
       </div>
 
+      <FirstDepositBonusBanner />
       {/* Tabs */}
       <div className="flex gap-2 border-b border-white/5 mb-6 overflow-x-auto">
         {[
@@ -102,15 +103,15 @@ export default function Wallet() {
           <p className="text-slate-400 text-sm mb-6">Instant card payment via Stripe (₹ INR).</p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5" data-testid="coin-packs">
             {packs.length === 0 && (
-              <div className="col-span-full text-sm text-slate-500 font-mono py-8 text-center">No coin packs available right now.</div>
+              <div className="col-span-full text-sm text-slate-500 py-8 text-center">No top-up packs available right now.</div>
             )}
             {packs.map((p) => (
-              <div key={p.id} className="card-surface rounded-2xl p-6 hover:border-yellow-500/30 transition-colors">
+              <div key={p.id} className="clay p-6 hover:-translate-y-0.5 transition-transform">
                 <div className="text-xs uppercase tracking-widest text-slate-500">{p.label}</div>
-                <div className="font-mono text-3xl text-yellow-400 mt-2 font-semibold flex items-center gap-2">
-                  <Coins className="w-5 h-5" /> {p.coins.toLocaleString()}
+                <div className="font-heading text-3xl text-yellow-300 mt-2 font-black">
+                  {formatINR(p.coins)}
                 </div>
-                <div className="text-sm text-slate-400 mt-1 font-mono">{formatINR(p.amount)} INR</div>
+                <div className="text-sm text-slate-400 mt-1">Pay {formatINR(p.amount)}</div>
                 <button
                   onClick={() => buyStripe(p.id)}
                   disabled={busy === p.id}
@@ -419,7 +420,7 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
     if (amount < limits.min || amount > limits.max) {
       return toast.error(`Amount must be between ₹${limits.min} and ₹${limits.max}`);
     }
-    if (amount > userCoins) return toast.error("Not enough coins");
+    if (amount > userCoins) return toast.error("Not enough balance");
     setBusy(true);
     try {
       await api.post("/withdrawals/submit", {
@@ -526,6 +527,35 @@ function MyWithdrawals({ items }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+
+function FirstDepositBonusBanner() {
+  const [bonus, setBonus] = useState(null);
+  useEffect(() => {
+    (async () => {
+      try { const r = await api.get("/promotions/first-deposit-bonus"); setBonus(r.data); }
+      catch { /* ignore */ }
+    })();
+  }, []);
+  if (!bonus || !bonus.enabled || bonus.already_received) return null;
+  return (
+    <div className="clay-gold p-5 mb-6 flex items-center gap-4" data-testid="first-deposit-banner">
+      <div className="w-14 h-14 rounded-full bg-yellow-500/20 flex items-center justify-center">
+        <Gift className="w-7 h-7 text-yellow-300" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/70 font-bold">First recharge bonus</div>
+        <div className="font-heading text-lg sm:text-xl font-black text-yellow-100 mt-0.5">
+          Get +{bonus.percent}% extra <span className="text-yellow-300">— up to ₹{bonus.max_bonus.toLocaleString()}</span>
+        </div>
+        <div className="text-xs text-yellow-100/70 mt-1">
+          Recharge ₹{bonus.min_deposit.toLocaleString()}+ now and we'll add the bonus instantly on approval.
+        </div>
+      </div>
+      <Sparkles className="w-6 h-6 text-yellow-300 hidden sm:block" />
     </div>
   );
 }

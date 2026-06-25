@@ -58,7 +58,7 @@ export default function NumberLottery() {
 
   const placeBet = async () => {
     if (stake <= 0) return toast.error("Stake must be positive");
-    if (!user || user.coins < stake) return toast.error("Not enough coins");
+    if (!user || user.coins < stake) return toast.error("Not enough balance");
     setBusy(true);
     try {
       await api.post("/lottery/bet", { game: "number", pick: String(pick), stake: Number(stake) });

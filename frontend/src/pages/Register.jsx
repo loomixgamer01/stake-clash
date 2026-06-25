@@ -45,7 +45,7 @@ export default function Register() {
         </Link>
         <div className="card-surface rounded-2xl p-8">
           <h1 className="font-heading text-3xl font-black mb-1" data-testid="register-title">Enter the arena</h1>
-          <p className="text-sm text-slate-400 mb-8">Get 1,000 starter coins + claim a daily bonus every day.</p>
+          <p className="text-sm text-slate-400 mb-8">Get ₹1,000 starter bonus + claim a daily bonus every day.</p>
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Email</label>

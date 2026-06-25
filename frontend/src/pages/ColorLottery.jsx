@@ -109,7 +109,7 @@ export default function ColorLottery() {
   const placeBet = async () => {
     if (!pick) return toast.error("Choose your pick first");
     if (stake <= 0) return toast.error("Stake must be positive");
-    if (!user || user.coins < stake) return toast.error("Not enough coins");
+    if (!user || user.coins < stake) return toast.error("Not enough balance");
     setBusy(true);
     try {
       await api.post("/lottery/bet", { game: "color", pick: String(pick), stake: Number(stake) });

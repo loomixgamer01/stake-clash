@@ -2,7 +2,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { usePresence } from "../contexts/PresenceContext";
 import { formatINR } from "../lib/format";
-import { Coins, LogOut, Plus, Swords } from "lucide-react";
+import { LogOut, Plus, Swords } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 import MobileBottomNav from "./MobileBottomNav";
@@ -59,9 +59,8 @@ export default function Layout({ children }) {
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span data-testid="header-online-count">{onlineCount}</span> online
                 </div>
-                <div data-testid="header-balance" className="hidden sm:flex items-center gap-2 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
-                  <Coins className="w-4 h-4 text-yellow-400" />
-                  <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
+                <div data-testid="header-balance" className="hidden sm:flex items-center gap-1 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
+                  <span className="font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
                 </div>
                 <Link to="/wallet" data-testid="recharge-btn" className="hidden sm:inline-flex items-center gap-1.5 btn-gold px-3 py-1.5 rounded-full text-xs">
                   <Plus className="w-3 h-3" /> Recharge

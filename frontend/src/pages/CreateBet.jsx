@@ -21,7 +21,7 @@ export default function CreateBet() {
   const submit = async (e) => {
     e.preventDefault();
     if (stake <= 0) return toast.error("Stake must be positive");
-    if (user.coins < stake) return toast.error("Not enough coins");
+    if (user.coins < stake) return toast.error("Not enough balance");
     if (isNumber && !invited.trim()) return toast.error("Number Guess requires inviting a specific player");
     setBusy(true);
     try {

@@ -53,7 +53,7 @@ export default function GamePlay() {
 
   const play = async () => {
     if (stake <= 0) return toast.error("Stake must be positive");
-    if (!user || user.coins < stake) return toast.error("Not enough coins");
+    if (!user || user.coins < stake) return toast.error("Not enough balance");
     setErr("");
     setPhase("playing");
     const choice = gameId === "coin" ? coinChoice : gameId === "dice" ? diceChoice : String(numChoice);
