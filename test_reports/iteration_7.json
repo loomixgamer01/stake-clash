@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 7 testing complete for referral chain (3-level commission ledger), daily bonus streak, friends + private challenges, Promotion tab, and admin invite tree. Backend: 24/24 pytest PASS — A->B->C->D referral chain registers correctly, response.user.referral_code is 8-hex unique, /api/auth/me returns referred_by username, invalid referral code -> 400 'Invalid referral code'. Commission ledger: D's quickplay (stake 1000) inserts 3 ledger entries with correct levels and amount_float (6.0 / 2.0 / 0.8) and source 'quickplay:coinflip'; lottery bet on game=color inserts the same chain with source='lottery:color'. /api/promotions/summary returns referral_code, team {l1,l2,l3,total}, today.pending_amount, lifetime_credited, rates {l1:'0.6%', l2:'0.2%', l3:'0.08%'}. /api/promotions/team lists L1/L2/L3 children. /api/promotions/earnings groups by date_key newest-first. /api/promotions/recent lists individual ledger entries newest-first. POST /api/admin/commissions/credit-now (admin only) returns {users_paid, total_credited}, re-running for same date credits 0 additional (idempotent). Non-admin -> 403. Daily bonus: fresh user status returns streak=0, claimable=true, next_day=1, next_amount=5, ladder=[5,10,20,50,100,200,500]; first claim returns amount=5, streak=1, day=1, balance +5; second claim same day -> 400 'Daily bonus already claimed today'. Friends: request/accept flow works; both lists show each other; duplicate request -> 'Already friends'; auto-accept when reverse request exists (returns accepted=true); reject removes pending without creating friendship; private challenge debits 100 coins from challenger, creates is_private bet with invited_username; challenging non-friend -> 400 'Only friends can be challenged privately'. Admin endpoints: GET /api/admin/users/search?q=alpha returns matched users including referral_code; GET /api/admin/users/{id}/tree returns {user, l1, l2, l3} populated correctly; both endpoints 403 for non-admin. Frontend: /register has register-referral input and /register?ref=ABC123 prefills correctly (uppercase preserved). After admin login, header nav shows Games | Promotion | Friends | History | Top | Wallet | Admin (Admin link visible only for admin role). /promotions renders my-referral-code (8-hex), copy-code-btn, copy-link-btn, share-btn, stat-today/lifetime/team/next-credit, and promo-tab-overview/team/earnings (all switching). /friends renders friends-add-input and friends-add-submit (friends-sent only appears when there are pending sent requests). /games shows daily-bonus-card and daily-bonus-claim button (admin user already claimed -> button shows 'Claimed', expected). /admin renders admin-invite-tree section with admin-tree-search + admin-credit-now button; clicking search ('alpha') lists matching users with referral codes; clicking a user populates admin-tree-view with L1/L2/L3 panels.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "_record_commission", "issue": "Spec says 'A gets ₹0.8 stored as amount_float (integer amount 0 due to rounding)' for stake=1000 at L3. Code does int(round(0.8))=1, so amount=1 (not 0). amount_float is still stored as 0.8. Functionally correct because credit-now aggregates amount_float (so wallet credit is unaffected), but the per-entry 'amount' field for L3 sub-rupee accruals is +1 over spec — a small over-attribution if a one-off entry is summed without grouping."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/admin (Invite tree results)", "issues": ["Search-result user buttons have no data-testid attribute (currently only identifiable by parent admin-invite-tree subtree and @username text). Consider adding data-testid=\"admin-tree-user-{id}\" to each row for robust E2E testing."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration7.py",
+    "/app/test_reports/pytest/iter7_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: Align _record_commission rounding with spec wording (use math.floor or store amount=0 when amount<1) — OR update spec docs since amount_float aggregation makes the final wallet credit unaffected.",
+    "OPTIONAL: Add data-testid to admin invite-tree search-result rows (admin-tree-user-{id}) for stable test selectors.",
+    "OPTIONAL: friends-sent block is only rendered when there are outgoing requests; consider always rendering an empty placeholder so the testid is reliable."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 2206 lines (was 1606). Past the 700-line guideline by 3x. Recommend splitting into modules: lottery.py, promotions.py, friends.py, daily_bonus.py, admin.py.",
+    "_midnight_commission_scheduler computes 'tomorrow' from now_ist without forcing day rollover — works because replace() goes to next-day 00:00:05 only when current time is between 00:00:06 and 23:59:59. The math is correct but fragile; consider explicit '+1 day then set time' formulation.",
+    "_record_commission writes ledger rows synchronously inside the bet hot path (3x find_one + 3x insert_one per bet). Under load this adds latency to every quickplay/lottery bet. Consider fire-and-forget asyncio.create_task or a single bulk_write.",
+    "admin search uses {'$regex': f'^{q}'} on user input without escaping — a regex meta-character in q (e.g. '.', '*', '+', '(' ) will break the search or DoS via catastrophic backtracking. Use re.escape(q).",
+    "POST /api/friends/challenge debits stake but the bet doc has no expiry; if the invited friend never accepts, the challenger's coins are locked forever. Add cancel endpoint or auto-refund on TTL.",
+    "_credit_commissions_for_date marks zero-total users as credited but does not write a notification; users with sub-rupee daily activity (all rounding-down to 0) silently lose all their amount_float entries forever. Consider carrying forward residual fractional amounts across days instead of discarding."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration7.py"
+  ],
+  "success_rate": {"backend": "100% (24/24)", "frontend": "100% on critical flows"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Iter7 test users: TEST_iter7_<prefix>_<hex>@coinclash.io / Passw0rd! (chains: alphaA->alphaB->alphaC->alphaD, frA/frB, faA/faB, frjA/frjB, fcA/fcB, ncA/ncB, dbf, dbc, alphaD2)",
+  "seed_data_creation": "Registered ~14 TEST_iter7 users forming 1 four-level referral chain (A->B->C->D + D2) and 5 ad-hoc pairs for friends flows. Placed 1 coinflip (D, 1000) + 1 coinflip (D, 5000 attempted -> insufficient coins, retry by D2 at stake 1000) + 1 lottery color/red (D, 500). Inserted ~6 commission_ledger rows across L1/L2/L3 for date_key=today (IST). Admin credit-now called twice for today's date — first run credited pending amounts, second run idempotent (0 additional).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "BASE_URL must be loaded from /app/frontend/.env (REACT_APP_BACKEND_URL) — pytest shell doesn't inherit React env automatically; see _load_backend_url() helper in test_iteration7.py for the pattern. STARTER_COINS=1000 (not 5000), so any stake test >1000 needs a fresh user or admin coin top-up (no top-up endpoint exists). Commission rates COMMISSION_RATES={1:0.006, 2:0.002, 3:0.0008}; amount stored as int(round(wager*rate)); amount_float stores exact decimal. Lottery bet on color period may return 400 'Bets are locked' in last 5s of the 30s window — tests sleep 6s and retry. Friends 'sent' array is only rendered when non-empty so friends-sent testid is absent for fresh accounts. Daily-bonus claim button text becomes 'Claimed' after claim, so re-running frontend tests against the same admin will show 'Claimed' — register a fresh user via UI to see the full claim splash. Admin nav link IS rendered in Layout for role=admin in this iteration (was hidden in iter6).",
+  "rca of the issue": "N/A — feature rollout testing only. All 24 automated backend assertions pass and all 7 frontend UI surfaces (register prefill, header nav, /promotions, /friends, /games daily-bonus, /admin invite-tree, admin-tree-view after search) render the required data-testids with working interactions."
+}

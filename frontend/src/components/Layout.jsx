@@ -44,9 +44,12 @@ export default function Layout({ children }) {
           </Link>
           <nav className="hidden md:flex items-center gap-1">
             <NavItem to="/games" testid="nav-games">Games</NavItem>
+            <NavItem to="/promotions" testid="nav-promotions">Promotion</NavItem>
+            <NavItem to="/friends" testid="nav-friends">Friends</NavItem>
             <NavItem to="/history" testid="nav-history">History</NavItem>
-            <NavItem to="/leaderboard" testid="nav-leaderboard">Leaderboard</NavItem>
+            <NavItem to="/leaderboard" testid="nav-leaderboard">Top</NavItem>
             <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
+            {user?.role === "admin" && <NavItem to="/admin" testid="nav-admin">Admin</NavItem>}
           </nav>
           <div className="flex items-center gap-3">
             {user && (
@@ -79,9 +82,12 @@ export default function Layout({ children }) {
         </div>
         <nav className="md:hidden border-t border-white/5 px-2 py-2 flex gap-1 overflow-x-auto">
           <NavItem to="/games" testid="m-nav-games">Games</NavItem>
+          <NavItem to="/promotions" testid="m-nav-promotions">Promo</NavItem>
+          <NavItem to="/friends" testid="m-nav-friends">Friends</NavItem>
           <NavItem to="/history" testid="m-nav-history">History</NavItem>
           <NavItem to="/leaderboard" testid="m-nav-leaderboard">Top</NavItem>
           <NavItem to="/wallet" testid="m-nav-wallet">Wallet</NavItem>
+          {user?.role === "admin" && <NavItem to="/admin" testid="m-nav-admin">Admin</NavItem>}
         </nav>
       </header>
 

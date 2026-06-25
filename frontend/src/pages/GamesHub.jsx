@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock } from "lucide-react";
+import DailyBonusCard from "../components/DailyBonusCard";
 
 const GAMES = [
   {
@@ -71,6 +72,10 @@ export default function GamesHub() {
           <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
           <div className="font-mono text-3xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
+      </div>
+
+      <div className="mb-6">
+        <DailyBonusCard />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -1,17 +1,24 @@
-import { useState } from "react";
-import { Link, useNavigate, Navigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { errorText } from "../lib/api";
-import { Swords } from "lucide-react";
+import { Swords, Gift } from "lucide-react";
 
 export default function Register() {
   const { register, user } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [referral, setReferral] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const refFromUrl = params.get("ref");
+    if (refFromUrl) setReferral(refFromUrl.toUpperCase());
+  }, [params]);
 
   if (user) return <Navigate to="/games" replace />;
 
@@ -20,8 +27,8 @@ export default function Register() {
     setErr("");
     setBusy(true);
     try {
-      await register(email, username, password);
-      navigate("/lobby");
+      await register(email, username, password, referral.trim() || undefined);
+      navigate("/games");
     } catch (e) {
       setErr(errorText(e));
     } finally {
@@ -38,7 +45,7 @@ export default function Register() {
         </Link>
         <div className="card-surface rounded-2xl p-8">
           <h1 className="font-heading text-3xl font-black mb-1" data-testid="register-title">Enter the arena</h1>
-          <p className="text-sm text-slate-400 mb-8">Get 1,000 starter coins on signup.</p>
+          <p className="text-sm text-slate-400 mb-8">Get 1,000 starter coins + claim a daily bonus every day.</p>
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Email</label>
@@ -51,6 +58,18 @@ export default function Register() {
             <div>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Password</label>
               <input type="password" required minLength={6} value={password} onChange={(e)=>setPassword(e.target.value)} data-testid="register-password" className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-sm outline-none focus:border-yellow-500" />
+            </div>
+            <div>
+              <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold inline-flex items-center gap-2">
+                <Gift className="w-3.5 h-3.5 text-yellow-400" /> Referral code <span className="text-slate-600 normal-case font-normal">(optional)</span>
+              </label>
+              <input
+                type="text" maxLength={12} value={referral}
+                onChange={(e)=>setReferral(e.target.value.toUpperCase())}
+                data-testid="register-referral"
+                className="mt-2 w-full bg-black/40 border border-yellow-500/30 rounded-lg px-4 py-3 font-mono text-sm uppercase outline-none focus:border-yellow-500"
+                placeholder="ABCD1234"
+              />
             </div>
             {err && <p data-testid="register-error" className="text-sm text-red-400 font-mono">{err}</p>}
             <button type="submit" disabled={busy} data-testid="register-submit" className="btn-gold w-full py-3 rounded-lg text-sm">

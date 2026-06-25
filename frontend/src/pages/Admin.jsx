@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -180,6 +180,115 @@ export default function Admin() {
           </div>
         )}
       </div>
+
+      <InviteTreeBrowser />
+    </div>
+  );
+}
+
+function InviteTreeBrowser() {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState([]);
+  const [tree, setTree] = useState(null);
+  const [crediting, setCrediting] = useState(false);
+
+  const search = async () => {
+    if (q.trim().length < 1) return;
+    try {
+      const r = await api.get(`/admin/users/search?q=${encodeURIComponent(q.trim())}`);
+      setResults(r.data.users);
+    } catch (e) { toast.error(errorText(e)); }
+  };
+
+  const open = async (uid) => {
+    try {
+      const r = await api.get(`/admin/users/${uid}/tree`);
+      setTree(r.data);
+    } catch (e) { toast.error(errorText(e)); }
+  };
+
+  const creditNow = async () => {
+    setCrediting(true);
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const r = await api.post("/admin/commissions/credit-now", { date_key: today });
+      toast.success(`Paid ₹${r.data.total_credited} to ${r.data.users_paid} users`);
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setCrediting(false); }
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-invite-tree">
+      <div className="flex items-center gap-2 mb-4">
+        <Network className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Invite tree & commissions</h2>
+        <button onClick={creditNow} disabled={crediting} data-testid="admin-credit-now"
+                className="ml-auto px-4 py-1.5 rounded-md text-xs border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20 inline-flex items-center gap-1.5">
+          <Gift className="w-3.5 h-3.5" /> {crediting ? "Crediting…" : "Credit pending now"}
+        </button>
+      </div>
+
+      <div className="flex gap-2 mb-4">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && search()}
+          placeholder="Search by username / email / referral code"
+          data-testid="admin-tree-search"
+          className="flex-1 bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-sm outline-none focus:border-yellow-500"
+        />
+        <button onClick={search} data-testid="admin-tree-search-btn" className="px-4 py-2 rounded-md text-xs border border-white/10 text-slate-300 hover:bg-white/5 inline-flex items-center gap-2">
+          <Search className="w-3.5 h-3.5" /> Search
+        </button>
+      </div>
+
+      {results.length > 0 && (
+        <div className="space-y-1 mb-4">
+          {results.map((u) => (
+            <button key={u.id} onClick={() => open(u.id)} className="w-full text-left p-2 rounded-md border border-white/5 hover:bg-white/5 flex items-center justify-between text-sm">
+              <span>@{u.username} · {u.email}</span>
+              <span className="font-mono text-xs text-yellow-300">{u.referral_code}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tree && (
+        <div className="space-y-4 mt-4" data-testid="admin-tree-view">
+          <div className="p-4 rounded-lg bg-black/30 border border-yellow-500/20">
+            <div className="text-xs uppercase tracking-widest text-slate-400">User</div>
+            <div className="font-heading text-xl font-bold mt-1">@{tree.user.username}</div>
+            <div className="text-xs font-mono text-slate-500 mt-1">
+              code <span className="text-yellow-300">{tree.user.referral_code}</span>
+              {tree.user.referred_by ? <> · referred by @{tree.user.referred_by}</> : null}
+              {" · lifetime commission "}
+              <span className="text-emerald-300">{formatINR(tree.user.commission_earned_total)}</span>
+            </div>
+          </div>
+          {[1, 2, 3].map((lvl) => {
+            const list = lvl === 1 ? tree.l1 : lvl === 2 ? tree.l2 : tree.l3;
+            const colors = { 1: "emerald", 2: "sky", 3: "violet" }[lvl];
+            return (
+              <div key={lvl} className="p-4 rounded-lg bg-black/20 border border-white/5">
+                <div className={`text-xs uppercase tracking-widest mb-3 font-mono text-${colors}-300`}>
+                  Level {lvl} · {list.length} members
+                </div>
+                {list.length === 0 && <div className="text-xs font-mono text-slate-500">none</div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {list.map((m) => (
+                    <div key={m.id} className="text-xs p-2 rounded-md border border-white/5">
+                      <div>@{m.username}</div>
+                      <div className="text-slate-500 font-mono text-[10px]">
+                        {m.bets_played || 0} bets · {formatINR(m.total_wagered || 0)} wagered
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

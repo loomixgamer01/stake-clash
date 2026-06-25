@@ -210,6 +210,8 @@ def public_user(doc: dict) -> dict:
         "wins": doc.get("wins", 0),
         "losses": doc.get("losses", 0),
         "role": doc.get("role", "user"),
+        "referral_code": doc.get("referral_code"),
+        "referred_by": doc.get("referred_by_username"),
         "created_at": doc["created_at"].isoformat() if isinstance(doc.get("created_at"), datetime) else doc.get("created_at"),
     }
 
@@ -283,6 +285,7 @@ class RegisterIn(BaseModel):
     email: EmailStr
     username: str = Field(min_length=3, max_length=20)
     password: str = Field(min_length=6, max_length=100)
+    referral_code: Optional[str] = Field(default=None, max_length=12)
 
 
 class LoginIn(BaseModel):
@@ -354,6 +357,19 @@ class CheckoutIn(BaseModel):
 # ---------------------------------------------------------------------------
 # Auth routes
 # ---------------------------------------------------------------------------
+def _generate_referral_code() -> str:
+    return secrets.token_hex(4).upper()  # 8 chars
+
+
+async def _unique_referral_code() -> str:
+    for _ in range(8):
+        code = _generate_referral_code()
+        if not await db.users.find_one({"referral_code": code}):
+            return code
+    # extremely unlikely
+    return _generate_referral_code() + secrets.token_hex(1).upper()
+
+
 @api.post("/auth/register")
 async def register(payload: RegisterIn, response: Response):
     email = payload.email.lower().strip()
@@ -362,6 +378,24 @@ async def register(payload: RegisterIn, response: Response):
         raise HTTPException(status_code=400, detail="Email already registered")
     if await db.users.find_one({"username_lower": username.lower()}):
         raise HTTPException(status_code=400, detail="Username already taken")
+
+    # Resolve referrer chain (L1 -> L2 -> L3)
+    referred_by_id = None
+    referred_by_username = None
+    upline_l2 = None
+    upline_l3 = None
+    if payload.referral_code:
+        code = payload.referral_code.strip().upper()
+        ref = await db.users.find_one({"referral_code": code})
+        if not ref:
+            raise HTTPException(status_code=400, detail="Invalid referral code")
+        referred_by_id = str(ref["_id"])
+        referred_by_username = ref["username"]
+        upline_l2 = ref.get("referred_by_user_id")
+        if upline_l2:
+            l2 = await db.users.find_one({"_id": ObjectId(upline_l2)})
+            upline_l3 = l2.get("referred_by_user_id") if l2 else None
+
     doc = {
         "email": email,
         "username": username,
@@ -370,10 +404,22 @@ async def register(payload: RegisterIn, response: Response):
         "coins": STARTER_COINS,
         "wins": 0,
         "losses": 0,
+        "referral_code": await _unique_referral_code(),
+        "referred_by_user_id": referred_by_id,
+        "referred_by_username": referred_by_username,
+        "upline_l2_user_id": upline_l2,
+        "upline_l3_user_id": upline_l3,
         "created_at": datetime.now(timezone.utc),
     }
     result = await db.users.insert_one(doc)
     doc["_id"] = result.inserted_id
+    if referred_by_id:
+        # Notify the upline that a new referral joined
+        await create_notification(
+            referred_by_id, "referral_joined",
+            f"@{username} joined using your referral code!",
+            {"new_user_id": str(result.inserted_id), "username": username},
+        )
     token = create_access_token(str(result.inserted_id), email)
     set_auth_cookie(response, token)
     return {"user": public_user(doc), "token": token}
@@ -815,6 +861,8 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
         {"_id": user["_id"]},
         {"$inc": {"bets_played": 1, "total_wagered": payload.stake}},
     )
+    # 3-level commission accrual for uplines
+    await _record_commission(user, payload.stake, f"quickplay:{payload.game}")
     return {"bet": bet_public}
 
 
@@ -1500,6 +1548,8 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
     res = await db.lottery_bets.insert_one(bet_doc)
     await db.periods.update_one({"period_id": p["period_id"]},
                                 {"$inc": {"total_bets": 1, "total_stake": payload.stake}})
+    # 3-level commission accrual
+    await _record_commission(user, payload.stake, f"lottery:{payload.game}")
     broadcast("lottery_bet_placed", {
         "period_id": p["period_id"],
         "game": payload.game,
@@ -1549,6 +1599,543 @@ async def lottery_history(game: str = "color", limit: int = 20, user=Depends(get
 # ---------------------------------------------------------------------------
 # Mount
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Referral & Commission system (3-level: 0.6% / 0.2% / 0.08%)
+# ---------------------------------------------------------------------------
+COMMISSION_RATES = {1: 0.006, 2: 0.002, 3: 0.0008}
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _date_key(dt: datetime | None = None) -> str:
+    """YYYY-MM-DD in IST (midnight credits cycle on IST)."""
+    dt = dt or datetime.now(timezone.utc)
+    return dt.astimezone(IST).strftime("%Y-%m-%d")
+
+
+async def _record_commission(player: dict, wager: int, source: str) -> None:
+    """Insert ledger entries for the 3 uplines of `player`. Called on every bet."""
+    if wager <= 0:
+        return
+    upline_ids = [
+        (1, player.get("referred_by_user_id")),
+        (2, player.get("upline_l2_user_id")),
+        (3, player.get("upline_l3_user_id")),
+    ]
+    now = datetime.now(timezone.utc)
+    dk = _date_key(now)
+    for level, uid in upline_ids:
+        if not uid:
+            continue
+        try:
+            uid_obj = ObjectId(uid) if isinstance(uid, str) else uid
+        except Exception:
+            continue
+        upline = await db.users.find_one({"_id": uid_obj})
+        if not upline or upline.get("role") == "bot":
+            continue
+        amount = int(round(wager * COMMISSION_RATES[level]))
+        if amount <= 0:
+            # store as fractional rupees for accuracy across days
+            amount_float = wager * COMMISSION_RATES[level]
+            await db.commission_ledger.insert_one({
+                "user_id": str(uid_obj),
+                "from_user_id": str(player["_id"]),
+                "from_username": player["username"],
+                "level": level,
+                "wager": int(wager),
+                "amount": 0,
+                "amount_float": float(amount_float),
+                "source": source,
+                "date_key": dk,
+                "credited": False,
+                "created_at": now,
+            })
+            continue
+        await db.commission_ledger.insert_one({
+            "user_id": str(uid_obj),
+            "from_user_id": str(player["_id"]),
+            "from_username": player["username"],
+            "level": level,
+            "wager": int(wager),
+            "amount": amount,
+            "amount_float": float(wager * COMMISSION_RATES[level]),
+            "source": source,
+            "date_key": dk,
+            "credited": False,
+            "created_at": now,
+        })
+
+
+async def _credit_commissions_for_date(date_key: str) -> dict:
+    """Aggregate uncredited commissions for a date and credit them to wallets."""
+    pipeline = [
+        {"$match": {"date_key": date_key, "credited": False}},
+        {"$group": {
+            "_id": "$user_id",
+            "total_float": {"$sum": "$amount_float"},
+            "entries": {"$push": "$_id"},
+            "wagers": {"$sum": "$wager"},
+            "count": {"$sum": 1},
+        }},
+    ]
+    summary = {"date_key": date_key, "users_paid": 0, "total_credited": 0}
+    async for row in db.commission_ledger.aggregate(pipeline):
+        uid = row["_id"]
+        total = int(round(row["total_float"]))
+        if total <= 0:
+            # still mark as credited to clear ledger
+            await db.commission_ledger.update_many(
+                {"_id": {"$in": row["entries"]}},
+                {"$set": {"credited": True, "credited_at": datetime.now(timezone.utc), "credited_amount": 0}},
+            )
+            continue
+        try:
+            uid_obj = ObjectId(uid)
+        except Exception:
+            continue
+        await db.users.update_one({"_id": uid_obj}, {"$inc": {"coins": total, "commission_earned_total": total}})
+        await db.commission_ledger.update_many(
+            {"_id": {"$in": row["entries"]}},
+            {"$set": {"credited": True, "credited_at": datetime.now(timezone.utc), "credited_amount": total}},
+        )
+        await create_notification(
+            uid, "commission_credited",
+            f"Daily commission credited: ₹{total} from {row['count']} team plays.",
+            {"amount": total, "date_key": date_key, "wagers": int(row["wagers"])},
+        )
+        summary["users_paid"] += 1
+        summary["total_credited"] += total
+    return summary
+
+
+async def _midnight_commission_scheduler():
+    """Background task: every IST midnight, credit yesterday's commissions."""
+    logger.info("Commission scheduler started (IST midnight)")
+    while True:
+        try:
+            now_ist = datetime.now(IST)
+            tomorrow = (now_ist + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+            sleep_s = max(5, (tomorrow - now_ist).total_seconds())
+            await asyncio.sleep(sleep_s)
+            yesterday = (datetime.now(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+            result = await _credit_commissions_for_date(yesterday)
+            logger.info("Midnight commission credit: %s", result)
+        except Exception:
+            logger.exception("Midnight commission scheduler error")
+            await asyncio.sleep(60)
+
+
+@api.get("/promotions/summary")
+async def promotions_summary(user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    # Team counts by level
+    l1_count = await db.users.count_documents({"referred_by_user_id": uid})
+    l2_count = await db.users.count_documents({"upline_l2_user_id": uid})
+    l3_count = await db.users.count_documents({"upline_l3_user_id": uid})
+
+    # Today (IST) earnings (pending)
+    today = _date_key()
+    todays = await db.commission_ledger.aggregate([
+        {"$match": {"user_id": uid, "date_key": today}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount_float"}, "count": {"$sum": 1}}},
+    ]).to_list(length=1)
+    today_pending = int(round(todays[0]["total"])) if todays else 0
+    today_count = todays[0]["count"] if todays else 0
+
+    # All-time credited
+    lifetime = user.get("commission_earned_total", 0)
+
+    return {
+        "referral_code": user.get("referral_code"),
+        "referred_by": user.get("referred_by_username"),
+        "team": {"l1": l1_count, "l2": l2_count, "l3": l3_count, "total": l1_count + l2_count + l3_count},
+        "today": {"pending_amount": today_pending, "entries": today_count, "date_key": today},
+        "lifetime_credited": int(lifetime),
+        "rates": {"l1": "0.6%", "l2": "0.2%", "l3": "0.08%"},
+    }
+
+
+@api.get("/promotions/team")
+async def promotions_team(user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    out = {"l1": [], "l2": [], "l3": []}
+
+    async def _userlist(query):
+        result = []
+        async for u in db.users.find(query).sort("created_at", -1).limit(200):
+            result.append({
+                "id": str(u["_id"]),
+                "username": u["username"],
+                "joined_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
+                "bets_played": u.get("bets_played", 0),
+                "total_wagered": u.get("total_wagered", 0),
+            })
+        return result
+
+    out["l1"] = await _userlist({"referred_by_user_id": uid})
+    out["l2"] = await _userlist({"upline_l2_user_id": uid})
+    out["l3"] = await _userlist({"upline_l3_user_id": uid})
+    return out
+
+
+@api.get("/promotions/earnings")
+async def promotions_earnings(limit: int = 30, user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    limit = max(1, min(60, limit))
+    pipeline = [
+        {"$match": {"user_id": uid}},
+        {"$group": {
+            "_id": "$date_key",
+            "total_float": {"$sum": "$amount_float"},
+            "count": {"$sum": 1},
+            "credited": {"$sum": {"$cond": ["$credited", 1, 0]}},
+            "credited_amount": {"$sum": {"$ifNull": ["$credited_amount", 0]}},
+        }},
+        {"$sort": {"_id": -1}},
+        {"$limit": limit},
+    ]
+    rows = []
+    async for r in db.commission_ledger.aggregate(pipeline):
+        rows.append({
+            "date_key": r["_id"],
+            "amount": int(round(r["total_float"])),
+            "entries": r["count"],
+            "credited": r["credited"] == r["count"],
+            "credited_amount": int(r["credited_amount"]),
+        })
+    return {"days": rows}
+
+
+@api.get("/promotions/recent")
+async def promotions_recent(limit: int = 30, user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    limit = max(1, min(50, limit))
+    cursor = db.commission_ledger.find({"user_id": uid}).sort("created_at", -1).limit(limit)
+    rows = []
+    async for r in cursor:
+        rows.append({
+            "from_username": r.get("from_username"),
+            "level": r["level"],
+            "wager": r["wager"],
+            "amount": r["amount"],
+            "amount_float": r.get("amount_float", r["amount"]),
+            "source": r.get("source"),
+            "date_key": r["date_key"],
+            "credited": r["credited"],
+            "created_at": r["created_at"].isoformat() if isinstance(r.get("created_at"), datetime) else r.get("created_at"),
+        })
+    return {"items": rows}
+
+
+# ---------------------------------------------------------------------------
+# Daily Bonus / login streak
+# ---------------------------------------------------------------------------
+DAILY_BONUS_LADDER = [5, 10, 20, 50, 100, 200, 500]  # 7-day cycle
+
+
+@api.get("/daily-bonus/status")
+async def daily_bonus_status(user=Depends(get_current_user)):
+    rec = await db.daily_bonus.find_one({"user_id": str(user["_id"])})
+    today = _date_key()
+    last_day = rec.get("last_claim_date") if rec else None
+    streak = rec.get("streak", 0) if rec else 0
+    # If they missed yesterday, the streak will reset on next claim
+    if last_day and last_day != today:
+        yesterday = (datetime.now(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+        if last_day != yesterday:
+            streak = 0  # reset due to miss
+    claimable = last_day != today
+    next_day = (streak % 7) + 1  # day position in current cycle
+    next_amount = DAILY_BONUS_LADDER[(next_day - 1) % 7]
+    return {
+        "streak": streak,
+        "last_claim_date": last_day,
+        "claimable": claimable,
+        "next_day": next_day,
+        "next_amount": next_amount,
+        "ladder": DAILY_BONUS_LADDER,
+    }
+
+
+@api.post("/daily-bonus/claim")
+async def daily_bonus_claim(user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    today = _date_key()
+    yesterday = (datetime.now(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+    rec = await db.daily_bonus.find_one({"user_id": uid})
+    if rec and rec.get("last_claim_date") == today:
+        raise HTTPException(status_code=400, detail="Daily bonus already claimed today")
+    prev_streak = rec.get("streak", 0) if rec else 0
+    last_day = rec.get("last_claim_date") if rec else None
+    new_streak = prev_streak + 1 if last_day == yesterday else 1
+    day_pos = ((new_streak - 1) % 7) + 1
+    amount = DAILY_BONUS_LADDER[day_pos - 1]
+    await db.daily_bonus.update_one(
+        {"user_id": uid},
+        {"$set": {
+            "user_id": uid, "last_claim_date": today, "streak": new_streak,
+            "last_amount": amount, "updated_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": amount}})
+    return {"ok": True, "amount": amount, "streak": new_streak, "day": day_pos}
+
+
+# ---------------------------------------------------------------------------
+# Friends list + private 1v1 invites
+# ---------------------------------------------------------------------------
+class FriendRequestIn(BaseModel):
+    username: str = Field(min_length=3, max_length=20)
+
+
+class FriendActionIn(BaseModel):
+    request_id: str
+
+
+class FriendChallengeIn(BaseModel):
+    username: str
+    game: Literal["coinflip", "dice", "numberguess"]
+    stake: int = Field(gt=0, le=1000000)
+
+
+def _pair(a: str, b: str) -> tuple[str, str]:
+    return tuple(sorted([a, b]))
+
+
+async def _are_friends(a: str, b: str) -> bool:
+    pa, pb = _pair(a, b)
+    doc = await db.friendships.find_one({"a": pa, "b": pb})
+    return bool(doc)
+
+
+@api.post("/friends/request")
+async def friend_request(payload: FriendRequestIn, user=Depends(get_current_user)):
+    other = await db.users.find_one({"username_lower": payload.username.lower().strip()})
+    if not other:
+        raise HTTPException(status_code=404, detail="User not found")
+    if str(other["_id"]) == str(user["_id"]):
+        raise HTTPException(status_code=400, detail="Cannot add yourself")
+    if other.get("role") == "bot":
+        raise HTTPException(status_code=400, detail="Cannot friend the house bot")
+    if await _are_friends(str(user["_id"]), str(other["_id"])):
+        raise HTTPException(status_code=400, detail="Already friends")
+    existing = await db.friend_requests.find_one({
+        "from_user_id": str(user["_id"]),
+        "to_user_id": str(other["_id"]),
+        "status": "pending",
+    })
+    if existing:
+        raise HTTPException(status_code=400, detail="Request already sent")
+    # Auto-accept if there's a pending reverse request
+    reverse = await db.friend_requests.find_one({
+        "from_user_id": str(other["_id"]),
+        "to_user_id": str(user["_id"]),
+        "status": "pending",
+    })
+    if reverse:
+        await db.friend_requests.update_one({"_id": reverse["_id"]}, {"$set": {"status": "accepted"}})
+        pa, pb = _pair(str(user["_id"]), str(other["_id"]))
+        await db.friendships.insert_one({"a": pa, "b": pb, "created_at": datetime.now(timezone.utc)})
+        return {"ok": True, "accepted": True}
+    doc = {
+        "from_user_id": str(user["_id"]),
+        "from_username": user["username"],
+        "to_user_id": str(other["_id"]),
+        "to_username": other["username"],
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.friend_requests.insert_one(doc)
+    await create_notification(
+        str(other["_id"]), "friend_request",
+        f"@{user['username']} wants to be friends",
+        {"request_id": str(res.inserted_id), "from_username": user["username"]},
+    )
+    return {"ok": True, "request_id": str(res.inserted_id)}
+
+
+@api.post("/friends/accept")
+async def friend_accept(payload: FriendActionIn, user=Depends(get_current_user)):
+    req = await db.friend_requests.find_one({"_id": ObjectId(payload.request_id)})
+    if not req or req["to_user_id"] != str(user["_id"]) or req["status"] != "pending":
+        raise HTTPException(status_code=404, detail="Request not found")
+    await db.friend_requests.update_one({"_id": req["_id"]}, {"$set": {"status": "accepted"}})
+    pa, pb = _pair(req["from_user_id"], req["to_user_id"])
+    try:
+        await db.friendships.insert_one({"a": pa, "b": pb, "created_at": datetime.now(timezone.utc)})
+    except Exception:
+        pass  # already friends
+    await create_notification(
+        req["from_user_id"], "friend_accepted",
+        f"@{user['username']} accepted your friend request",
+        {"username": user["username"]},
+    )
+    return {"ok": True}
+
+
+@api.post("/friends/reject")
+async def friend_reject(payload: FriendActionIn, user=Depends(get_current_user)):
+    req = await db.friend_requests.find_one({"_id": ObjectId(payload.request_id)})
+    if not req or req["to_user_id"] != str(user["_id"]):
+        raise HTTPException(status_code=404, detail="Request not found")
+    await db.friend_requests.update_one({"_id": req["_id"]}, {"$set": {"status": "rejected"}})
+    return {"ok": True}
+
+
+@api.get("/friends")
+async def friends_list(user=Depends(get_current_user)):
+    uid = str(user["_id"])
+    # All friendships involving me
+    friends = []
+    cursor = db.friendships.find({"$or": [{"a": uid}, {"b": uid}]})
+    async for f in cursor:
+        other_id = f["b"] if f["a"] == uid else f["a"]
+        try:
+            other = await db.users.find_one({"_id": ObjectId(other_id)})
+        except Exception:
+            continue
+        if not other:
+            continue
+        friends.append({
+            "id": str(other["_id"]),
+            "username": other["username"],
+            "online": other_id in presence,
+            "wins": other.get("wins", 0),
+            "losses": other.get("losses", 0),
+        })
+    # Pending requests (received)
+    pending = []
+    cursor = db.friend_requests.find({"to_user_id": uid, "status": "pending"}).sort("created_at", -1)
+    async for r in cursor:
+        pending.append({
+            "id": str(r["_id"]),
+            "from_username": r["from_username"],
+            "created_at": r["created_at"].isoformat(),
+        })
+    # Sent (outgoing) pending
+    sent = []
+    cursor = db.friend_requests.find({"from_user_id": uid, "status": "pending"}).sort("created_at", -1)
+    async for r in cursor:
+        sent.append({
+            "id": str(r["_id"]),
+            "to_username": r["to_username"],
+            "created_at": r["created_at"].isoformat(),
+        })
+    return {"friends": friends, "pending": pending, "sent": sent}
+
+
+@api.post("/friends/challenge")
+async def friend_challenge(payload: FriendChallengeIn, user=Depends(get_current_user)):
+    other = await db.users.find_one({"username_lower": payload.username.lower().strip()})
+    if not other:
+        raise HTTPException(status_code=404, detail="User not found")
+    if str(other["_id"]) == str(user["_id"]):
+        raise HTTPException(status_code=400, detail="Cannot challenge yourself")
+    if not await _are_friends(str(user["_id"]), str(other["_id"])):
+        raise HTTPException(status_code=400, detail="Only friends can be challenged privately")
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+    # Stake locked into escrow on create
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
+    doc = {
+        "game": payload.game,
+        "stake": payload.stake,
+        "creator_id": str(user["_id"]),
+        "creator_username": user["username"],
+        "creator_choice": None,
+        "invited_username": other["username"],
+        "invited_lower": other["username_lower"],
+        "is_quickplay": False,
+        "is_private": True,
+        "status": "open",
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.bets.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    await create_notification(
+        str(other["_id"]), "challenge",
+        f"@{user['username']} challenged you to {payload.game} for ₹{payload.stake}",
+        {"bet_id": str(res.inserted_id), "game": payload.game, "stake": payload.stake, "from": user["username"]},
+    )
+    broadcast("bet_created", public_bet(doc))
+    return {"ok": True, "bet_id": str(res.inserted_id)}
+
+
+# ---------------------------------------------------------------------------
+# Admin: invite tree + commission inspection
+# ---------------------------------------------------------------------------
+@api.get("/admin/users/{user_id}/tree")
+async def admin_invite_tree(user_id: str, admin=Depends(get_admin_user)):
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    async def _children(parent_id, level_field):
+        out = []
+        cursor = db.users.find({level_field: parent_id}).sort("created_at", -1).limit(200)
+        async for c in cursor:
+            out.append({
+                "id": str(c["_id"]),
+                "username": c["username"],
+                "joined_at": c["created_at"].isoformat() if isinstance(c.get("created_at"), datetime) else c.get("created_at"),
+                "bets_played": c.get("bets_played", 0),
+                "total_wagered": c.get("total_wagered", 0),
+                "coins": c.get("coins", 0),
+            })
+        return out
+    uid = str(u["_id"])
+    return {
+        "user": {
+            "id": uid, "username": u["username"], "email": u["email"],
+            "referral_code": u.get("referral_code"),
+            "referred_by": u.get("referred_by_username"),
+            "commission_earned_total": u.get("commission_earned_total", 0),
+        },
+        "l1": await _children(uid, "referred_by_user_id"),
+        "l2": await _children(uid, "upline_l2_user_id"),
+        "l3": await _children(uid, "upline_l3_user_id"),
+    }
+
+
+@api.get("/admin/users/search")
+async def admin_user_search(q: str, admin=Depends(get_admin_user)):
+    q = (q or "").strip().lower()
+    if len(q) < 1:
+        return {"users": []}
+    cursor = db.users.find({
+        "$or": [
+            {"username_lower": {"$regex": f"^{q}"}},
+            {"email": {"$regex": f"^{q}"}},
+            {"referral_code": q.upper()},
+        ]
+    }).limit(20)
+    out = []
+    async for u in cursor:
+        out.append({
+            "id": str(u["_id"]),
+            "username": u["username"],
+            "email": u["email"],
+            "referral_code": u.get("referral_code"),
+            "role": u.get("role", "user"),
+        })
+    return {"users": out}
+
+
+@api.post("/admin/commissions/credit-now")
+async def admin_credit_commissions_now(payload: dict | None = None, admin=Depends(get_admin_user)):
+    """Admin trigger: immediately credit all pending commissions for given date (or yesterday IST)."""
+    date_key = (payload or {}).get("date_key") if payload else None
+    if not date_key:
+        date_key = (datetime.now(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+    result = await _credit_commissions_for_date(date_key)
+    return result
+
+
+# ---------------------------------------------------------------------------
+
 app.include_router(api)
 
 app.add_middleware(
@@ -1564,11 +2151,17 @@ app.add_middleware(
 async def on_startup():
     await db.users.create_index("email", unique=True)
     await db.users.create_index("username_lower", unique=True)
+    await db.users.create_index("referral_code", unique=True, sparse=True)
     await db.bets.create_index([("status", 1), ("created_at", -1)])
     await db.payment_transactions.create_index("session_id", unique=True)
     await db.notifications.create_index([("recipient_id", 1), ("created_at", -1)])
     await db.periods.create_index([("period_id", 1)], unique=True)
     await db.lottery_bets.create_index([("period_id", 1), ("user_id", 1)])
+    await db.commission_ledger.create_index([("user_id", 1), ("date_key", 1)])
+    await db.commission_ledger.create_index([("from_user_id", 1), ("created_at", -1)])
+    await db.friendships.create_index([("a", 1), ("b", 1)], unique=True)
+    await db.friend_requests.create_index([("from_user_id", 1), ("to_user_id", 1)], unique=True)
+    await db.daily_bonus.create_index("user_id", unique=True)
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()
@@ -1584,11 +2177,16 @@ async def on_startup():
             "wins": 0,
             "losses": 0,
             "role": "admin",
+            "referral_code": await _unique_referral_code(),
             "created_at": datetime.now(timezone.utc),
         })
         logger.info("Admin seeded: %s", admin_email)
     elif existing.get("role") != "admin":
         await db.users.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
+
+    # Backfill referral codes for legacy users
+    async for u in db.users.find({"referral_code": {"$exists": False}, "role": {"$ne": "bot"}}):
+        await db.users.update_one({"_id": u["_id"]}, {"$set": {"referral_code": await _unique_referral_code()}})
 
     # Ensure house bot and demo bets
     await get_bot_user()
@@ -1597,6 +2195,9 @@ async def on_startup():
     # Start period engines (one per game)
     for game in LOTTERY_GAMES.keys():
         asyncio.create_task(_period_engine_for(game))
+
+    # Midnight commission credit scheduler
+    asyncio.create_task(_midnight_commission_scheduler())
 
 
 @app.on_event("shutdown")
