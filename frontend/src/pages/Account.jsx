@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import VipCard from "../components/VipCard";
 
 function Row({ to, onClick, icon: Icon, label, hint, danger, testid }) {
   const inner = (
@@ -80,9 +81,10 @@ export default function Account() {
         </div>
       </div>
 
+      <VipCard />
+
       {/* Referral code */}
-      <div className="card-surface rounded-2xl p-5 mb-5">
-        <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
+      <div className="card-surface rounded-2xl p-5 mb-5">        <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
         <div className="flex items-center justify-between gap-3">
           <div className="font-heading font-black text-3xl text-yellow-300 tracking-widest" data-testid="account-referral-code">
             {user.referral_code || "—"}
@@ -100,6 +102,7 @@ export default function Account() {
       <div className="space-y-2.5">
         <Row to="/wallet" icon={Wallet} label="Wallet" hint="Recharge & withdraw" testid="account-row-wallet" />
         <Row to="/promotions" icon={Crown} label="Promotion centre" hint="My team & earnings" testid="account-row-promo" />
+        <Row to="/help" icon={Trophy} label="How everything works" hint="Game rules, payouts, VIP, referrals" testid="account-row-help" />
         <Row to="/friends" icon={UsersIcon} label="Friends" hint="Challenge friends to a duel" testid="account-row-friends" />
         <Row to="/history" icon={History} label="Game history" hint="Past bets & results" testid="account-row-history" />
         <Row to="/leaderboard" icon={Trophy} label="Leaderboard" hint="Top players this week" testid="account-row-leaderboard" />

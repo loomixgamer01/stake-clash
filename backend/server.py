@@ -480,9 +480,21 @@ async def register(payload: RegisterIn, response: Response):
         "upline_l2_user_id": upline_l2,
         "upline_l3_user_id": upline_l3,
         "created_at": datetime.now(timezone.utc),
+        "first_deposit_bonus_expires_at": datetime.now(timezone.utc) + timedelta(days=30),
     }
     result = await db.users.insert_one(doc)
     doc["_id"] = result.inserted_id
+    # Welcome bonus notification (always created so the in-app daily banner has a reminder)
+    try:
+        fdb = await get_first_deposit_bonus()
+        if fdb.get("enabled"):
+            await create_notification(
+                str(result.inserted_id), "welcome_bonus",
+                f"🎁 Welcome! Get +{int(fdb['percent'])}% bonus on your first recharge (up to ₹{fdb['max_bonus']}). Expires in 30 days.",
+                {"percent": fdb["percent"], "max_bonus": fdb["max_bonus"], "min_deposit": fdb["min_deposit"]},
+            )
+    except Exception:
+        logger.exception("welcome bonus notification failed")
     if referred_by_id:
         # Notify the upline that a new referral joined
         await create_notification(
@@ -1242,7 +1254,27 @@ async def public_first_deposit_bonus(user=Depends(get_current_user)):
     """Show banner + estimate to users on the wallet page."""
     cfg = await get_first_deposit_bonus()
     already = bool(user.get("first_deposit_bonus_received"))
-    return {**cfg, "already_received": already}
+    expired = bool(user.get("first_deposit_bonus_expired"))
+    exp_at = user.get("first_deposit_bonus_expires_at")
+    if exp_at and not isinstance(exp_at, datetime):
+        try:
+            exp_at = datetime.fromisoformat(str(exp_at))
+        except Exception:
+            exp_at = None
+    if exp_at and exp_at.tzinfo is None:
+        exp_at = exp_at.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    seconds_left = max(0, int((exp_at - now).total_seconds())) if exp_at else None
+    days_left = max(0, (seconds_left // 86400)) if seconds_left is not None else None
+    if exp_at and now >= exp_at:
+        expired = True
+    return {
+        **cfg,
+        "already_received": already,
+        "expired": expired,
+        "seconds_left": seconds_left,
+        "days_left": days_left,
+    }
 
 
 @api.get("/admin/first-deposit-bonus")
@@ -1651,6 +1683,8 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
                                 {"$inc": {"total_bets": 1, "total_stake": payload.stake}})
     # 3-level commission accrual
     await _record_commission(user, payload.stake, f"lottery:{payload.game}")
+    # VIP wager tracking
+    await _record_wager(str(user["_id"]), payload.stake)
     broadcast("lottery_bet_placed", {
         "period_id": p["period_id"],
         "game": payload.game,
@@ -2404,23 +2438,33 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
         raise HTTPException(status_code=400, detail="Invalid user on payment")
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": int(p["amount"])}})
 
-    # First-deposit bonus
+    # First-deposit bonus (only if not received AND not expired)
     deposited_user = await db.users.find_one({"_id": uid})
     bonus_credited = 0
-    if deposited_user and not deposited_user.get("first_deposit_bonus_received"):
-        cfg = await get_first_deposit_bonus()
-        if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
-            bonus_credited = min(int(round(p["amount"] * cfg["percent"] / 100)), cfg["max_bonus"])
-            if bonus_credited > 0:
-                await db.users.update_one({"_id": uid}, {
-                    "$inc": {"coins": bonus_credited},
-                    "$set": {"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
-                })
-                await create_notification(
-                    p["user_id"], "first_deposit_bonus",
-                    f"🎁 First-deposit bonus credited: +₹{bonus_credited} ({int(cfg['percent'])}% on ₹{p['amount']})",
-                    {"amount": bonus_credited, "percent": cfg["percent"]},
-                )
+    if (deposited_user
+            and not deposited_user.get("first_deposit_bonus_received")
+            and not deposited_user.get("first_deposit_bonus_expired")):
+        # check expiry timestamp too
+        exp = deposited_user.get("first_deposit_bonus_expires_at")
+        if exp and isinstance(exp, datetime):
+            exp = exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) >= exp:
+                await db.users.update_one({"_id": uid}, {"$set": {"first_deposit_bonus_expired": True}})
+                exp = None  # mark as expired for this run
+        if exp:
+            cfg = await get_first_deposit_bonus()
+            if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
+                bonus_credited = min(int(round(p["amount"] * cfg["percent"] / 100)), cfg["max_bonus"])
+                if bonus_credited > 0:
+                    await db.users.update_one({"_id": uid}, {
+                        "$inc": {"coins": bonus_credited},
+                        "$set": {"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
+                    })
+                    await create_notification(
+                        p["user_id"], "first_deposit_bonus",
+                        f"🎁 First-deposit bonus credited: +₹{bonus_credited} ({int(cfg['percent'])}% on ₹{p['amount']})",
+                        {"amount": bonus_credited, "percent": cfg["percent"]},
+                    )
 
     await db.manual_payments.update_one({"_id": oid}, {"$set": {
         "status": "approved",
@@ -2819,6 +2863,92 @@ async def _award_qualified_referral(deposited_user: dict, deposit_amount: int) -
 
 
 # ---------------------------------------------------------------------------
+# First-deposit bonus auto-revoke (30 days)
+# ---------------------------------------------------------------------------
+async def _expire_unused_first_deposit_bonuses():
+    """Background: every hour, expire bonus eligibility for users past 30 days."""
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            await db.users.update_many(
+                {
+                    "first_deposit_bonus_received": {"$ne": True},
+                    "first_deposit_bonus_expired": {"$ne": True},
+                    "first_deposit_bonus_expires_at": {"$lte": now},
+                },
+                {"$set": {"first_deposit_bonus_expired": True}},
+            )
+            await asyncio.sleep(3600)
+        except Exception:
+            logger.exception("Expire-bonus scheduler error")
+            await asyncio.sleep(120)
+
+
+# ---------------------------------------------------------------------------
+# VIP / Level system
+# Tiers triggered by total_wagered (sum across quickplay + lottery).
+# ---------------------------------------------------------------------------
+VIP_TIERS = [
+    {"level": 0, "name": "Bronze",   "min_wagered": 0,        "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "badge_color": "#a16207"}},
+    {"level": 1, "name": "Silver",   "min_wagered": 10000,    "perks": {"daily_bonus_multiplier": 1.2, "spin_extra_per_day": 1, "withdraw_priority": False, "badge_color": "#94a3b8"}},
+    {"level": 2, "name": "Gold",     "min_wagered": 50000,    "perks": {"daily_bonus_multiplier": 1.5, "spin_extra_per_day": 2, "withdraw_priority": False, "badge_color": "#eab308"}},
+    {"level": 3, "name": "Platinum", "min_wagered": 250000,   "perks": {"daily_bonus_multiplier": 2.0, "spin_extra_per_day": 3, "withdraw_priority": True,  "badge_color": "#60a5fa"}},
+    {"level": 4, "name": "Diamond",  "min_wagered": 1000000,  "perks": {"daily_bonus_multiplier": 3.0, "spin_extra_per_day": 5, "withdraw_priority": True,  "badge_color": "#22d3ee"}},
+]
+
+
+def _compute_vip_tier(total_wagered: int) -> dict:
+    """Return the highest tier achieved by total_wagered."""
+    tier = VIP_TIERS[0]
+    for t in VIP_TIERS:
+        if total_wagered >= t["min_wagered"]:
+            tier = t
+    return tier
+
+
+def _vip_status_for(user: dict) -> dict:
+    total = int(user.get("total_wagered", 0))
+    current = _compute_vip_tier(total)
+    next_tier = None
+    for t in VIP_TIERS:
+        if t["min_wagered"] > total:
+            next_tier = t
+            break
+    progress = None
+    if next_tier:
+        span = next_tier["min_wagered"] - current["min_wagered"] or 1
+        done = total - current["min_wagered"]
+        progress = max(0.0, min(1.0, done / span))
+    return {
+        "total_wagered": total,
+        "current": current,
+        "next": next_tier,
+        "progress": progress,
+        "to_next": (next_tier["min_wagered"] - total) if next_tier else 0,
+        "tiers": VIP_TIERS,
+    }
+
+
+@api.get("/vip/status")
+async def vip_status(user=Depends(get_current_user)):
+    return _vip_status_for(user)
+
+
+@api.get("/vip/tiers")
+async def vip_tiers_public():
+    return {"tiers": VIP_TIERS}
+
+
+# Hook VIP into lottery wager tracking (quickplay already updates total_wagered)
+async def _record_wager(user_id: str, amount: int) -> None:
+    try:
+        uid = ObjectId(user_id) if isinstance(user_id, str) else user_id
+    except Exception:
+        return
+    await db.users.update_one({"_id": uid}, {"$inc": {"bets_played": 1, "total_wagered": int(amount)}})
+
+
+# ---------------------------------------------------------------------------
 
 app.include_router(api)
 
@@ -2908,6 +3038,8 @@ async def on_startup():
 
     # Midnight commission credit scheduler
     asyncio.create_task(_midnight_commission_scheduler())
+    # Auto-revoke unused first-deposit bonuses after 30 days
+    asyncio.create_task(_expire_unused_first_deposit_bonuses())
 
 
 @app.on_event("shutdown")

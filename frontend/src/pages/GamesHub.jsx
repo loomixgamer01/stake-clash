@@ -3,6 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock } from "lucide-react";
 import DailyBonusCard from "../components/DailyBonusCard";
+import WelcomeBonusReminder from "../components/WelcomeBonusReminder";
 
 const GAMES = [
   {
@@ -73,6 +74,8 @@ export default function GamesHub() {
           <div className="font-heading text-3xl text-yellow-200 font-black mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
       </div>
+
+      <WelcomeBonusReminder />
 
       <div className="mb-6 hidden md:block">
         <DailyBonusCard />
