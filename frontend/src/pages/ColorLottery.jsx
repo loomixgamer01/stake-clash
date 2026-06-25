@@ -311,9 +311,9 @@ export default function ColorLottery() {
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
           <div className="space-y-1">
             {data.live_bets.map((b, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-4 text-xs font-mono py-1.5 border-b border-white/5">
-                <span className="text-slate-400 truncate">@{b.username}</span>
-                <span className="uppercase font-bold text-center truncate" style={{ color: ["red", "green", "violet"].includes(b.pick) ? COLOR_HEX[b.pick] : (b.pick === "big" ? "#fbbf24" : b.pick === "small" ? "#7dd3fc" : "#fde047") }}>
+              <div key={i} className="grid grid-cols-3 items-center gap-2 text-xs font-mono py-1.5 border-b border-white/5">
+                <span className="text-slate-400 truncate text-left">@{b.username}</span>
+                <span className="uppercase font-bold text-center" style={{ color: ["red", "green", "violet"].includes(b.pick) ? COLOR_HEX[b.pick] : (b.pick === "big" ? "#fbbf24" : b.pick === "small" ? "#7dd3fc" : "#fde047") }}>
                   {PICK_LABEL[b.pick] || b.pick}
                 </span>
                 <span className="text-slate-300 text-right tabular-nums">{formatINR(b.stake)}</span>

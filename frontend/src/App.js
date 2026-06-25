@@ -25,6 +25,11 @@ import NumberLottery from "@/pages/NumberLottery";
 import Promotions from "@/pages/Promotions";
 import Friends from "@/pages/Friends";
 import Account from "@/pages/Account";
+import BankAccounts from "@/pages/BankAccounts";
+import Security from "@/pages/Security";
+import Terms from "@/pages/Terms";
+import Privacy from "@/pages/Privacy";
+import HowToPlay from "@/pages/HowToPlay";
 import Help from "@/pages/Help";
 
 function Protected({ children }) {
@@ -59,6 +64,11 @@ export default function App() {
               <Route path="/promotions" element={<Protected><Promotions /></Protected>} />
               <Route path="/friends" element={<Protected><Friends /></Protected>} />
               <Route path="/account" element={<Protected><Account /></Protected>} />
+              <Route path="/account/bank" element={<Protected><BankAccounts /></Protected>} />
+              <Route path="/account/security" element={<Protected><Security /></Protected>} />
+              <Route path="/terms" element={<Protected><Terms /></Protected>} />
+              <Route path="/privacy" element={<Protected><Privacy /></Protected>} />
+              <Route path="/how-to-play" element={<Protected><HowToPlay /></Protected>} />
               <Route path="/help" element={<Protected><Help /></Protected>} />
               <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
               <Route path="/admin" element={<Protected><Admin /></Protected>} />

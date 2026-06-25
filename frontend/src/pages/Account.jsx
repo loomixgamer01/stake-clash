@@ -2,19 +2,26 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
-  User, Wallet, History, Users as UsersIcon, Crown, Trophy, Shield, LogOut, Copy, Check,
-  Volume2, ChevronRight,
+  User, Wallet as WalletIcon, History, Users as UsersIcon, Crown, Trophy, Shield, LogOut,
+  Copy, Check, ChevronRight, Banknote, FileText, ShieldCheck, BookOpen, KeyRound, Mail,
+  ArrowDownToLine, ArrowUpFromLine, Bitcoin,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import VipCard from "../components/VipCard";
 
-function Row({ to, onClick, icon: Icon, label, hint, danger, testid }) {
+function Row({ to, onClick, icon: Icon, label, hint, danger, testid, accent }) {
   const inner = (
-    <div className="flex items-center justify-between gap-3 px-4 py-4 rounded-xl bg-black/30 border border-white/5 active:bg-white/5"
+    <div className="flex items-center justify-between gap-3 px-4 py-4 rounded-xl bg-black/30 border border-white/5 active:bg-white/5 hover:bg-white/[0.03]"
          data-testid={testid}>
       <div className="flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${danger ? "bg-red-500/15 text-red-300" : "bg-yellow-500/15 text-yellow-300"}`}>
+        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+          danger ? "bg-red-500/15 text-red-300"
+          : accent === "emerald" ? "bg-emerald-500/15 text-emerald-300"
+          : accent === "sky" ? "bg-sky-500/15 text-sky-300"
+          : accent === "violet" ? "bg-violet-500/15 text-violet-300"
+          : "bg-yellow-500/15 text-yellow-300"
+        }`}>
           <Icon className="w-4 h-4" />
         </div>
         <div>
@@ -27,6 +34,12 @@ function Row({ to, onClick, icon: Icon, label, hint, danger, testid }) {
   );
   if (to) return <Link to={to}>{inner}</Link>;
   return <button onClick={onClick} className="w-full text-left">{inner}</button>;
+}
+
+function SectionTitle({ children }) {
+  return (
+    <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold font-mono mt-6 mb-2 px-1">{children}</div>
+  );
 }
 
 export default function Account() {
@@ -51,7 +64,7 @@ export default function Account() {
 
   return (
     <div className="max-w-2xl mx-auto pb-8" data-testid="account-page">
-      {/* Profile header card */}
+      {/* Profile header */}
       <div className="card-surface rounded-2xl p-6 mb-5 relative overflow-hidden">
         <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-yellow-500/15 blur-3xl" />
         <div className="relative z-10 flex items-center gap-4">
@@ -61,7 +74,7 @@ export default function Account() {
           <div className="flex-1 min-w-0">
             <div className="text-xs uppercase tracking-widest text-yellow-400">@{user.username}</div>
             <div className="font-heading text-xl font-black mt-0.5 truncate">{user.email}</div>
-            <div className="text-[11px] text-slate-500 mt-1">UID · {user.id.slice(-6).toUpperCase()}</div>
+            <div className="text-[11px] text-slate-500 mt-1">UID · {user.id.slice(-8).toUpperCase()}</div>
           </div>
         </div>
 
@@ -84,7 +97,8 @@ export default function Account() {
       <VipCard />
 
       {/* Referral code */}
-      <div className="card-surface rounded-2xl p-5 mb-5">        <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
+      <div className="card-surface rounded-2xl p-5 mb-5">
+        <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
         <div className="flex items-center justify-between gap-3">
           <div className="font-heading font-black text-3xl text-yellow-300 tracking-widest" data-testid="account-referral-code">
             {user.referral_code || "—"}
@@ -98,22 +112,40 @@ export default function Account() {
         <div className="text-[11px] text-slate-500 mt-2">Earn 0.6% / 0.2% / 0.08% on every bet in your team.</div>
       </div>
 
-      {/* Quick menu */}
+      {/* Wallet actions */}
+      <SectionTitle>Wallet</SectionTitle>
       <div className="space-y-2.5">
-        <Row to="/wallet" icon={Wallet} label="Wallet" hint="Recharge & withdraw" testid="account-row-wallet" />
-        <Row to="/promotions" icon={Crown} label="Promotion centre" hint="My team & earnings" testid="account-row-promo" />
-        <Row to="/help" icon={Trophy} label="How everything works" hint="Game rules, payouts, VIP, referrals" testid="account-row-help" />
+        <Row to="/wallet?tab=recharge" icon={ArrowDownToLine} accent="emerald" label="Recharge" hint="Deposit INR or USDT" testid="account-row-recharge" />
+        <Row to="/wallet?tab=withdraw" icon={ArrowUpFromLine} accent="sky" label="Withdraw" hint="To UPI / Bank / USDT" testid="account-row-withdraw" />
+        <Row to="/account/bank" icon={Banknote} accent="violet" label="Bank card" hint="Manage UPI / bank / USDT addresses" testid="account-row-bank" />
+        <Row to="/wallet?tab=history" icon={History} label="Recharge & withdraw history" hint="All past transactions" testid="account-row-history-wallet" />
+      </div>
+
+      {/* Profile & Rewards */}
+      <SectionTitle>Profile & rewards</SectionTitle>
+      <div className="space-y-2.5">
+        <Row to="/account/security" icon={KeyRound} label="Change password" hint="Update your sign-in password" testid="account-row-pwd" />
+        <Row to="/promotions" icon={Crown} label="VIP & promotion centre" hint="Tier perks & invite earnings" testid="account-row-promo" />
         <Row to="/friends" icon={UsersIcon} label="Friends" hint="Challenge friends to a duel" testid="account-row-friends" />
-        <Row to="/history" icon={History} label="Game history" hint="Past bets & results" testid="account-row-history" />
+        <Row to="/history" icon={History} label="Game history" hint="Past bets & results" testid="account-row-game-history" />
         <Row to="/leaderboard" icon={Trophy} label="Leaderboard" hint="Top players this week" testid="account-row-leaderboard" />
+      </div>
+
+      {/* Help / Legal */}
+      <SectionTitle>Help & legal</SectionTitle>
+      <div className="space-y-2.5">
+        <Row to="/how-to-play" icon={BookOpen} label="How to play" hint="Rules for every game" testid="account-row-howto" />
+        <Row to="/terms" icon={FileText} label="Terms & conditions" hint="18+ only · please read before play" testid="account-row-terms" />
+        <Row to="/privacy" icon={ShieldCheck} label="Privacy policy" hint="How we use your data" testid="account-row-privacy" />
+        <Row to="/help" icon={Mail} label="Support" hint="Reach our team" testid="account-row-support" />
         {user.role === "admin" && (
           <Row to="/admin" icon={Shield} label="Admin panel" hint="Control center" testid="account-row-admin" />
         )}
         <Row onClick={doLogout} icon={LogOut} label="Logout" danger testid="account-row-logout" />
       </div>
 
-      <div className="text-center text-[10px] text-slate-600 mt-6 uppercase tracking-widest">
-        CoinClash · Provably Fair · v1.0
+      <div className="text-center text-[10px] text-slate-600 mt-8 uppercase tracking-widest">
+        CoinClash · Provably Fair · v1.1 · Strictly 18+
       </div>
     </div>
   );

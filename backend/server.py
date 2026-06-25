@@ -6,6 +6,7 @@ load_dotenv(ROOT_DIR / ".env")
 
 import os
 import json
+import re
 import asyncio
 import logging
 import secrets
@@ -132,6 +133,96 @@ async def set_rtp(value: float) -> float:
     return value
 
 
+# ---------------------------------------------------------------------------
+# Per-game configuration (bias / win probability sliders)
+# ---------------------------------------------------------------------------
+# Lower bias = house edge (less player wins), higher bias = player-friendly.
+# 0.50 means roughly neutral, 0.30 = aggressive house edge, 0.80 = generous.
+DEFAULT_GAME_CONFIG: dict = {
+    # Probability that the engine "honors" the players' picks (0..1) — lower = more often the secret lands away from majority bets
+    "color": {"player_bias": 0.32, "high_winner_penalty": 0.85},
+    "number": {"player_bias": 0.18, "high_winner_penalty": 0.90},
+    # Quick play games (coin flip, number guess vs bot)
+    "coinflip": {"player_bias": 0.40, "high_winner_penalty": 0.85},
+    "numberguess": {"player_bias": 0.42, "high_winner_penalty": 0.85},
+}
+
+
+async def get_game_config(game: str = None) -> dict:
+    """Return per-game configuration. If `game` is provided, only that game's config."""
+    doc = await db.settings.find_one({"_id": "game_config"})
+    cfg = dict(DEFAULT_GAME_CONFIG)
+    if doc and isinstance(doc.get("value"), dict):
+        for k, v in doc["value"].items():
+            if k in cfg and isinstance(v, dict):
+                cfg[k] = {**cfg[k], **v}
+    if game:
+        return cfg.get(game, {"player_bias": 0.35, "high_winner_penalty": 0.85})
+    return cfg
+
+
+async def set_game_config(payload: dict) -> dict:
+    cur = await get_game_config()
+    for game, vals in (payload or {}).items():
+        if game not in cur:
+            continue
+        for key in ("player_bias", "high_winner_penalty"):
+            if key in vals:
+                cur[game][key] = max(0.0, min(1.0, float(vals[key])))
+    await db.settings.update_one({"_id": "game_config"}, {"$set": {"value": cur}}, upsert=True)
+    return cur
+
+
+# ---------------------------------------------------------------------------
+# Bot inflation (fake online + fake recharge ticker) configuration
+# ---------------------------------------------------------------------------
+DEFAULT_BOT_INFLATION = {
+    "enabled": True,
+    "online_min": 80,
+    "online_max": 220,
+    "ticker_min_seconds": 35,
+    "ticker_max_seconds": 110,
+    "recharge_min": 200,
+    "recharge_max": 12000,
+}
+
+
+async def get_bot_inflation() -> dict:
+    doc = await db.settings.find_one({"_id": "bot_inflation"})
+    if not doc or "value" not in doc:
+        return dict(DEFAULT_BOT_INFLATION)
+    v = doc["value"]
+    out = dict(DEFAULT_BOT_INFLATION)
+    out.update({k: v[k] for k in DEFAULT_BOT_INFLATION if k in v})
+    return out
+
+
+async def set_bot_inflation(payload: dict) -> dict:
+    cur = await get_bot_inflation()
+    for k in DEFAULT_BOT_INFLATION:
+        if k in payload:
+            if k == "enabled":
+                cur[k] = bool(payload[k])
+            else:
+                cur[k] = int(payload[k])
+    await db.settings.update_one({"_id": "bot_inflation"}, {"$set": {"value": cur}}, upsert=True)
+    return cur
+
+
+def _pick_fake_amount(lo: int, hi: int) -> int:
+    """Pick a believable non-round recharge amount."""
+    base = random.randint(lo, hi)
+    # add small "non-round" noise
+    noise = random.choice([0, 7, 12, 23, 37, 49, 73, 93, 137, 217])
+    if random.random() < 0.6 and base + noise <= hi:
+        base += noise
+    return base
+
+
+def _pick_fake_username() -> str:
+    return random.choice(SIM_USERNAMES) + str(random.randint(10, 9999))
+
+
 async def get_stripe_key() -> str:
     doc = await db.settings.find_one({"_id": "stripe_api_key"})
     if doc and doc.get("value"):
@@ -238,6 +329,24 @@ def public_user(doc: dict) -> dict:
     }
 
 
+SIM_USERNAMES = [
+    "rohan_x", "neha22", "arjun.k", "priya_77", "vikram", "sara_p",
+    "amitr", "kiara99", "dev_singh", "tanya", "rahulm", "isha",
+    "manish", "kavya", "siddharth", "anya42", "rishabh", "meera",
+]
+
+
+def _mask_house(username: str | None, seed: str | None = None) -> str | None:
+    """Replace the internal 'house' bot username with a deterministic
+    believable name. Players never see '@house' in any user-facing output."""
+    if not username:
+        return username
+    if str(username).lower() in ("house", "@house"):
+        h = abs(hash(seed or username)) % len(SIM_USERNAMES)
+        return f"{SIM_USERNAMES[h]}{(abs(hash((seed or '') + 'salt')) % 90) + 10}"
+    return username
+
+
 def public_bet(doc: dict, users_cache: dict | None = None, viewer_id: str | None = None) -> dict:
     users_cache = users_cache or {}
     creator_choice = doc.get("creator_choice")
@@ -247,21 +356,25 @@ def public_bet(doc: dict, users_cache: dict | None = None, viewer_id: str | None
             creator_choice = None
         if viewer_id != doc.get("opponent_id"):
             opponent_choice = None
+    seed_id = str(doc.get("_id", ""))
+    raw_creator = users_cache.get(doc["creator_id"], doc.get("creator_username"))
+    raw_opponent = users_cache.get(doc.get("opponent_id"), doc.get("opponent_username"))
+    raw_winner = users_cache.get(doc.get("winner_id"), doc.get("winner_username"))
     out = {
         "id": str(doc["_id"]),
         "game": doc["game"],
         "stake": doc["stake"],
         "status": doc["status"],
         "creator_id": doc["creator_id"],
-        "creator_username": users_cache.get(doc["creator_id"], doc.get("creator_username")),
+        "creator_username": _mask_house(raw_creator, seed_id + "C"),
         "creator_choice": creator_choice,
         "opponent_id": doc.get("opponent_id"),
-        "opponent_username": users_cache.get(doc.get("opponent_id"), doc.get("opponent_username")),
+        "opponent_username": _mask_house(raw_opponent, seed_id + "O"),
         "opponent_choice": opponent_choice,
-        "invited_username": doc.get("invited_username"),
+        "invited_username": _mask_house(doc.get("invited_username"), seed_id + "I"),
         "secret": doc.get("secret"),
         "winner_id": doc.get("winner_id"),
-        "winner_username": users_cache.get(doc.get("winner_id"), doc.get("winner_username")),
+        "winner_username": _mask_house(raw_winner, seed_id + "W"),
         "payout": doc.get("payout"),
         "is_draw": doc.get("is_draw", False),
         "is_quickplay": doc.get("is_quickplay", False),
@@ -380,7 +493,7 @@ class AdminUserUpdateIn(BaseModel):
 # Payment channels & manual recharge
 class PaymentChannelIn(BaseModel):
     name: str = Field(min_length=2, max_length=40)
-    type: Literal["manual_upi", "razorpay", "stripe", "custom"] = "manual_upi"
+    type: Literal["manual_upi", "manual_usdt", "razorpay", "stripe", "custom"] = "manual_upi"
     enabled: bool = True
     display_order: int = 0
     qr_image_url: Optional[str] = Field(default=None, max_length=2000)
@@ -390,7 +503,9 @@ class PaymentChannelIn(BaseModel):
     min_amount: int = Field(default=100, ge=1)
     max_amount: int = Field(default=100000, ge=1)
     fixed_amounts: List[int] = Field(default_factory=lambda: [100, 500, 1000, 2000, 5000])
-    gateway_config: Optional[dict] = None  # api keys etc. (for future gateways)
+    gateway_config: Optional[dict] = None
+    usdt_address: Optional[str] = Field(default=None, max_length=80)
+    usdt_network: Optional[str] = Field(default="TRC-20", max_length=20)
 
 
 class ManualPaymentIn(BaseModel):
@@ -408,9 +523,14 @@ class ManualPaymentDecisionIn(BaseModel):
 # Withdrawals
 class WithdrawalIn(BaseModel):
     amount: int = Field(ge=1, le=10000000)
-    upi_id: str = Field(min_length=3, max_length=120)
+    upi_id: Optional[str] = Field(default=None, max_length=120)
     account_name: str = Field(min_length=2, max_length=120)
     note: Optional[str] = Field(default=None, max_length=400)
+    # New fields for bank + USDT withdrawals
+    method: Optional[str] = Field(default="upi", pattern=r"^(upi|bank|usdt)$")
+    bank_account_id: Optional[str] = Field(default=None, max_length=64)
+    usdt_address: Optional[str] = Field(default=None, max_length=64)
+    currency: Optional[str] = Field(default="inr", pattern=r"^(inr|usdt)$")
 
 
 class WithdrawalDecisionIn(BaseModel):
@@ -1241,8 +1361,23 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
 
 @api.get("/presence")
 async def get_presence(user=Depends(get_current_user)):
+    cfg = await get_bot_inflation()
+    real_online = list(presence.items())
+    fake_count = 0
+    if cfg.get("enabled"):
+        # Use a soft sine-ish variation so the number doesn't snap
+        import math
+        import time as _t
+        t = _t.time() / 60.0  # minute-scale
+        base = (cfg["online_min"] + cfg["online_max"]) / 2
+        amp = (cfg["online_max"] - cfg["online_min"]) / 2
+        fake_count = int(round(base + amp * math.sin(t * 0.7) + random.randint(-3, 3)))
+        fake_count = max(cfg["online_min"], min(cfg["online_max"], fake_count))
     return {
-        "online": [{"user_id": uid, "username": v["username"]} for uid, v in presence.items()]
+        "online": [{"user_id": uid, "username": v["username"]} for uid, v in real_online],
+        "real_count": len(real_online),
+        "fake_count": fake_count,
+        "total_count": len(real_online) + fake_count,
     }
 
 
@@ -1265,6 +1400,92 @@ async def admin_get_settings(user=Depends(get_admin_user)):
 async def admin_set_settings(payload: SettingsIn, user=Depends(get_admin_user)):
     rtp = await set_rtp(payload.rtp)
     return {"rtp": rtp}
+
+
+# --- per-game probability sliders ---
+@api.get("/admin/game-config")
+async def admin_get_game_config(admin=Depends(get_admin_user)):
+    return await get_game_config()
+
+
+@api.put("/admin/game-config")
+async def admin_set_game_config(payload: dict, admin=Depends(get_admin_user), request: Request = None):
+    cfg = await set_game_config(payload)
+    await _audit_log(admin, "game_config_update", {"payload": payload},
+                     ip=(request.client.host if request and request.client else None))
+    return cfg
+
+
+# --- live admin override for the current/upcoming countdown period ---
+@api.get("/admin/lottery/upcoming")
+async def admin_lottery_upcoming(admin=Depends(get_admin_user)):
+    """Return the live period for each lottery game, with the current override (if any)."""
+    out = []
+    for game in LOTTERY_GAMES.keys():
+        p = await db.periods.find_one({"game": game, "status": {"$in": ["open", "locked"]}}, sort=[("created_at", -1)])
+        if not p:
+            continue
+        ov = await db.period_overrides.find_one({"period_id": p["period_id"]})
+        out.append({
+            "period_id": p["period_id"],
+            "game": game,
+            "status": p["status"],
+            "starts_at": p["starts_at"].isoformat() if isinstance(p.get("starts_at"), datetime) else p.get("starts_at"),
+            "lock_at": p["lock_at"].isoformat() if isinstance(p.get("lock_at"), datetime) else p.get("lock_at"),
+            "ends_at": p["ends_at"].isoformat() if isinstance(p.get("ends_at"), datetime) else p.get("ends_at"),
+            "total_bets": p.get("total_bets", 0),
+            "total_stake": p.get("total_stake", 0),
+            "override_secret": ov.get("secret") if ov else None,
+        })
+    return {"items": out}
+
+
+@api.post("/admin/lottery/override")
+async def admin_lottery_override(payload: dict, admin=Depends(get_admin_user), request: Request = None):
+    period_id = str(payload.get("period_id", "")).strip()
+    secret_raw = payload.get("secret")
+    if not period_id:
+        raise HTTPException(status_code=400, detail="period_id required")
+    if secret_raw is None or secret_raw == "":
+        # clear override
+        await db.period_overrides.delete_one({"period_id": period_id})
+        await _audit_log(admin, "lottery_override_clear", {"period_id": period_id},
+                         ip=(request.client.host if request and request.client else None))
+        return {"ok": True, "cleared": True}
+    try:
+        secret = int(secret_raw)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="secret must be int 0-9")
+    if secret < 0 or secret > 9:
+        raise HTTPException(status_code=400, detail="secret must be 0-9")
+    p = await db.periods.find_one({"period_id": period_id})
+    if not p:
+        raise HTTPException(status_code=404, detail="period not found")
+    if p.get("status") == "settled":
+        raise HTTPException(status_code=400, detail="period already settled")
+    await db.period_overrides.update_one(
+        {"period_id": period_id},
+        {"$set": {"period_id": period_id, "secret": secret, "set_by": str(admin["_id"]),
+                  "created_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    await _audit_log(admin, "lottery_override_set", {"period_id": period_id, "secret": secret},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True, "period_id": period_id, "secret": secret}
+
+
+# --- bot inflation (fake online count + recharge ticker) ---
+@api.get("/admin/bot-inflation")
+async def admin_get_bot_inflation(admin=Depends(get_admin_user)):
+    return await get_bot_inflation()
+
+
+@api.put("/admin/bot-inflation")
+async def admin_set_bot_inflation(payload: dict, admin=Depends(get_admin_user), request: Request = None):
+    cfg = await set_bot_inflation(payload)
+    await _audit_log(admin, "bot_inflation_update", {"payload": payload},
+                     ip=(request.client.host if request and request.client else None))
+    return cfg
 
 
 @api.put("/admin/stripe-key")
@@ -1519,13 +1740,7 @@ def _serialize_period(p: dict) -> dict:
     }
 
 
-# Believable simulated other players for the live "who picked what" panel
-SIM_USERNAMES = [
-    "rohan_x", "neha22", "arjun.k", "priya_77", "vikram", "sara_p",
-    "amitr", "kiara99", "dev_singh", "tanya", "rahulm", "isha",
-    "manish", "kavya", "siddharth", "anya42", "rishabh", "meera",
-]
-
+# Believable simulated other players (defined earlier near _mask_house)
 COLOR_SIM_PICKS = ["red", "green", "violet", "big", "small"] + [str(i) for i in range(10)]
 
 
@@ -1564,10 +1779,92 @@ async def _lottery_bot_bets(period: dict) -> None:
         })
 
 
-async def _settle_period(period: dict) -> dict:
-    """Settle every bet for this period. Secret = digit 0-9, uniform random."""
+async def _pick_settle_secret(period: dict) -> int:
+    """Determine the period's secret, applying admin overrides and per-game player bias.
+
+    Order of precedence:
+      1. Manual admin override (settings.period_overrides[period_id])
+      2. Per-game player_bias: low bias = engine picks a secret that the *majority pool*
+         did NOT bet on (house wins), high bias = engine picks something close to majority
+    """
+    period_id = period["period_id"]
     game = period.get("game", "color")
-    secret = random.randint(0, 9)
+
+    # 1. Admin override?
+    override = await db.period_overrides.find_one({"period_id": period_id})
+    if override and override.get("secret") is not None:
+        try:
+            return int(override["secret"])
+        except (TypeError, ValueError):
+            pass
+
+    # 2. Compute per-pick stake totals
+    bets = await db.lottery_bets.find({"period_id": period_id, "settled": False}).to_list(length=1000)
+    real_bets = [b for b in bets if not b.get("is_bot")]
+    if not real_bets:
+        return random.randint(0, 9)
+
+    cfg = await get_game_config(game)
+    player_bias = float(cfg.get("player_bias", 0.35))
+
+    # If random() < player_bias → players win (engine picks something a majority bet on)
+    # else → engine picks a secret that makes most players lose
+    digit_stakes = {d: 0 for d in range(10)}
+    for b in real_bets:
+        pick = str(b.get("pick", ""))
+        stake = int(b.get("stake", 0))
+        if game == "color":
+            if pick == "red":
+                for d in [1, 3, 5, 7, 9]:
+                    digit_stakes[d] += stake
+            elif pick == "green":
+                for d in [0, 2, 4, 6, 8]:
+                    digit_stakes[d] += stake
+            elif pick == "violet":
+                for d in [0, 5]:
+                    digit_stakes[d] += stake // 2 if 0 in [0, 5] else 0
+                digit_stakes[0] += stake
+                digit_stakes[5] += stake
+            elif pick == "big":
+                for d in range(5, 10):
+                    digit_stakes[d] += stake
+            elif pick == "small":
+                for d in range(0, 5):
+                    digit_stakes[d] += stake
+            elif pick.isdigit():
+                digit_stakes[int(pick)] += stake
+        else:
+            if pick.isdigit():
+                digit_stakes[int(pick)] += stake
+
+    # Bonus: when a high-winner has placed a bet, push us further toward "house wins"
+    high_winner_in_pool = False
+    user_ids = list({b["user_id"] for b in real_bets})
+    if user_ids:
+        try:
+            obj_ids = [ObjectId(u) for u in user_ids]
+            count = await db.users.count_documents({"_id": {"$in": obj_ids}, "high_winner_flag": True})
+            high_winner_in_pool = count > 0
+        except Exception:
+            pass
+    if high_winner_in_pool:
+        # Tighten bias further toward house when a flagged user is in the round
+        player_bias = max(0.0, player_bias - 0.18)
+
+    # Sort digits by total stake
+    sorted_digits = sorted(digit_stakes.items(), key=lambda x: x[1])
+    house_digits = [d for d, _ in sorted_digits[:3]]  # lowest 3 → house wins big
+    player_digits = [d for d, _ in sorted_digits[-3:]]  # top 3 → player wins big
+
+    if random.random() < player_bias:
+        return random.choice(player_digits)
+    return random.choice(house_digits)
+
+
+async def _settle_period(period: dict) -> dict:
+    """Settle every bet for this period."""
+    game = period.get("game", "color")
+    secret = await _pick_settle_secret(period)
 
     await db.periods.update_one(
         {"period_id": period["period_id"]},
@@ -2317,6 +2614,7 @@ def _public_channel(c: dict, include_secrets: bool = False) -> dict:
         "id": str(c["_id"]),
         "name": c["name"],
         "type": c.get("type", "manual_upi"),
+        "currency": "usdt" if c.get("type") == "manual_usdt" else "inr",
         "enabled": bool(c.get("enabled", True)),
         "display_order": c.get("display_order", 0),
         "qr_image_url": c.get("qr_image_url"),
@@ -2326,6 +2624,9 @@ def _public_channel(c: dict, include_secrets: bool = False) -> dict:
         "min_amount": c.get("min_amount", 100),
         "max_amount": c.get("max_amount", 100000),
         "fixed_amounts": c.get("fixed_amounts", []),
+        # USDT-specific
+        "usdt_address": c.get("usdt_address"),
+        "usdt_network": c.get("usdt_network", "TRC-20"),
     }
     if include_secrets:
         base["gateway_config"] = c.get("gateway_config")
@@ -2350,23 +2651,24 @@ async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_curre
         channel = None
     if not channel or not channel.get("enabled"):
         raise HTTPException(status_code=404, detail="Channel not available")
-    if channel.get("type") != "manual_upi":
-        raise HTTPException(status_code=400, detail="This channel is not a manual UPI channel")
+    if channel.get("type") not in ("manual_upi", "manual_usdt"):
+        raise HTTPException(status_code=400, detail="This channel doesn't accept manual submissions")
     if payload.amount < channel.get("min_amount", 1) or payload.amount > channel.get("max_amount", 100000):
         raise HTTPException(status_code=400,
-                            detail=f"Amount must be between ₹{channel.get('min_amount')} and ₹{channel.get('max_amount')}")
+                            detail=f"Amount must be between {channel.get('min_amount')} and {channel.get('max_amount')}")
     utr = payload.utr.strip()
-    # Prevent duplicate UTR within the same channel
     existing = await db.manual_payments.find_one({"channel_id": str(channel["_id"]), "utr": utr})
     if existing:
-        raise HTTPException(status_code=400, detail="This UTR has already been submitted")
+        raise HTTPException(status_code=400, detail="This UTR / txid has already been submitted")
 
+    currency = "usdt" if channel.get("type") == "manual_usdt" else "inr"
     doc = {
         "user_id": str(user["_id"]),
         "username": user["username"],
         "channel_id": str(channel["_id"]),
         "channel_name": channel["name"],
         "amount": int(payload.amount),
+        "currency": currency,
         "utr": utr,
         "note": payload.note,
         "screenshot_url": payload.screenshot_url,
@@ -2388,6 +2690,7 @@ def _public_manual_payment(p: dict) -> dict:
         "channel_id": p.get("channel_id"),
         "channel_name": p.get("channel_name"),
         "amount": p.get("amount"),
+        "currency": p.get("currency", "inr"),
         "utr": p.get("utr"),
         "note": p.get("note"),
         "screenshot_url": p.get("screenshot_url"),
@@ -2636,7 +2939,11 @@ def _public_withdrawal(w: dict) -> dict:
         "user_id": w.get("user_id"),
         "username": w.get("username"),
         "amount": w.get("amount"),
+        "currency": w.get("currency", "inr"),
+        "method": w.get("method", "upi"),
         "upi_id": w.get("upi_id"),
+        "bank_snapshot": w.get("bank_snapshot"),
+        "usdt_address": w.get("usdt_address"),
         "account_name": w.get("account_name"),
         "note": w.get("note"),
         "status": w.get("status"),
@@ -2649,22 +2956,153 @@ def _public_withdrawal(w: dict) -> dict:
 
 @api.get("/withdrawals/limits")
 async def withdrawal_limits(user=Depends(get_current_user)):
-    return {"min": WITHDRAW_MIN, "max": WITHDRAW_MAX}
+    # USDT eligibility check
+    usdt_paid = await db.manual_payments.count_documents({
+        "user_id": str(user["_id"]),
+        "status": "approved",
+        "currency": "usdt",
+    })
+    return {
+        "min": WITHDRAW_MIN,
+        "max": WITHDRAW_MAX,
+        "usdt_enabled": usdt_paid > 0,
+        "bank_accounts": user.get("bank_accounts") or [],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Bank accounts (saved profile for withdrawals)
+# ---------------------------------------------------------------------------
+class BankAccountIn(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=60)
+    account_name: str = Field(min_length=2, max_length=120)
+    account_number: Optional[str] = Field(default=None, max_length=40)
+    ifsc: Optional[str] = Field(default=None, max_length=20)
+    bank_name: Optional[str] = Field(default=None, max_length=80)
+    upi_id: Optional[str] = Field(default=None, max_length=120)
+
+
+@api.get("/account/bank-accounts")
+async def list_bank_accounts(user=Depends(get_current_user)):
+    return {"items": user.get("bank_accounts") or []}
+
+
+@api.post("/account/bank-accounts")
+async def add_bank_account(payload: BankAccountIn, user=Depends(get_current_user)):
+    if not any([payload.account_number, payload.upi_id]):
+        raise HTTPException(status_code=400, detail="Provide account_number+ifsc or upi_id")
+    if payload.account_number and not payload.ifsc:
+        raise HTTPException(status_code=400, detail="IFSC required when bank account number is provided")
+    entry = {
+        "id": secrets.token_hex(8),
+        "label": payload.label or (payload.bank_name or "Bank account"),
+        "account_name": payload.account_name.strip(),
+        "account_number": (payload.account_number or "").strip() or None,
+        "ifsc": (payload.ifsc or "").strip().upper() or None,
+        "bank_name": (payload.bank_name or "").strip() or None,
+        "upi_id": (payload.upi_id or "").strip() or None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.update_one({"_id": user["_id"]}, {"$push": {"bank_accounts": entry}})
+    return {"ok": True, "account": entry}
+
+
+@api.delete("/account/bank-accounts/{acc_id}")
+async def delete_bank_account(acc_id: str, user=Depends(get_current_user)):
+    await db.users.update_one({"_id": user["_id"]}, {"$pull": {"bank_accounts": {"id": acc_id}}})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Profile changes
+# ---------------------------------------------------------------------------
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=4, max_length=200)
+    new_password: str = Field(min_length=6, max_length=200)
+
+
+@api.post("/account/change-password")
+async def change_password(payload: ChangePasswordIn, user=Depends(get_current_user)):
+    if not verify_password(payload.current_password, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    new_hash = hash_password(payload.new_password)
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_hash}})
+    return {"ok": True}
+
+
+class ChangeUsernameIn(BaseModel):
+    new_username: str = Field(min_length=3, max_length=24)
+
+
+@api.post("/account/change-username")
+async def change_username(payload: ChangeUsernameIn, user=Depends(get_current_user)):
+    new = payload.new_username.strip()
+    new_lower = new.lower()
+    if new_lower == user.get("username_lower"):
+        return {"ok": True, "username": user["username"]}
+    if not re.match(r"^[a-zA-Z0-9_]{3,24}$", new):
+        raise HTTPException(status_code=400, detail="Username must be 3-24 letters / numbers / underscores")
+    if await db.users.find_one({"username_lower": new_lower, "_id": {"$ne": user["_id"]}}):
+        raise HTTPException(status_code=400, detail="Username already taken")
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"username": new, "username_lower": new_lower}})
+    return {"ok": True, "username": new}
 
 
 @api.post("/withdrawals/submit")
 async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user)):
+    method = (payload.method or "upi").lower()
+    currency = (payload.currency or "inr").lower()
+    if currency not in ("inr", "usdt"):
+        raise HTTPException(status_code=400, detail="currency must be inr or usdt")
     if payload.amount < WITHDRAW_MIN or payload.amount > WITHDRAW_MAX:
         raise HTTPException(status_code=400, detail=f"Amount must be between ₹{WITHDRAW_MIN} and ₹{WITHDRAW_MAX}")
     if user.get("coins", 0) < payload.amount:
         raise HTTPException(status_code=400, detail="Not enough coins")
+
+    # USDT withdrawal gate: user must have ever made an approved USDT deposit
+    if currency == "usdt":
+        if not payload.usdt_address:
+            raise HTTPException(status_code=400, detail="USDT TRC-20 address required")
+        usdt_paid = await db.manual_payments.count_documents({
+            "user_id": str(user["_id"]),
+            "status": "approved",
+            "currency": "usdt",
+        })
+        if usdt_paid == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="USDT withdrawals are enabled only after you've made a USDT recharge. Recharge with USDT first.",
+            )
+
+    # Resolve target — UPI / Bank / USDT
+    bank_snapshot = None
+    upi_id_final = None
+    if method == "bank":
+        if not payload.bank_account_id:
+            raise HTTPException(status_code=400, detail="bank_account_id required for bank withdrawal")
+        accounts = user.get("bank_accounts") or []
+        match = next((a for a in accounts if str(a.get("id")) == payload.bank_account_id), None)
+        if not match:
+            raise HTTPException(status_code=400, detail="Bank account not found on profile")
+        bank_snapshot = {k: match.get(k) for k in ("account_name", "account_number", "ifsc", "bank_name", "upi_id")}
+    elif method == "upi":
+        if not payload.upi_id:
+            raise HTTPException(status_code=400, detail="upi_id required for UPI withdrawal")
+        upi_id_final = payload.upi_id.strip()
+    elif method == "usdt":
+        currency = "usdt"
+
     # Escrow debit
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -int(payload.amount)}})
     doc = {
         "user_id": str(user["_id"]),
         "username": user["username"],
         "amount": int(payload.amount),
-        "upi_id": payload.upi_id.strip(),
+        "currency": currency,
+        "method": method,
+        "upi_id": upi_id_final,
+        "bank_snapshot": bank_snapshot,
+        "usdt_address": payload.usdt_address,
         "account_name": payload.account_name.strip(),
         "note": payload.note,
         "status": "pending",
@@ -3505,6 +3943,34 @@ async def on_startup():
     asyncio.create_task(_midnight_commission_scheduler())
     # Auto-revoke unused first-deposit bonuses after 30 days
     asyncio.create_task(_expire_unused_first_deposit_bonuses())
+    # Fake recharge ticker (social proof)
+    asyncio.create_task(_fake_recharge_ticker())
+
+
+async def _fake_recharge_ticker():
+    """Periodically broadcast a fake recharge event to all SSE subscribers for social proof."""
+    await asyncio.sleep(8)  # small startup delay
+    while True:
+        try:
+            cfg = await get_bot_inflation()
+            if not cfg.get("enabled"):
+                await asyncio.sleep(60)
+                continue
+            interval = random.randint(int(cfg["ticker_min_seconds"]), int(cfg["ticker_max_seconds"]))
+            await asyncio.sleep(interval)
+            amount = _pick_fake_amount(int(cfg["recharge_min"]), int(cfg["recharge_max"]))
+            username = _pick_fake_username()
+            channel = random.choice(["FastPay", "UPI", "QuickPay", "PayCash", "Pay+", "USDT"])
+            broadcast("fake_recharge", {
+                "username": username,
+                "amount": amount,
+                "channel": channel,
+            })
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("fake_recharge_ticker error")
+            await asyncio.sleep(30)
 
 
 @app.on_event("shutdown")

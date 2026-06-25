@@ -5,21 +5,32 @@ import { formatINR } from "../lib/format";
 import {
   Coins, ShoppingBag, Loader2, Smartphone, Copy, Check, ArrowLeft, Clock, CheckCircle2,
   XCircle, Image as ImageIcon, ScrollText, Wallet as WalletIcon, Banknote, Send, Gift, Sparkles,
+  Lock, Bitcoin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useSearchParams, useNavigate } from "react-router-dom";
 
 const STAKE_INPUT_CLASS = "w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500";
 
 export default function Wallet() {
   const { user, refresh } = useAuth();
-  const [tab, setTab] = useState("manual"); // manual | packs | history
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") || "recharge";
+  const [tab, setTab] = useState(initialTab);
+  const [currency, setCurrency] = useState("inr"); // inr | usdt
   const [channels, setChannels] = useState([]);
   const [activeChannel, setActiveChannel] = useState(null);
   const [packs, setPacks] = useState([]);
   const [myPayments, setMyPayments] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
-  const [wdLimits, setWdLimits] = useState({ min: 100, max: 100000 });
+  const [wdLimits, setWdLimits] = useState({ min: 100, max: 100000, usdt_enabled: false, bank_accounts: [] });
   const [busy, setBusy] = useState(null);
+
+  const switchTab = (t) => {
+    setTab(t);
+    setSearchParams({ tab: t });
+    setActiveChannel(null);
+  };
 
   const loadAll = useCallback(async () => {
     try {
@@ -71,60 +82,47 @@ export default function Wallet() {
 
       <FirstDepositBonusBanner />
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-white/5 mb-6 overflow-x-auto">
+      <div className="flex gap-2 border-b border-white/5 mb-6 overflow-x-auto" data-testid="wallet-tabs">
         {[
-          { id: "manual", label: "Manual Recharge" },
+          { id: "recharge", label: "Recharge" },
           { id: "withdraw", label: "Withdraw" },
-          { id: "packs", label: "Stripe (cards)" },
-          { id: "history", label: "Recharges" },
-          { id: "withdrawals", label: "Withdrawals" },
+          { id: "history", label: "Recharge history" },
+          { id: "withdrawals", label: "Withdraw history" },
         ].map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} data-testid={`wallet-tab-${t.id}`}
+          <button key={t.id} onClick={() => switchTab(t.id)} data-testid={`wallet-tab-${t.id}`}
                   className={`px-4 py-2 text-sm whitespace-nowrap uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
             {t.label}
           </button>
         ))}
       </div>
 
-      {tab === "manual" && (
+      {tab === "recharge" && (
         activeChannel ? (
           <ManualRechargeForm
             channel={activeChannel}
             onBack={() => setActiveChannel(null)}
-            onSubmitted={() => { setActiveChannel(null); setTab("history"); loadAll(); refresh(); }}
+            onSubmitted={() => { setActiveChannel(null); switchTab("history"); loadAll(); refresh(); }}
           />
         ) : (
-          <ChannelGrid channels={channels} onPick={setActiveChannel} />
-        )
-      )}
-
-      {tab === "packs" && (
-        <div>
-          <p className="text-slate-400 text-sm mb-6">Instant card payment via Stripe (₹ INR).</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5" data-testid="coin-packs">
-            {packs.length === 0 && (
-              <div className="col-span-full text-sm text-slate-500 py-8 text-center">No top-up packs available right now.</div>
-            )}
-            {packs.map((p) => (
-              <div key={p.id} className="clay p-6 hover:-translate-y-0.5 transition-transform">
-                <div className="text-xs uppercase tracking-widest text-slate-500">{p.label}</div>
-                <div className="font-heading text-3xl text-yellow-300 mt-2 font-black">
-                  {formatINR(p.coins)}
-                </div>
-                <div className="text-sm text-slate-400 mt-1">Pay {formatINR(p.amount)}</div>
-                <button
-                  onClick={() => buyStripe(p.id)}
-                  disabled={busy === p.id}
-                  data-testid={`buy-pack-${p.id}`}
-                  className="btn-gold w-full mt-5 py-2.5 rounded-md text-sm inline-flex items-center justify-center gap-2"
-                >
-                  {busy === p.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingBag className="w-4 h-4" />}
-                  Buy
-                </button>
+          <>
+            <div className="inline-flex gap-2 bg-black/30 border border-white/10 rounded-lg p-1 mb-5" data-testid="recharge-currency-toggle">
+              <button onClick={() => setCurrency("inr")} data-testid="recharge-cur-inr"
+                      className={`px-4 py-1.5 rounded-md text-xs uppercase tracking-widest ${currency === "inr" ? "bg-yellow-500/15 text-yellow-300" : "text-slate-400"}`}>₹ INR</button>
+              <button onClick={() => setCurrency("usdt")} data-testid="recharge-cur-usdt"
+                      className={`px-4 py-1.5 rounded-md text-xs uppercase tracking-widest ${currency === "usdt" ? "bg-emerald-500/15 text-emerald-300" : "text-slate-400"}`}>USDT</button>
+            </div>
+            <ChannelGrid
+              channels={channels.filter((c) => (currency === "usdt" ? c.type === "manual_usdt" : c.type !== "manual_usdt"))}
+              onPick={setActiveChannel}
+              currency={currency}
+            />
+            {currency === "usdt" && (
+              <div className="mt-5 p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs text-emerald-200/90">
+                <b>Tip:</b> after at least one USDT recharge is approved, USDT withdrawals will unlock automatically.
               </div>
-            ))}
-          </div>
-        </div>
+            )}
+          </>
+        )
       )}
 
       {tab === "history" && <MyRechargeHistory items={myPayments} />}
@@ -133,7 +131,7 @@ export default function Wallet() {
         <WithdrawForm
           limits={wdLimits}
           userCoins={user.coins}
-          onSubmitted={() => { setTab("withdrawals"); loadAll(); refresh(); }}
+          onSubmitted={() => { switchTab("withdrawals"); loadAll(); refresh(); }}
         />
       )}
 
@@ -142,14 +140,15 @@ export default function Wallet() {
   );
 }
 
-function ChannelGrid({ channels, onPick }) {
+function ChannelGrid({ channels, onPick, currency }) {
   if (channels.length === 0) {
     return <div className="card-surface rounded-2xl p-10 text-center text-sm text-slate-500 font-mono">
-      No recharge channels available right now. Please check back soon.
+      No {currency === "usdt" ? "USDT" : "INR"} recharge channels available right now. Please check back soon.
     </div>;
   }
   const typeIcon = {
     manual_upi: <Smartphone className="w-7 h-7 text-yellow-400" />,
+    manual_usdt: <Bitcoin className="w-7 h-7 text-emerald-400" />,
     razorpay: <ShoppingBag className="w-7 h-7 text-sky-400" />,
     stripe: <ShoppingBag className="w-7 h-7 text-violet-400" />,
     custom: <Coins className="w-7 h-7 text-emerald-400" />,
@@ -166,14 +165,14 @@ function ChannelGrid({ channels, onPick }) {
           <div className="flex items-start justify-between mb-3">
             {typeIcon[c.type] || typeIcon.manual_upi}
             <span className="text-[10px] uppercase tracking-widest font-mono text-slate-500 px-2 py-1 rounded-full border border-white/10">
-              {c.type.replace("_", " ")}
+              {c.type === "manual_usdt" ? "USDT · TRC-20" : c.type.replace("_", " ")}
             </span>
           </div>
           <h3 className="font-heading text-xl font-black">{c.name}</h3>
           <p className="text-xs text-slate-400 mt-2 font-mono">
-            ₹{c.min_amount.toLocaleString()} – ₹{c.max_amount.toLocaleString()}
+            {c.type === "manual_usdt" ? "$" : "₹"}{c.min_amount.toLocaleString()} – {c.type === "manual_usdt" ? "$" : "₹"}{c.max_amount.toLocaleString()}
           </p>
-          {c.type !== "manual_upi" && (
+          {!(c.type === "manual_upi" || c.type === "manual_usdt") && (
             <p className="text-[10px] text-amber-400 mt-3 font-mono uppercase tracking-widest">Coming soon · admin setup pending</p>
           )}
         </button>
@@ -189,8 +188,12 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
   const [screenshot, setScreenshot] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const isUsdt = channel.type === "manual_usdt";
+  const sym = isUsdt ? "$" : "₹";
+  const idLabel = isUsdt ? "USDT address" : "UPI ID";
+  const idValue = isUsdt ? channel.usdt_address : channel.upi_id;
 
-  if (channel.type !== "manual_upi") {
+  if (!(channel.type === "manual_upi" || channel.type === "manual_usdt")) {
     return (
       <div className="card-surface rounded-2xl p-8 text-center">
         <button onClick={onBack} className="inline-flex items-center gap-2 text-xs text-slate-400 mb-6"><ArrowLeft className="w-4 h-4" /> back</button>
@@ -202,9 +205,9 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
     );
   }
 
-  const copyUpi = async () => {
+  const copyId = async () => {
     try {
-      await navigator.clipboard.writeText(channel.upi_id);
+      await navigator.clipboard.writeText(idValue || "");
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch { /* ignore */ }
@@ -212,9 +215,9 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!utr.trim()) return toast.error("Enter the UTR / transaction id");
+    if (!utr.trim()) return toast.error(`Enter the ${isUsdt ? "transaction id (txid)" : "UTR"}`);
     if (amount < channel.min_amount || amount > channel.max_amount) {
-      return toast.error(`Amount must be between ₹${channel.min_amount} and ₹${channel.max_amount}`);
+      return toast.error(`Amount must be between ${sym}${channel.min_amount} and ${sym}${channel.max_amount}`);
     }
     setBusy(true);
     try {
@@ -256,18 +259,18 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
           </div>
         )}
 
-        {channel.upi_id && (
+        {idValue && (
           <div className="clay-gold p-5 mb-4" data-testid="upi-clay-card">
-            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 mb-2">UPI ID</div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 mb-2">{idLabel}{isUsdt && <span className="ml-2 text-[9px] text-emerald-300">{channel.usdt_network || "TRC-20"}</span>}</div>
             <div className="flex items-center justify-between gap-3">
-              <span className="font-heading text-yellow-200 text-lg font-bold break-all">{channel.upi_id}</span>
-              <button onClick={copyUpi} data-testid="copy-upi"
+              <span className="font-heading text-yellow-200 text-lg font-bold break-all">{idValue}</span>
+              <button onClick={copyId} data-testid="copy-upi"
                       className="clay-chip px-3 py-2 text-xs inline-flex items-center gap-1.5 hover:brightness-110 active:scale-95 transition-all">
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            {channel.account_name && (
+            {channel.account_name && !isUsdt && (
               <div className="mt-3 pt-3 border-t border-yellow-500/15">
                 <div className="text-[10px] uppercase tracking-widest text-yellow-300/60">Account</div>
                 <div className="text-sm text-yellow-100/90 mt-0.5">{channel.account_name}</div>
@@ -407,16 +410,27 @@ function MyRechargeHistory({ items }) {
 }
 
 function WithdrawForm({ limits, userCoins, onSubmitted }) {
+  const navigate = useNavigate();
+  const [method, setMethod] = useState("upi"); // upi | bank | usdt
   const [amount, setAmount] = useState(limits.min);
   const [upiId, setUpiId] = useState("");
   const [accountName, setAccountName] = useState("");
+  const [bankId, setBankId] = useState(limits.bank_accounts?.[0]?.id || "");
+  const [usdtAddr, setUsdtAddr] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const usdtLocked = !limits.usdt_enabled;
+
   const submit = async (e) => {
     e.preventDefault();
-    if (!upiId.trim()) return toast.error("Enter your UPI ID");
     if (!accountName.trim()) return toast.error("Enter the account holder name");
+    if (method === "upi" && !upiId.trim()) return toast.error("Enter your UPI ID");
+    if (method === "bank" && !bankId) return toast.error("Pick a bank account (add one under Bank card)");
+    if (method === "usdt") {
+      if (usdtLocked) return toast.error("USDT withdraws unlock only after a USDT recharge.");
+      if (!usdtAddr.trim()) return toast.error("Enter your TRC-20 USDT address");
+    }
     if (amount < limits.min || amount > limits.max) {
       return toast.error(`Amount must be between ₹${limits.min} and ₹${limits.max}`);
     }
@@ -425,7 +439,11 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
     try {
       await api.post("/withdrawals/submit", {
         amount: Number(amount),
-        upi_id: upiId.trim(),
+        method,
+        currency: method === "usdt" ? "usdt" : "inr",
+        upi_id: method === "upi" ? upiId.trim() : null,
+        bank_account_id: method === "bank" ? bankId : null,
+        usdt_address: method === "usdt" ? usdtAddr.trim() : null,
         account_name: accountName.trim(),
         note: note.trim() || null,
       });
@@ -439,12 +457,41 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
     <form onSubmit={submit} className="card-surface rounded-2xl p-6 space-y-4 max-w-xl" data-testid="withdraw-form">
       <div className="flex items-center gap-2 mb-2">
         <Banknote className="w-5 h-5 text-yellow-400" />
-        <h2 className="font-heading text-xl font-black">Withdraw to UPI</h2>
+        <h2 className="font-heading text-xl font-black">Withdraw funds</h2>
       </div>
       <p className="text-xs text-slate-400">
-        Coins are deducted instantly and sent to your UPI within a few hours after admin approval.
+        Coins are deducted instantly. Admin pays within a few hours after approval.
         Min ₹{limits.min.toLocaleString()} · Max ₹{limits.max.toLocaleString()}.
       </p>
+
+      {/* Method picker */}
+      <div className="grid grid-cols-3 gap-2" data-testid="withdraw-method-picker">
+        <button type="button" onClick={() => setMethod("upi")}
+                data-testid="wm-upi"
+                className={`px-3 py-2 rounded-lg text-xs uppercase tracking-widest border inline-flex items-center justify-center gap-2
+                            ${method === "upi" ? "bg-yellow-500/10 text-yellow-300 border-yellow-500/40" : "bg-black/30 text-slate-400 border-white/10"}`}>
+          <Smartphone className="w-4 h-4" /> UPI
+        </button>
+        <button type="button" onClick={() => setMethod("bank")}
+                data-testid="wm-bank"
+                className={`px-3 py-2 rounded-lg text-xs uppercase tracking-widest border inline-flex items-center justify-center gap-2
+                            ${method === "bank" ? "bg-yellow-500/10 text-yellow-300 border-yellow-500/40" : "bg-black/30 text-slate-400 border-white/10"}`}>
+          <Banknote className="w-4 h-4" /> Bank
+        </button>
+        <button type="button" onClick={() => setMethod("usdt")}
+                data-testid="wm-usdt"
+                className={`px-3 py-2 rounded-lg text-xs uppercase tracking-widest border inline-flex items-center justify-center gap-2 relative
+                            ${method === "usdt" ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/40" : "bg-black/30 text-slate-400 border-white/10"}`}>
+          {usdtLocked && <Lock className="w-3 h-3 absolute top-1.5 right-1.5 text-slate-500" />}
+          <Bitcoin className="w-4 h-4" /> USDT
+        </button>
+      </div>
+
+      {method === "usdt" && usdtLocked && (
+        <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200" data-testid="usdt-lock-banner">
+          <b>USDT withdrawals are locked.</b> Recharge with USDT (TRC-20) at least once to unlock USDT payouts.
+        </div>
+      )}
 
       <div>
         <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (₹)</label>
@@ -455,18 +502,52 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         <div className="text-[10px] text-slate-500 mt-1">balance ₹{userCoins.toLocaleString()}</div>
       </div>
 
-      <div>
-        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Your UPI ID</label>
-        <input type="text" value={upiId} onChange={(e) => setUpiId(e.target.value)}
-               placeholder="yourname@bank"
-               data-testid="withdraw-upi"
-               className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500" />
-      </div>
+      {method === "upi" && (
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Your UPI ID</label>
+          <input type="text" value={upiId} onChange={(e) => setUpiId(e.target.value)}
+                 placeholder="yourname@bank"
+                 data-testid="withdraw-upi"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500" />
+        </div>
+      )}
+
+      {method === "bank" && (
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Bank account</label>
+          {limits.bank_accounts?.length === 0 ? (
+            <div className="mt-2 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-200 flex items-center justify-between">
+              <span>No saved bank accounts.</span>
+              <button type="button" onClick={() => navigate("/account/bank")}
+                      className="text-yellow-300 underline">Add one</button>
+            </div>
+          ) : (
+            <select value={bankId} onChange={(e) => setBankId(e.target.value)} data-testid="withdraw-bank-pick"
+                    className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500">
+              {limits.bank_accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label || a.bank_name || "Bank"} · {a.upi_id || `${a.account_number} (${a.ifsc})`}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
+      {method === "usdt" && !usdtLocked && (
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">USDT TRC-20 address</label>
+          <input type="text" value={usdtAddr} onChange={(e) => setUsdtAddr(e.target.value)}
+                 placeholder="Txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                 data-testid="withdraw-usdt-addr"
+                 className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono outline-none focus:border-emerald-500" />
+        </div>
+      )}
 
       <div>
         <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Account holder name</label>
         <input type="text" value={accountName} onChange={(e) => setAccountName(e.target.value)}
-               placeholder="As per bank records"
+               placeholder="As per bank / wallet records"
                data-testid="withdraw-account-name"
                className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500" />
       </div>
@@ -478,8 +559,8 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
                   className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-sm outline-none focus:border-yellow-500 resize-none" />
       </div>
 
-      <button type="submit" disabled={busy} data-testid="withdraw-submit"
-              className="btn-gold w-full py-3 rounded-md text-sm inline-flex items-center justify-center gap-2">
+      <button type="submit" disabled={busy || (method === "usdt" && usdtLocked)} data-testid="withdraw-submit"
+              className="btn-gold w-full py-3 rounded-md text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50">
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
         Withdraw ₹{Number(amount).toLocaleString()}
       </button>
@@ -552,7 +633,7 @@ function FirstDepositBonusBanner() {
           Get +{bonus.percent}% extra <span className="text-yellow-300">— up to ₹{bonus.max_bonus.toLocaleString()}</span>
         </div>
         <div className="text-xs text-yellow-100/70 mt-1">
-          Recharge ₹{bonus.min_deposit.toLocaleString()}+ now and we'll add the bonus instantly on approval.
+          Recharge ₹{bonus.min_deposit.toLocaleString()}+ now and we&apos;ll add the bonus instantly on approval.
         </div>
       </div>
       <Sparkles className="w-6 h-6 text-yellow-300 hidden sm:block" />

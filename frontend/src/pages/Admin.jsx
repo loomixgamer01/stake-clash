@@ -182,6 +182,9 @@ export default function Admin() {
       </div>
 
       <InviteTreeBrowser />
+      <GameProbabilityPanel />
+      <LiveOverridePanel />
+      <BotInflationPanel />
       <AllUsersAdmin />
       <PaymentChannelsAdmin />
       <ManualPaymentsAdmin />
@@ -1188,4 +1191,217 @@ function SmallStat({ label, value, accent }) {
     </div>
   );
 }
+
+
+function GameProbabilityPanel() {
+  const [cfg, setCfg] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    try { const r = await api.get("/admin/game-config"); setCfg(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try { await api.put("/admin/game-config", cfg); toast.success("Game probabilities saved"); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setSaving(false); }
+  };
+
+  if (!cfg) return null;
+  const games = [
+    { key: "color", label: "Color Prediction (30s)" },
+    { key: "number", label: "Number Prediction (15s)" },
+    { key: "coinflip", label: "Coin Flip (instant)" },
+    { key: "numberguess", label: "Number Guess (PvP)" },
+  ];
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-game-config">
+      <div className="flex items-center gap-2 mb-4">
+        <Dices className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Game probability · house edge</h2>
+        <span className="ml-2 text-[10px] font-mono text-slate-500">lower = house wins more · higher = more player wins</span>
+      </div>
+      <div className="space-y-4">
+        {games.map((g) => {
+          const v = cfg[g.key] || { player_bias: 0.35, high_winner_penalty: 0.85 };
+          return (
+            <div key={g.key} className="p-4 rounded-xl bg-black/30 border border-white/5">
+              <div className="flex items-center justify-between mb-3">
+                <div className="font-medium text-sm">{g.label}</div>
+                <span className="text-[10px] uppercase text-slate-500 tracking-widest font-mono">
+                  effective RTP ~{Math.round(v.player_bias * 200)}%
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Player win bias</label>
+                    <span className="text-xs font-mono text-yellow-300">{Math.round(v.player_bias * 100)}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} value={Math.round(v.player_bias * 100)}
+                         onChange={(e) => setCfg({ ...cfg, [g.key]: { ...v, player_bias: Number(e.target.value) / 100 } })}
+                         data-testid={`pb-${g.key}`}
+                         className="w-full accent-yellow-500" />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">High-winner penalty</label>
+                    <span className="text-xs font-mono text-red-300">{Math.round(v.high_winner_penalty * 100)}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} value={Math.round(v.high_winner_penalty * 100)}
+                         onChange={(e) => setCfg({ ...cfg, [g.key]: { ...v, high_winner_penalty: Number(e.target.value) / 100 } })}
+                         data-testid={`hp-${g.key}`}
+                         className="w-full accent-red-500" />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <button onClick={save} disabled={saving} data-testid="gc-save"
+              className="btn-gold mt-4 px-5 py-2 rounded-md text-xs uppercase tracking-widest">
+        {saving ? "Saving…" : "Save probabilities"}
+      </button>
+    </div>
+  );
+}
+
+
+function LiveOverridePanel() {
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(null);
+
+  const load = async () => {
+    try { const r = await api.get("/admin/lottery/upcoming"); setItems(r.data.items || []); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 4000);
+    return () => clearInterval(t);
+  }, []);
+
+  const apply = async (period_id, secret) => {
+    setBusy(period_id);
+    try {
+      await api.post("/admin/lottery/override", { period_id, secret });
+      toast.success(secret === null || secret === "" ? "Override cleared" : `Locked to ${secret}`);
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-override">
+      <div className="flex items-center gap-2 mb-4">
+        <AlertCircle className="w-4 h-4 text-red-400" />
+        <h2 className="font-heading font-bold text-lg">Live result override</h2>
+        <span className="ml-2 text-[10px] font-mono text-slate-500">force the secret digit for the current open period</span>
+      </div>
+      {items.length === 0 && <div className="text-xs text-slate-500 font-mono">No open periods.</div>}
+      <div className="space-y-3">
+        {items.map((p) => (
+          <div key={p.period_id} className="p-4 rounded-xl bg-black/30 border border-white/5" data-testid={`lo-row-${p.game}`}>
+            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+              <div>
+                <div className="font-medium text-sm uppercase">{p.game}</div>
+                <div className="text-[10px] font-mono text-slate-500">{p.period_id} · status {p.status} · {p.total_bets} bets · ₹{p.total_stake}</div>
+              </div>
+              {p.override_secret !== null && (
+                <span className="text-[10px] uppercase tracking-widest text-red-300 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded-full">
+                  Locked → {p.override_secret}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[0,1,2,3,4,5,6,7,8,9].map((d) => (
+                <button key={d} onClick={() => apply(p.period_id, d)} disabled={busy === p.period_id}
+                        data-testid={`lo-${p.game}-${d}`}
+                        className={`w-9 h-9 rounded-lg text-sm font-bold ${
+                          p.override_secret === d ? "bg-red-500/30 text-red-200 border border-red-500/50"
+                            : "bg-black/40 text-slate-300 border border-white/10 hover:border-yellow-500/40"
+                        }`}>
+                  {d}
+                </button>
+              ))}
+              <button onClick={() => apply(p.period_id, "")} disabled={busy === p.period_id}
+                      data-testid={`lo-${p.game}-clear`}
+                      className="px-3 h-9 rounded-lg text-[11px] uppercase tracking-widest bg-black/40 text-slate-400 border border-white/10 hover:text-yellow-300 hover:border-yellow-500/40">
+                Clear
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+function BotInflationPanel() {
+  const [cfg, setCfg] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    try { const r = await api.get("/admin/bot-inflation"); setCfg(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try { await api.put("/admin/bot-inflation", cfg); toast.success("Bot inflation saved"); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setSaving(false); }
+  };
+
+  if (!cfg) return null;
+
+  const update = (k, v) => setCfg({ ...cfg, [k]: v });
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-bot-inflation">
+      <div className="flex items-center gap-2 mb-4">
+        <Users className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Bot inflation · social proof</h2>
+        <label className="ml-auto inline-flex items-center gap-2 text-xs text-slate-300">
+          <input type="checkbox" checked={cfg.enabled} onChange={(e) => update("enabled", e.target.checked)}
+                 data-testid="bi-enabled" className="w-4 h-4" />
+          Enabled
+        </label>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <NumField label="Online min" value={cfg.online_min} onChange={(v) => update("online_min", v)} testid="bi-online-min" />
+        <NumField label="Online max" value={cfg.online_max} onChange={(v) => update("online_max", v)} testid="bi-online-max" />
+        <div />
+        <NumField label="Ticker min (sec)" value={cfg.ticker_min_seconds} onChange={(v) => update("ticker_min_seconds", v)} testid="bi-tmin" />
+        <NumField label="Ticker max (sec)" value={cfg.ticker_max_seconds} onChange={(v) => update("ticker_max_seconds", v)} testid="bi-tmax" />
+        <div />
+        <NumField label="Fake recharge min (₹)" value={cfg.recharge_min} onChange={(v) => update("recharge_min", v)} testid="bi-rmin" />
+        <NumField label="Fake recharge max (₹)" value={cfg.recharge_max} onChange={(v) => update("recharge_max", v)} testid="bi-rmax" />
+      </div>
+      <button onClick={save} disabled={saving} data-testid="bi-save"
+              className="btn-gold mt-5 px-5 py-2 rounded-md text-xs uppercase tracking-widest">
+        {saving ? "Saving…" : "Save bot settings"}
+      </button>
+    </div>
+  );
+}
+
+
+function NumField({ label, value, onChange, testid }) {
+  return (
+    <div>
+      <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">{label}</label>
+      <input type="number" value={value || 0} onChange={(e) => onChange(Number(e.target.value) || 0)}
+             data-testid={testid}
+             className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-yellow-500" />
+    </div>
+  );
+}
+
 

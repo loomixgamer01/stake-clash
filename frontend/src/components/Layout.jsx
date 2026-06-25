@@ -7,6 +7,7 @@ import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 import MobileBottomNav from "./MobileBottomNav";
 import TierUpCelebration from "./TierUpCelebration";
+import FakeRechargeTicker from "./FakeRechargeTicker";
 
 const NavItem = ({ to, children, testid }) => (
   <NavLink
@@ -26,7 +27,7 @@ const NavItem = ({ to, children, testid }) => (
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
-  const { count: onlineCount } = usePresence();
+  const { displayCount: onlineCount } = usePresence();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -93,6 +94,7 @@ export default function Layout({ children }) {
 
       <MobileBottomNav />
       <TierUpCelebration />
+      <FakeRechargeTicker />
     </div>
   );
 }

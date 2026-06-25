@@ -241,8 +241,8 @@ export default function NumberLottery() {
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
           <div className="space-y-1">
             {data.live_bets.map((b, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-4 text-xs font-mono py-1.5 border-b border-white/5">
-                <span className="text-slate-400 truncate">@{b.username}</span>
+              <div key={i} className="grid grid-cols-3 items-center gap-2 text-xs font-mono py-1.5 border-b border-white/5">
+                <span className="text-slate-400 truncate text-left">@{b.username}</span>
                 <span className="font-bold text-sky-300 text-center">picked {b.pick}</span>
                 <span className="text-slate-300 text-right tabular-nums">{formatINR(b.stake)}</span>
               </div>
