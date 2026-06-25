@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Coins, Trophy } from "lucide-react";
 import { sounds } from "../lib/sound";
+import { formatINR } from "../lib/format";
 
 /**
  * Animated reveal of bet result with synthesized sound effects.
@@ -99,13 +100,13 @@ export default function GameReveal({ bet, currentUserId }) {
                   <Trophy className="w-6 h-6" /> You won!
                 </div>
                 <div className="text-yellow-400 font-mono text-3xl flex items-center justify-center gap-2">
-                  <Coins className="w-6 h-6" /> +{bet.payout - bet.stake}
+                  <Coins className="w-6 h-6" /> +{formatINR(bet.payout - bet.stake)}
                 </div>
               </div>
             ) : youLost ? (
               <div className="space-y-1" data-testid="reveal-loss">
                 <div className="text-red-400 font-heading font-black text-2xl">You lost.</div>
-                <div className="text-slate-400 font-mono">−{bet.stake} coins</div>
+                <div className="text-slate-400 font-mono">−{formatINR(bet.stake)}</div>
               </div>
             ) : (
               <div className="text-slate-200" data-testid="reveal-info">

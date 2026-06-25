@@ -4,7 +4,9 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { usePresence } from "../contexts/PresenceContext";
 import useLiveEvents from "../hooks/useLiveEvents";
-import { Coins, Dices, Plus, Lock, Loader2, Radio } from "lucide-react";
+import { formatINR } from "../lib/format";
+import QuickPlayModal from "../components/QuickPlayModal";
+import { Coins, Dices, Plus, Lock, Loader2, Radio, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 const TABS = [
@@ -39,6 +41,7 @@ export default function Lobby() {
   const [bets, setBets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(null);
+  const [showQuickPlay, setShowQuickPlay] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,11 +69,21 @@ export default function Lobby() {
       setBets((prev) => {
         const exists = prev.some((b) => b.id === bet.id);
         if (tab === "open" || tab === "invites") {
-          // open bets that settled should disappear
           return prev.filter((b) => b.id !== bet.id);
         }
         if (!exists && betMatchesScope(bet, tab, user)) return [bet, ...prev];
         return prev.map((b) => (b.id === bet.id ? bet : b));
+      });
+    } else if (ev.type === "bet_updated") {
+      const bet = ev.payload;
+      setBets((prev) => {
+        // numberguess moving to picking exits Open/Invites tabs
+        if ((tab === "open" || tab === "invites") && bet.status !== "open") {
+          return prev.filter((b) => b.id !== bet.id);
+        }
+        if (prev.some((b) => b.id === bet.id)) return prev.map((b) => (b.id === bet.id ? bet : b));
+        if (betMatchesScope(bet, tab, user)) return [bet, ...prev];
+        return prev;
       });
     } else if (ev.type === "bet_cancelled") {
       setBets((prev) => prev.filter((b) => b.id !== ev.payload.id));
@@ -78,14 +91,14 @@ export default function Lobby() {
   }, [tab, user]));
 
   const joinBet = async (bet) => {
-    let opponent_choice;
     if (bet.game === "numberguess") {
-      opponent_choice = window.prompt("Guess a number 1-100 (must differ from creator's pick):");
-      if (!opponent_choice) return;
+      // For numberguess, navigate to detail page where they accept then pick
+      navigate(`/bet/${bet.id}`);
+      return;
     }
     setJoining(bet.id);
     try {
-      const { data } = await api.post(`/bets/${bet.id}/join`, opponent_choice ? { opponent_choice } : {});
+      const { data } = await api.post(`/bets/${bet.id}/join`, {});
       await refresh();
       navigate(`/bet/${data.bet.id}?reveal=1`);
     } catch (e) {
@@ -115,10 +128,21 @@ export default function Lobby() {
             </span>
           </p>
         </div>
-        <Link to="/create" data-testid="lobby-create-btn" className="btn-gold px-6 py-3 rounded-md text-sm inline-flex items-center gap-2">
-          <Plus className="w-4 h-4" /> New bet
-        </Link>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowQuickPlay(true)}
+            data-testid="quickplay-btn"
+            className="px-5 py-3 rounded-md text-sm font-semibold inline-flex items-center gap-2 border border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/10 transition-colors"
+          >
+            <Sparkles className="w-4 h-4" /> Quick play
+          </button>
+          <Link to="/create" data-testid="lobby-create-btn" className="btn-gold px-6 py-3 rounded-md text-sm inline-flex items-center gap-2">
+            <Plus className="w-4 h-4" /> New bet
+          </Link>
+        </div>
       </div>
+
+      <QuickPlayModal open={showQuickPlay} onOpenChange={setShowQuickPlay} />
 
       <div className="flex gap-1 mb-6 border-b border-white/5">
         {TABS.map((t) => (
@@ -165,7 +189,7 @@ export default function Lobby() {
                 <div className="mb-4">
                   <div className="text-xs uppercase tracking-widest text-slate-500">Stake</div>
                   <div className="font-mono text-3xl text-yellow-400 font-semibold flex items-center gap-2 mt-1">
-                    <Coins className="w-5 h-5" /> {bet.stake}
+                    <Coins className="w-5 h-5" /> {formatINR(bet.stake)}
                   </div>
                 </div>
                 <div className="text-sm text-slate-400 space-y-1">
@@ -189,7 +213,7 @@ export default function Lobby() {
                       {bet.is_draw ? (
                         <div className="text-slate-300">Draw · secret <span className="font-mono">{bet.secret}</span></div>
                       ) : (
-                        <div>Winner: <span className="text-yellow-400 font-medium">@{bet.winner_username}</span> · <span className="font-mono">{bet.payout}</span></div>
+                        <div>Winner: <span className="text-yellow-400 font-medium">@{bet.winner_username}</span> · <span className="font-mono">{formatINR(bet.payout)}</span></div>
                       )}
                     </div>
                   )}
@@ -203,7 +227,7 @@ export default function Lobby() {
                       className="btn-gold flex-1 py-2.5 rounded-md text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
                     >
                       {joining === bet.id ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      {user.coins < bet.stake ? "Insufficient coins" : "Join & play"}
+                      {user.coins < bet.stake ? "Insufficient coins" : (bet.game === "numberguess" ? "View invite" : "Join & play")}
                     </button>
                   )}
                   {canCancel && (

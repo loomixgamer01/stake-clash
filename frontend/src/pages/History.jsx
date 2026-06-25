@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { formatINR } from "../lib/format";
 import { Coins, Dices, Trophy, Swords, Loader2 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -57,17 +58,17 @@ export default function History() {
                       <div className="text-sm font-medium truncate">
                         @{b.creator_username} <span className="text-slate-500">vs</span> @{b.opponent_username || "—"}
                       </div>
-                      <div className="text-xs text-slate-500 font-mono mt-0.5">secret {b.secret} · stake {b.stake}</div>
+                      <div className="text-xs text-slate-500 font-mono mt-0.5">secret {b.secret} · stake {formatINR(b.stake)}</div>
                     </div>
                     <div className="text-right min-w-[80px]">
                       {b.is_draw ? (
                         <span className="text-sm text-slate-400">Draw</span>
                       ) : won ? (
                         <span className="inline-flex items-center gap-1 text-emerald-400 font-mono font-semibold text-sm">
-                          <Trophy className="w-4 h-4" /> +{b.payout - b.stake}
+                          <Trophy className="w-4 h-4" /> +{formatINR(b.payout - b.stake)}
                         </span>
                       ) : (
-                        <span className="text-red-400 font-mono font-semibold text-sm">−{b.stake}</span>
+                        <span className="text-red-400 font-mono font-semibold text-sm">−{formatINR(b.stake)}</span>
                       )}
                     </div>
                     {opponent && (

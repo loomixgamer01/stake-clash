@@ -1,7 +1,8 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { usePresence } from "../contexts/PresenceContext";
-import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords, Users } from "lucide-react";
+import { formatINR } from "../lib/format";
+import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords, Users, Shield } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 
@@ -47,6 +48,7 @@ export default function Layout({ children }) {
             <NavItem to="/history" testid="nav-history">History</NavItem>
             <NavItem to="/leaderboard" testid="nav-leaderboard">Leaderboard</NavItem>
             <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
+            {user?.role === "admin" && <NavItem to="/admin" testid="nav-admin">Admin</NavItem>}
           </nav>
           <div className="flex items-center gap-3">
             {user && (
@@ -57,7 +59,7 @@ export default function Layout({ children }) {
                 </div>
                 <div data-testid="header-balance" className="hidden sm:flex items-center gap-2 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
                   <Coins className="w-4 h-4 text-yellow-400" />
-                  <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{user.coins.toLocaleString()}</span>
+                  <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
                 </div>
                 <div className="text-sm hidden sm:block" data-testid="header-username">@{user.username}</div>
                 <SoundToggle />

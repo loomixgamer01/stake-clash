@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { formatINR } from "../lib/format";
 import { Coins, ShoppingBag, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,7 +36,7 @@ export default function Wallet() {
         <div className="absolute -top-12 -right-12 w-56 h-56 bg-yellow-500/10 blur-3xl rounded-full" />
         <div className="text-xs uppercase tracking-widest text-slate-400 font-bold">Current balance</div>
         <div className="font-mono text-6xl text-yellow-400 font-bold flex items-center gap-3 mt-2" data-testid="wallet-balance">
-          <Coins className="w-10 h-10" /> {user.coins.toLocaleString()}
+          <Coins className="w-10 h-10" /> {formatINR(user.coins)}
         </div>
         <div className="mt-5 grid grid-cols-3 gap-4 max-w-md">
           <div>
@@ -62,7 +63,7 @@ export default function Wallet() {
             <div className="font-mono text-3xl text-yellow-400 mt-2 font-semibold flex items-center gap-2">
               <Coins className="w-5 h-5" /> {p.coins.toLocaleString()}
             </div>
-            <div className="text-sm text-slate-400 mt-1 font-mono">${p.amount.toFixed(2)} USD</div>
+            <div className="text-sm text-slate-400 mt-1 font-mono">{formatINR(p.amount)} INR</div>
             <button
               onClick={() => buy(p.id)}
               disabled={busy === p.id}

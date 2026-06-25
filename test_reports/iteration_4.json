@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 4 testing complete. All 16/16 new iter4 backend tests PASS covering: INR coin packs (4 packs), quickplay vs house bot (coinflip + numberguess with RTP), numberguess accept+pick flow (create requires invite, /join rejected, /accept restricted to invitee, /pick locking + auto-settle, choices masked from non-participants/opponent), admin endpoints (/admin/settings GET+PUT, /admin/stats, /admin/seed-demos, non-admin 403), and house bot bets visible in lobby. Frontend dual-browser E2E verified: Quick Play button + modal, full quickplay coinflip → /bet/{id}?reveal=1 → reveal-loss render, ₹ INR formatting (Indian comma format like ₹2,42,891), @house bot bets with host-offline indicator, nav-admin hidden for regular users / visible for admin, admin panel with all 4 stat tiles, RTP editor (0.97 saved + persisted across reload), seed-demos button, two-browser numberguess flow (creator A awaiting-accept → invitee B accept-button → both pick-slider/input/submit → A picked 25 → pick-locked → B picked 75 → auto-settled with secret 95, winner B payout ₹196 with 98% RTP applied correctly).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Numberguess auto-settle reveal animation for creator", "issue": "After both picks submitted, creator's URL does NOT transition to ?reveal=1; creator's page jumps directly to COMPLETED detail view (skipping GameReveal animation). Invitee/picker correctly gets ?reveal=1 (verified). Likely because creator's settled-event handler does not call history.replaceState. Functional outcome (winner, payout, secret) is correct.", "affected_selectors": ["reveal-win", "reveal-loss", "reveal-draw"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4.py",
+    "/app/test_reports/pytest/iter4_results.xml",
+    "/app/test_reports/pytest/iter4_full_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL UX: Ensure the creator's BetDetail also triggers history.replaceState to ?reveal=1 + GameReveal when bet_settled SSE arrives (numberguess auto-settle). Currently invitee gets the reveal animation but creator does not.",
+    "REGRESSION (older tests need update due to iter4 behavior changes, NOT bugs): /app/backend/tests/backend_test.py::TestBets::test_coinflip_join_completes asserts payout==2*stake (now 196 with 98% RTP) and test_numberguess_join_completes uses /join (now returns 400 'Number Guess uses accept + pick flow'). These prior-iteration tests should be retired / replaced by the iter4 accept+pick coverage already added in test_iteration4.py."
+  ],
+  "critical_code_review_comments": [
+    "server.py admin_stats: total_wagered computed as sum(stake)*2 but only for completed bets — draws still incurred 2x stake in escrow; for analytical accuracy consider summing across all settled states. Minor.",
+    "_settle_bet uses random.choice / random.randint; for a money-handling game (even with virtual coins) prefer secrets.SystemRandom for unpredictability. Iter1/2/3 reviewers already noted this — still outstanding.",
+    "ensure_demo_bets / _seed_bot_bet: bot bets are created but never expire — over time the lobby fills up with stale house bets (count_documents check skips when there are already 4 open). Consider an upper-bound trim or TTL. Not breaking.",
+    "create_bet for numberguess: the validation order accepts invited_username and looks up the target before checking the numberguess->invite-required rule. If a coinflip bet has invalid invited_username it returns 404, but the numberguess-without-invite check happens AFTER user lookup — current order is fine because no lookup happens when invited is empty. Safe.",
+    "pick_bet does not guard against payload.number being identical to a previously locked value; not a bug but worth noting — both players legitimately can pick the same number which becomes a draw (refund) — handled by _settle_bet.",
+    "Admin RTP setter clamps to [0.80, 1.00] server-side AND the frontend min/max are 0.80-1.00 — consistent.",
+    "Quickplay bot loses coins from a 10M pool but never refunds back. Over many quickplays the bot bank drains — recommend periodic top-up or treat bot coins as virtual (skip deduction). Not breaking now but is a forward risk; admin/stats coins_in_circulation excludes bot, so accounting is correct.",
+    "Older deprecated FastAPI @app.on_event('startup'/'shutdown') still in use — prefer lifespan handlers. Pre-existing."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4.py (NEW, 16 tests)"
+  ],
+  "success_rate": {"backend": "100% (16/16 iter4) — 96% overall (48/50, 2 prior-iter regression tests now mismatch new RTP/numberguess semantics)", "frontend": "100% on iter4 flows (1 minor UX gap noted)"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Regular users registered as TEST_iter4_<hex>@coinclash.io / Passw0rd!",
+  "seed_data_creation": "Per-test: fresh registered TEST_iter4_* users; bot bets seeded by /admin/seed-demos (idempotent); a few completed coinflip+numberguess bets remain in DB.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run iter4 tests: REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL /app/frontend/.env | cut -d= -f2) pytest /app/backend/tests/test_iteration4.py -v. The full suite has 2 pre-existing regression failures in backend_test.py (coinflip_join expecting 2x payout, numberguess_join expecting /join). These are NOT bugs — they reflect iter4 spec changes (RTP-aware payouts; numberguess now uses /accept + /pick). Iter4 frontend testids verified: quickplay-btn, quickplay-modal, numberguess-info, awaiting-accept, accept-button, pick-slider, pick-input, pick-submit, pick-locked, reveal-win/loss/draw, nav-admin, stat-users, stat-bets, stat-rake, stat-coins, admin-rtp-input, admin-rtp-save, admin-seed-btn, host-offline-{id}. RTP defaults to 0.98 → payout = floor(stake*2*0.98); draws refund without rake.",
+  "rca of the issue": "N/A — iter4 features behave per spec. Minor UX gap (creator does not see reveal animation on numberguess auto-settle) is the only finding; root cause likely in BetDetail.jsx's bet_settled SSE handler not invoking history.replaceState when current status flips from picking→completed."
+}

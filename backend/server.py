@@ -40,11 +40,15 @@ db = client[os.environ["DB_NAME"]]
 JWT_ALGORITHM = "HS256"
 STARTER_COINS = 1000
 COIN_PACKS = {
-    "starter":  {"amount": 5.0,  "coins": 500,  "label": "Starter Pack"},
-    "rookie":   {"amount": 10.0, "coins": 1200, "label": "Rookie Pack"},
-    "pro":      {"amount": 20.0, "coins": 2700, "label": "Pro Pack"},
-    "whale":    {"amount": 50.0, "coins": 7500, "label": "Whale Pack"},
+    "starter":  {"amount": 100.0,  "coins": 100,  "label": "Starter Pack"},
+    "rookie":   {"amount": 500.0,  "coins": 525,  "label": "Rookie Pack (+5%)"},
+    "pro":      {"amount": 1000.0, "coins": 1100, "label": "Pro Pack (+10%)"},
+    "whale":    {"amount": 5000.0, "coins": 5750, "label": "Whale Pack (+15%)"},
 }
+CURRENCY = "inr"
+DEFAULT_RTP = 0.98
+BOT_USERNAME = "house"
+BOT_EMAIL = "house@coinclash.io"
 
 app = FastAPI(title="CoinClash API")
 api = APIRouter(prefix="/api")
@@ -110,6 +114,45 @@ async def create_notification(recipient_id: str, type_: str, message: str, paylo
 
 
 # ---------------------------------------------------------------------------
+# Settings (RTP) helpers
+# ---------------------------------------------------------------------------
+async def get_rtp() -> float:
+    doc = await db.settings.find_one({"_id": "rtp"})
+    if doc:
+        try:
+            return float(doc.get("value", DEFAULT_RTP))
+        except (TypeError, ValueError):
+            return DEFAULT_RTP
+    return DEFAULT_RTP
+
+
+async def set_rtp(value: float) -> float:
+    value = max(0.80, min(1.00, float(value)))
+    await db.settings.update_one({"_id": "rtp"}, {"$set": {"value": value}}, upsert=True)
+    return value
+
+
+async def get_bot_user() -> dict:
+    bot = await db.users.find_one({"email": BOT_EMAIL})
+    if not bot:
+        bot_doc = {
+            "email": BOT_EMAIL,
+            "username": BOT_USERNAME,
+            "username_lower": BOT_USERNAME.lower(),
+            "password_hash": hash_password(secrets.token_hex(16)),
+            "coins": 10_000_000,
+            "wins": 0,
+            "losses": 0,
+            "role": "bot",
+            "created_at": datetime.now(timezone.utc),
+        }
+        res = await db.users.insert_one(bot_doc)
+        bot_doc["_id"] = res.inserted_id
+        bot = bot_doc
+    return bot
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 def hash_password(password: str) -> str:
@@ -154,12 +197,20 @@ def public_user(doc: dict) -> dict:
         "coins": doc.get("coins", 0),
         "wins": doc.get("wins", 0),
         "losses": doc.get("losses", 0),
+        "role": doc.get("role", "user"),
         "created_at": doc["created_at"].isoformat() if isinstance(doc.get("created_at"), datetime) else doc.get("created_at"),
     }
 
 
-def public_bet(doc: dict, users_cache: dict | None = None) -> dict:
+def public_bet(doc: dict, users_cache: dict | None = None, viewer_id: str | None = None) -> dict:
     users_cache = users_cache or {}
+    creator_choice = doc.get("creator_choice")
+    opponent_choice = doc.get("opponent_choice")
+    if doc.get("status") == "picking":
+        if viewer_id != doc.get("creator_id"):
+            creator_choice = None
+        if viewer_id != doc.get("opponent_id"):
+            opponent_choice = None
     out = {
         "id": str(doc["_id"]),
         "game": doc["game"],
@@ -167,16 +218,21 @@ def public_bet(doc: dict, users_cache: dict | None = None) -> dict:
         "status": doc["status"],
         "creator_id": doc["creator_id"],
         "creator_username": users_cache.get(doc["creator_id"], doc.get("creator_username")),
-        "creator_choice": doc.get("creator_choice"),
+        "creator_choice": creator_choice,
         "opponent_id": doc.get("opponent_id"),
         "opponent_username": users_cache.get(doc.get("opponent_id"), doc.get("opponent_username")),
-        "opponent_choice": doc.get("opponent_choice"),
+        "opponent_choice": opponent_choice,
         "invited_username": doc.get("invited_username"),
         "secret": doc.get("secret"),
         "winner_id": doc.get("winner_id"),
         "winner_username": users_cache.get(doc.get("winner_id"), doc.get("winner_username")),
         "payout": doc.get("payout"),
         "is_draw": doc.get("is_draw", False),
+        "is_quickplay": doc.get("is_quickplay", False),
+        "rtp": doc.get("rtp"),
+        "house_rake": doc.get("house_rake"),
+        "creator_pick_locked": doc.get("creator_choice") is not None,
+        "opponent_pick_locked": doc.get("opponent_choice") is not None,
         "created_at": doc["created_at"].isoformat() if isinstance(doc.get("created_at"), datetime) else doc.get("created_at"),
         "settled_at": doc["settled_at"].isoformat() if isinstance(doc.get("settled_at"), datetime) else doc.get("settled_at"),
     }
@@ -203,6 +259,12 @@ async def get_current_user(request: Request) -> dict:
     return user
 
 
+async def get_admin_user(user=Depends(get_current_user)) -> dict:
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    return user
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -220,12 +282,26 @@ class LoginIn(BaseModel):
 class CreateBetIn(BaseModel):
     game: Literal["coinflip", "numberguess"]
     stake: int = Field(gt=0, le=1000000)
-    creator_choice: Optional[str] = None  # "heads"/"tails" for coinflip, "1".."100" for numberguess
+    creator_choice: Optional[str] = None  # heads/tails for coinflip only; numberguess picks later
     invited_username: Optional[str] = None
 
 
 class JoinBetIn(BaseModel):
-    opponent_choice: Optional[str] = None  # required for numberguess; auto for coinflip
+    opponent_choice: Optional[str] = None  # ignored for coinflip; numberguess uses /pick
+
+
+class PickIn(BaseModel):
+    number: int = Field(ge=1, le=100)
+
+
+class QuickplayIn(BaseModel):
+    game: Literal["coinflip", "numberguess"]
+    stake: int = Field(gt=0, le=1000000)
+    choice: str  # heads/tails or 1..100
+
+
+class SettingsIn(BaseModel):
+    rtp: float = Field(ge=0.80, le=1.00)
 
 
 class CheckoutIn(BaseModel):
@@ -301,7 +377,7 @@ async def search_users(q: str, user=Depends(get_current_user)):
 
 @api.get("/leaderboard")
 async def leaderboard(user=Depends(get_current_user)):
-    cursor = db.users.find({}).sort([("wins", -1), ("coins", -1)]).limit(20)
+    cursor = db.users.find({"role": {"$ne": "bot"}}).sort([("wins", -1), ("coins", -1)]).limit(20)
     out = []
     async for u in cursor:
         out.append({
@@ -336,18 +412,13 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
         raise HTTPException(status_code=400, detail="Not enough coins")
 
+    choice = None
     if payload.game == "coinflip":
-        choice = (payload.creator_choice or "heads").lower()
-        if choice not in ("heads", "tails"):
+        c = (payload.creator_choice or "heads").lower()
+        if c not in ("heads", "tails"):
             raise HTTPException(status_code=400, detail="Choice must be heads or tails")
-    else:  # numberguess
-        try:
-            n = int(payload.creator_choice)
-            if n < 1 or n > 100:
-                raise ValueError
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="Pick a number between 1 and 100")
-        choice = str(n)
+        choice = c
+    # numberguess: no creator_choice at creation; chosen later in picking phase
 
     invited_username = None
     invited_lower = None
@@ -361,9 +432,13 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
         invited_username = target["username"]
         invited_lower = target["username_lower"]
 
+    if payload.game == "numberguess" and not invited_username:
+        raise HTTPException(status_code=400, detail="Number Guess requires inviting a specific player")
+
     # Deduct stake (escrow)
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
 
+    rtp = await get_rtp()
     doc = {
         "game": payload.game,
         "stake": payload.stake,
@@ -373,6 +448,7 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
         "invited_username": invited_username,
         "invited_lower": invited_lower,
         "status": "open",
+        "rtp": rtp,
         "created_at": datetime.now(timezone.utc),
     }
     result = await db.bets.insert_one(doc)
@@ -385,7 +461,7 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
             await create_notification(
                 str(target["_id"]),
                 "invite",
-                f"@{user['username']} invited you to a {payload.game} bet for {payload.stake} coins",
+                f"@{user['username']} invited you to a {payload.game} bet for ₹{payload.stake}",
                 {"bet_id": str(result.inserted_id)},
             )
     return {"bet": bet_public}
@@ -419,7 +495,7 @@ async def list_bets(scope: str = "open", skip: int = 0, limit: int = 30, user=De
     docs = [d async for d in cursor]
     cache = await _resolve_username_cache(docs)
     total = await db.bets.count_documents(query)
-    bets = [public_bet(d, cache) for d in docs]
+    bets = [public_bet(d, cache, viewer_id=uid) for d in docs]
     return {"bets": bets, "total": total, "has_more": skip + len(bets) < total}
 
 
@@ -429,82 +505,58 @@ async def get_bet(bet_id: str, user=Depends(get_current_user)):
     if not doc:
         raise HTTPException(status_code=404, detail="Bet not found")
     cache = await _resolve_username_cache([doc])
-    return {"bet": public_bet(doc, cache)}
+    return {"bet": public_bet(doc, cache, viewer_id=str(user["_id"]))}
 
 
-@api.post("/bets/{bet_id}/join")
-async def join_bet(bet_id: str, payload: JoinBetIn, user=Depends(get_current_user)):
-    doc = await db.bets.find_one({"_id": ObjectId(bet_id)})
-    if not doc:
-        raise HTTPException(status_code=404, detail="Bet not found")
-    if doc["status"] != "open":
-        raise HTTPException(status_code=400, detail="Bet is not open")
-    if doc["creator_id"] == str(user["_id"]):
-        raise HTTPException(status_code=400, detail="Cannot join your own bet")
-    if doc.get("invited_lower") and doc["invited_lower"] != user["username"].lower():
-        raise HTTPException(status_code=403, detail="This bet is private")
-    if user.get("coins", 0) < doc["stake"]:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+async def _settle_bet(doc: dict, opponent_user: dict, opponent_choice: str, secret: str):
+    """Compute winner, apply RTP, distribute payout, update DB, broadcast. Returns (public_bet, winner_id, payout, is_draw)."""
+    creator_id = doc["creator_id"]
+    opponent_id = str(opponent_user["_id"])
+    stake = doc["stake"]
+    rtp = float(doc.get("rtp") or await get_rtp())
 
-    # Determine opponent choice + secret
     if doc["game"] == "coinflip":
-        opponent_choice = "tails" if doc["creator_choice"] == "heads" else "heads"
-        secret = random.choice(["heads", "tails"])
         creator_wins = secret == doc["creator_choice"]
         is_draw = False
     else:
-        try:
-            n = int(payload.opponent_choice)
-            if n < 1 or n > 100 or str(n) == doc["creator_choice"]:
-                raise ValueError
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="Pick a different number between 1 and 100")
-        opponent_choice = str(n)
-        secret = str(random.randint(1, 100))
         d_creator = abs(int(doc["creator_choice"]) - int(secret))
         d_opp = abs(int(opponent_choice) - int(secret))
-        if d_creator == d_opp:
-            is_draw = True
-            creator_wins = False
-        else:
-            is_draw = False
-            creator_wins = d_creator < d_opp
+        is_draw = d_creator == d_opp
+        creator_wins = (not is_draw) and (d_creator < d_opp)
 
-    # Deduct opponent stake
-    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
+    pot = stake * 2
+    payout = int(pot * rtp)
+    house_rake = pot - payout
 
-    pot = doc["stake"] * 2
     winner_id = None
     winner_username = None
-    payout = 0
 
     if is_draw:
-        # refund both
-        await db.users.update_one({"_id": ObjectId(doc["creator_id"])}, {"$inc": {"coins": doc["stake"]}})
-        await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": doc["stake"]}})
+        # refund both fully (no rake on draws)
+        await db.users.update_one({"_id": ObjectId(creator_id)}, {"$inc": {"coins": stake}})
+        await db.users.update_one({"_id": ObjectId(opponent_id)}, {"$inc": {"coins": stake}})
+        payout = 0
+        house_rake = 0
+    elif creator_wins:
+        winner_id = creator_id
+        winner_username = doc["creator_username"]
+        await db.users.update_one({"_id": ObjectId(creator_id)}, {"$inc": {"coins": payout, "wins": 1}})
+        await db.users.update_one({"_id": ObjectId(opponent_id)}, {"$inc": {"losses": 1}})
     else:
-        if creator_wins:
-            winner_id = doc["creator_id"]
-            winner_username = doc["creator_username"]
-            await db.users.update_one({"_id": ObjectId(doc["creator_id"])},
-                                      {"$inc": {"coins": pot, "wins": 1}})
-            await db.users.update_one({"_id": user["_id"]}, {"$inc": {"losses": 1}})
-        else:
-            winner_id = str(user["_id"])
-            winner_username = user["username"]
-            await db.users.update_one({"_id": user["_id"]},
-                                      {"$inc": {"coins": pot, "wins": 1}})
-            await db.users.update_one({"_id": ObjectId(doc["creator_id"])}, {"$inc": {"losses": 1}})
-        payout = pot
+        winner_id = opponent_id
+        winner_username = opponent_user["username"]
+        await db.users.update_one({"_id": ObjectId(opponent_id)}, {"$inc": {"coins": payout, "wins": 1}})
+        await db.users.update_one({"_id": ObjectId(creator_id)}, {"$inc": {"losses": 1}})
 
     update = {
-        "opponent_id": str(user["_id"]),
-        "opponent_username": user["username"],
+        "opponent_id": opponent_id,
+        "opponent_username": opponent_user["username"],
         "opponent_choice": opponent_choice,
         "secret": secret,
         "winner_id": winner_id,
         "winner_username": winner_username,
         "payout": payout,
+        "house_rake": house_rake,
         "is_draw": is_draw,
         "status": "completed",
         "settled_at": datetime.now(timezone.utc),
@@ -513,17 +565,181 @@ async def join_bet(bet_id: str, payload: JoinBetIn, user=Depends(get_current_use
     doc.update(update)
     bet_public = public_bet(doc)
     broadcast("bet_settled", bet_public)
+    return bet_public, winner_id, payout, is_draw
 
-    # Notify creator (the joiner already gets the result via API response)
-    creator_id = doc["creator_id"]
+
+@api.post("/bets/{bet_id}/join")
+async def join_bet(bet_id: str, user=Depends(get_current_user)):
+    doc = await db.bets.find_one({"_id": ObjectId(bet_id)})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Bet not found")
+    if doc["status"] != "open":
+        raise HTTPException(status_code=400, detail="Bet is not open")
+    if doc["game"] != "coinflip":
+        raise HTTPException(status_code=400, detail="Number Guess uses accept + pick flow")
+    if doc["creator_id"] == str(user["_id"]):
+        raise HTTPException(status_code=400, detail="Cannot join your own bet")
+    if doc.get("invited_lower") and doc["invited_lower"] != user["username"].lower():
+        raise HTTPException(status_code=403, detail="This bet is private")
+    if user.get("coins", 0) < doc["stake"]:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+
+    # Deduct opponent stake
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
+
+    opponent_choice = "tails" if doc["creator_choice"] == "heads" else "heads"
+    secret = random.choice(["heads", "tails"])
+    bet_public, winner_id, payout, is_draw = await _settle_bet(doc, user, opponent_choice, secret)
+
     if is_draw:
-        msg = f"Your {doc['game']} bet vs @{user['username']} ended in a draw. Stakes refunded."
-    elif winner_id == creator_id:
-        msg = f"You won {payout} coins! @{user['username']} joined your {doc['game']} bet."
+        msg = f"Your coin flip vs @{user['username']} ended in a draw. Stakes refunded."
+    elif winner_id == doc["creator_id"]:
+        msg = f"You won ₹{payout}! @{user['username']} joined your coin flip."
     else:
-        msg = f"You lost the {doc['game']} bet vs @{user['username']} (-{doc['stake']})."
-    await create_notification(creator_id, "bet_settled", msg, {"bet_id": str(doc['_id'])})
+        msg = f"You lost the coin flip vs @{user['username']} (-₹{doc['stake']})."
+    await create_notification(doc["creator_id"], "bet_settled", msg, {"bet_id": str(doc["_id"])})
 
+    # Replenish bot bet if creator was bot
+    try:
+        creator = await db.users.find_one({"_id": ObjectId(doc["creator_id"])})
+        if creator and creator.get("role") == "bot":
+            await _seed_bot_bet(creator, stake=doc["stake"])
+    except Exception:
+        logger.exception("Bot replenish failed")
+
+    return {"bet": bet_public}
+
+
+@api.post("/bets/{bet_id}/accept")
+async def accept_bet(bet_id: str, user=Depends(get_current_user)):
+    doc = await db.bets.find_one({"_id": ObjectId(bet_id)})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Bet not found")
+    if doc["status"] != "open":
+        raise HTTPException(status_code=400, detail="Bet is not open")
+    if doc["game"] != "numberguess":
+        raise HTTPException(status_code=400, detail="Use /join for coin flip")
+    if doc["creator_id"] == str(user["_id"]):
+        raise HTTPException(status_code=400, detail="Cannot accept your own bet")
+    if doc.get("invited_lower") != user["username"].lower():
+        raise HTTPException(status_code=403, detail="This bet is private")
+    if user.get("coins", 0) < doc["stake"]:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
+    update = {
+        "opponent_id": str(user["_id"]),
+        "opponent_username": user["username"],
+        "status": "picking",
+        "accepted_at": datetime.now(timezone.utc),
+    }
+    await db.bets.update_one({"_id": doc["_id"]}, {"$set": update})
+    doc.update(update)
+    bet_public = public_bet(doc)
+    broadcast("bet_updated", bet_public)
+    await create_notification(
+        doc["creator_id"], "bet_accepted",
+        f"@{user['username']} accepted your number guess — pick your number now!",
+        {"bet_id": str(doc["_id"])},
+    )
+    return {"bet": bet_public}
+
+
+@api.post("/bets/{bet_id}/pick")
+async def pick_bet(bet_id: str, payload: PickIn, user=Depends(get_current_user)):
+    doc = await db.bets.find_one({"_id": ObjectId(bet_id)})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Bet not found")
+    if doc["game"] != "numberguess" or doc["status"] != "picking":
+        raise HTTPException(status_code=400, detail="Not in picking phase")
+    uid = str(user["_id"])
+    if uid not in (doc["creator_id"], doc.get("opponent_id")):
+        raise HTTPException(status_code=403, detail="Not your bet")
+    is_creator = uid == doc["creator_id"]
+    field = "creator_choice" if is_creator else "opponent_choice"
+    if doc.get(field):
+        raise HTTPException(status_code=400, detail="Already picked")
+
+    pick = str(payload.number)
+    await db.bets.update_one({"_id": doc["_id"]}, {"$set": {field: pick}})
+    doc[field] = pick
+
+    if doc.get("creator_choice") and doc.get("opponent_choice"):
+        secret = str(random.randint(1, 100))
+        opponent = await db.users.find_one({"_id": ObjectId(doc["opponent_id"])})
+        bet_public, winner_id, payout, is_draw = await _settle_bet(
+            doc, opponent, doc["opponent_choice"], secret
+        )
+        other_id = doc["opponent_id"] if is_creator else doc["creator_id"]
+        if is_draw:
+            msg = "Number guess ended in a draw. Stakes refunded."
+        elif winner_id == other_id:
+            msg = f"You won ₹{payout} in the number guess!"
+        else:
+            msg = f"You lost ₹{doc['stake']} in the number guess."
+        await create_notification(other_id, "bet_settled", msg, {"bet_id": str(doc["_id"])})
+        return {"bet": bet_public}
+    else:
+        bet_public = public_bet(doc)
+        broadcast("bet_updated", bet_public)
+        other_id = doc.get("opponent_id") if is_creator else doc["creator_id"]
+        if other_id:
+            await create_notification(
+                other_id, "pick_pending",
+                f"@{user['username']} locked in their pick — your turn!",
+                {"bet_id": str(doc["_id"])},
+            )
+        return {"bet": bet_public}
+
+
+@api.post("/bets/quickplay")
+async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+
+    bot = await get_bot_user()
+    if payload.game == "coinflip":
+        c = payload.choice.lower()
+        if c not in ("heads", "tails"):
+            raise HTTPException(status_code=400, detail="Pick heads or tails")
+        creator_choice = c
+        opponent_choice = "tails" if c == "heads" else "heads"
+        secret = random.choice(["heads", "tails"])
+    else:
+        try:
+            n = int(payload.choice)
+            if n < 1 or n > 100:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Pick a number between 1 and 100")
+        creator_choice = str(n)
+        bot_n = n
+        while bot_n == n:
+            bot_n = random.randint(1, 100)
+        opponent_choice = str(bot_n)
+        secret = str(random.randint(1, 100))
+
+    # Both stakes go into escrow
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
+    await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -payload.stake}})
+
+    rtp = await get_rtp()
+    doc = {
+        "game": payload.game,
+        "stake": payload.stake,
+        "creator_id": str(user["_id"]),
+        "creator_username": user["username"],
+        "creator_choice": creator_choice,
+        "invited_username": None,
+        "invited_lower": None,
+        "is_quickplay": True,
+        "rtp": rtp,
+        "status": "open",
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.bets.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    bet_public, winner_id, payout, is_draw = await _settle_bet(doc, bot, opponent_choice, secret)
     return {"bet": bet_public}
 
 
@@ -540,6 +756,44 @@ async def cancel_bet(bet_id: str, user=Depends(get_current_user)):
     await db.bets.update_one({"_id": doc["_id"]}, {"$set": {"status": "cancelled", "settled_at": datetime.now(timezone.utc)}})
     broadcast("bet_cancelled", {"id": str(doc["_id"])})
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Bot bet seeding (keeps lobby populated)
+# ---------------------------------------------------------------------------
+BOT_BET_STAKES = [10, 50, 100, 500]
+
+
+async def _seed_bot_bet(bot: dict, stake: int) -> None:
+    """Create a single coin-flip bet from the house bot."""
+    if bot.get("coins", 0) < stake:
+        return
+    choice = random.choice(["heads", "tails"])
+    await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -stake}})
+    rtp = await get_rtp()
+    doc = {
+        "game": "coinflip",
+        "stake": stake,
+        "creator_id": str(bot["_id"]),
+        "creator_username": bot["username"],
+        "creator_choice": choice,
+        "invited_username": None,
+        "invited_lower": None,
+        "is_bot_seed": True,
+        "rtp": rtp,
+        "status": "open",
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.bets.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    broadcast("bet_created", public_bet(doc))
+
+
+async def ensure_demo_bets() -> None:
+    bot = await get_bot_user()
+    open_bot_bets = await db.bets.count_documents({"creator_id": str(bot["_id"]), "status": "open"})
+    for stake in BOT_BET_STAKES[open_bot_bets:]:
+        await _seed_bot_bet(bot, stake)
 
 
 # ---------------------------------------------------------------------------
@@ -570,7 +824,7 @@ async def create_checkout(payload: CheckoutIn, request: Request, user=Depends(ge
     }
     req = CheckoutSessionRequest(
         amount=float(pack["amount"]),
-        currency="usd",
+        currency=CURRENCY,
         success_url=success_url,
         cancel_url=cancel_url,
         metadata=metadata,
@@ -582,7 +836,7 @@ async def create_checkout(payload: CheckoutIn, request: Request, user=Depends(ge
         "user_id": str(user["_id"]),
         "pack_id": payload.pack_id,
         "amount": float(pack["amount"]),
-        "currency": "usd",
+        "currency": CURRENCY,
         "coins": pack["coins"],
         "payment_status": "initiated",
         "status": "pending",
@@ -755,6 +1009,81 @@ async def get_presence(user=Depends(get_current_user)):
 
 
 # ---------------------------------------------------------------------------
+# Admin
+# ---------------------------------------------------------------------------
+@api.get("/admin/settings")
+async def admin_get_settings(user=Depends(get_admin_user)):
+    return {"rtp": await get_rtp(), "default_rtp": DEFAULT_RTP, "currency": CURRENCY}
+
+
+@api.put("/admin/settings")
+async def admin_set_settings(payload: SettingsIn, user=Depends(get_admin_user)):
+    rtp = await set_rtp(payload.rtp)
+    return {"rtp": rtp}
+
+
+@api.get("/admin/stats")
+async def admin_stats(user=Depends(get_admin_user)):
+    total_users = await db.users.count_documents({"role": {"$ne": "bot"}})
+    total_bets = await db.bets.count_documents({})
+    open_bets = await db.bets.count_documents({"status": "open"})
+    picking_bets = await db.bets.count_documents({"status": "picking"})
+    completed_bets = await db.bets.count_documents({"status": "completed"})
+    quickplay_bets = await db.bets.count_documents({"is_quickplay": True})
+
+    rake_agg = await db.bets.aggregate([
+        {"$match": {"status": "completed"}},
+        {"$group": {"_id": None, "rake": {"$sum": "$house_rake"}, "wagered": {"$sum": "$stake"}}},
+    ]).to_list(length=1)
+    total_rake = int(rake_agg[0]["rake"]) if rake_agg else 0
+    total_wagered = int(rake_agg[0]["wagered"]) * 2 if rake_agg else 0
+
+    coins_agg = await db.users.aggregate([
+        {"$match": {"role": {"$ne": "bot"}}},
+        {"$group": {"_id": None, "total": {"$sum": "$coins"}}},
+    ]).to_list(length=1)
+    total_coins = int(coins_agg[0]["total"]) if coins_agg else 0
+
+    recent_cursor = db.bets.find({}).sort("created_at", -1).limit(10)
+    recent = []
+    async for b in recent_cursor:
+        recent.append({
+            "id": str(b["_id"]),
+            "game": b["game"],
+            "stake": b["stake"],
+            "status": b["status"],
+            "creator": b.get("creator_username"),
+            "opponent": b.get("opponent_username"),
+            "winner": b.get("winner_username"),
+            "payout": b.get("payout"),
+            "house_rake": b.get("house_rake"),
+            "created_at": b["created_at"].isoformat() if isinstance(b.get("created_at"), datetime) else None,
+        })
+
+    return {
+        "stats": {
+            "users": total_users,
+            "bets_total": total_bets,
+            "bets_open": open_bets,
+            "bets_picking": picking_bets,
+            "bets_completed": completed_bets,
+            "bets_quickplay": quickplay_bets,
+            "house_rake_total": total_rake,
+            "wagered_total": total_wagered,
+            "coins_in_circulation": total_coins,
+            "rtp": await get_rtp(),
+        },
+        "recent_bets": recent,
+    }
+
+
+@api.post("/admin/seed-demos")
+async def admin_seed_demos(user=Depends(get_admin_user)):
+    await ensure_demo_bets()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
 # Mount
 # ---------------------------------------------------------------------------
 app.include_router(api)
@@ -793,6 +1122,12 @@ async def on_startup():
             "created_at": datetime.now(timezone.utc),
         })
         logger.info("Admin seeded: %s", admin_email)
+    elif existing.get("role") != "admin":
+        await db.users.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
+
+    # Ensure house bot and demo bets
+    await get_bot_user()
+    await ensure_demo_bets()
 
 
 @app.on_event("shutdown")

@@ -16,6 +16,7 @@ import Wallet from "@/pages/Wallet";
 import History from "@/pages/History";
 import Leaderboard from "@/pages/Leaderboard";
 import PaymentSuccess from "@/pages/PaymentSuccess";
+import Admin from "@/pages/Admin";
 
 function Protected({ children }) {
   return (
@@ -42,6 +43,7 @@ export default function App() {
               <Route path="/history" element={<Protected><History /></Protected>} />
               <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
               <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
+              <Route path="/admin" element={<Protected><Admin /></Protected>} />
             </Routes>
           </BrowserRouter>
           <Toaster theme="dark" position="top-right" richColors />
