@@ -33,6 +33,13 @@
 - Coin-flip 3D animation + suspenseful number reveal on `/bet/:id?reveal=1`
 - Rematch button on `/history` rows and on the bet detail page (carries game + stake + opponent via query params)
 
+### Iteration 3 additions
+- Online-now presence shared over SSE (`/api/presence` snapshot + `presence_join`/`presence_leave` events). Header shows live online count; lobby host gets a green dot.
+- Singleton SSE connection via `LiveEventsProvider` (one EventSource per tab) so presence is accurate.
+- Sound effects via Web Audio API (synthesized tones) — coin ticks, coin land, number tick, number reveal, win/loss/draw chimes, notification. Mute toggle (`sound-toggle`) persisted in localStorage.
+- Pagination on `/notifications` (15 per page, "Load more") and `/history` (15 per page, "Load more").
+- Lobby optimistic insertion/removal/update from SSE — no full refetch flash on `bet_created`, `bet_settled`, `bet_cancelled`.
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up

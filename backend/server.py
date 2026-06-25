@@ -724,7 +724,7 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
                 if await request.is_disconnected():
                     break
                 try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=20)
+                    ev = await asyncio.wait_for(queue.get(), timeout=5)
                 except asyncio.TimeoutError:
                     yield ": ping\n\n"
                     continue
