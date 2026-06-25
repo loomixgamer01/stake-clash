@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
-import { Coins, Dices, Trophy } from "lucide-react";
+import { Coins, Dices, Trophy, Swords } from "lucide-react";
 
 export default function History() {
   const { user } = useAuth();
@@ -24,6 +25,8 @@ export default function History() {
           <div className="card-surface rounded-2xl divide-y divide-white/5 overflow-hidden" data-testid="history-list">
             {items.map((b) => {
               const won = b.winner_id === user.id;
+              const opponent = b.creator_id === user.id ? b.opponent_username : b.creator_username;
+              const rematchLink = `/create?game=${b.game}&stake=${b.stake}&invited=${opponent || ""}`;
               return (
                 <div key={b.id} className="flex items-center gap-4 px-5 py-4 hover:bg-white/[0.02]">
                   <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center">
@@ -35,7 +38,7 @@ export default function History() {
                     </div>
                     <div className="text-xs text-slate-500 font-mono mt-0.5">secret {b.secret} · stake {b.stake}</div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right min-w-[80px]">
                     {b.is_draw ? (
                       <span className="text-sm text-slate-400">Draw</span>
                     ) : won ? (
@@ -46,6 +49,15 @@ export default function History() {
                       <span className="text-red-400 font-mono font-semibold text-sm">−{b.stake}</span>
                     )}
                   </div>
+                  {opponent && (
+                    <Link
+                      to={rematchLink}
+                      data-testid={`rematch-${b.id}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold uppercase tracking-widest rounded-md border border-yellow-500/30 text-yellow-400 hover:bg-yellow-500/10 transition-colors"
+                    >
+                      <Swords className="w-3 h-3" /> Rematch
+                    </Link>
+                  )}
                 </div>
               );
             })}

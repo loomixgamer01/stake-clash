@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Coins, Dices } from "lucide-react";
@@ -8,11 +8,12 @@ import { toast } from "sonner";
 export default function CreateBet() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
-  const [game, setGame] = useState("coinflip");
-  const [stake, setStake] = useState(50);
+  const [params] = useSearchParams();
+  const [game, setGame] = useState(params.get("game") === "numberguess" ? "numberguess" : "coinflip");
+  const [stake, setStake] = useState(Number(params.get("stake")) || 50);
   const [coinChoice, setCoinChoice] = useState("heads");
   const [numChoice, setNumChoice] = useState(50);
-  const [invited, setInvited] = useState("");
+  const [invited, setInvited] = useState(params.get("invited") || "");
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {

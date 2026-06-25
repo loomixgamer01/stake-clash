@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 2 testing complete. All 26 backend tests pass (17 regression + 9 new for notifications + SSE). Frontend two-browser E2E verified for all new features: notifications bell + unread badge + panel + notif click navigation + mark-all-read; SSE live-indicator on lobby and real-time bet_created push to second browser; join flow now navigates to /bet/{id}?reveal=1 with animated GameReveal and reveal-win/loss/draw outcomes; rematch-button on bet detail with correct query href; rematch-{id} on history rows; CreateBet ?game=&stake=&invited= query prefill works.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "NotificationsBell mark-all-read race condition",
+        "issue": "After clicking mark-all-read, the API correctly returns unread=0, but in one test run the badge briefly showed '1' again. Root cause: useLiveEvents callback also calls load() on every incoming 'notification' SSE event. If an SSE event arrives between mark-all-read's POST and its load(), the badge may be re-incremented. The local-state ordering of two concurrent load() calls is unstable. Not data-loss (server is consistent) — purely a UI staleness concern.",
+        "affected_selectors": ["[data-testid=notifications-unread-count]", "[data-testid=mark-all-read]"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_iteration2.py",
+    "/app/test_reports/pytest/iter2_results.xml"
+  ],
+  "action_items": [
+    "(Optional polish) In NotificationsBell.markAll(): after POST, optimistically setUnread(0) and setItems(items.map(n => ({...n, read:true}))) before calling load(), so a late SSE-triggered load() can't race. Minor; not user-blocking."
+  ],
+  "critical_code_review_comments": [
+    "NotificationsBell calls load() inside both useEffect and the SSE callback, plus after every mark action — this can stack network calls. Consider batching/debouncing or using optimistic updates.",
+    "SSE endpoint /api/events keeps an open connection; this prevents Playwright's wait_for_load_state('networkidle') from ever resolving. Acceptable, but documenting for future automation: use wait_until='domcontentloaded'.",
+    "broadcast() iterates a live snapshot of subscribers but uses put_nowait — if queue is full (maxsize=100), events are silently dropped. For a busy lobby, consider raising maxsize or logging drops.",
+    "All previously-noted iter1 review items still stand (deprecated on_event, CORS fallback, non-transactional join_bet, random vs SystemRandom)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration2.py"
+  ],
+  "success_rate": {"backend": "100% (26/26)", "frontend": "100% (all new flows verified)"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Tests register fresh TEST_* users each run.",
+  "seed_data_creation": "Test users created with TEST_<random>@coinclash.io username pattern; bets and notifications created via API.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend tests live in /app/backend/tests/{backend_test.py,test_iteration2.py}. To run: REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL /app/frontend/.env | cut -d= -f2) python -m pytest /app/backend/tests/ -v. New iter2 testids confirmed: notifications-bell, notifications-unread-count, notifications-panel, mark-all-read, notif-<id>, live-indicator, game-reveal, reveal-win/loss/draw/info, reveal-secret (numberguess only), rematch-button, rematch-<id>. Existing register form testids: register-email/username/password/submit. Create form: stake-input, invite-input, create-bet-submit, game-coinflip/numberguess, num-slider, pick-<H/T>. SSE keeps connections open — use wait_until='domcontentloaded' in Playwright, NOT 'networkidle'.",
+  "rca of the issue": "N/A — only minor UI race documented above."
+}

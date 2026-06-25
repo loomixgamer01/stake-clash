@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
-import { Coins, Dices, Plus, Lock, Loader2 } from "lucide-react";
+import useLiveEvents from "../hooks/useLiveEvents";
+import { Coins, Dices, Plus, Lock, Loader2, Radio } from "lucide-react";
 import { toast } from "sonner";
 
 const TABS = [
@@ -13,10 +14,12 @@ const TABS = [
 
 export default function Lobby() {
   const { user, refresh } = useAuth();
+  const navigate = useNavigate();
   const [tab, setTab] = useState("open");
   const [bets, setBets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(null);
+  const [liveTick, setLiveTick] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,37 +35,27 @@ export default function Lobby() {
 
   useEffect(() => { load(); }, [load]);
 
-  const joinBet = async (bet) => {
-    if (bet.game === "numberguess") {
-      const guess = window.prompt("Guess a number 1-100 (must differ from creator's pick):");
-      if (!guess) return;
-      setJoining(bet.id);
-      try {
-        const { data } = await api.post(`/bets/${bet.id}/join`, { opponent_choice: guess });
-        await refresh();
-        showResult(data.bet);
-        load();
-      } catch (e) {
-        toast.error(errorText(e));
-      } finally { setJoining(null); }
-    } else {
-      setJoining(bet.id);
-      try {
-        const { data } = await api.post(`/bets/${bet.id}/join`, {});
-        await refresh();
-        showResult(data.bet);
-        load();
-      } catch (e) {
-        toast.error(errorText(e));
-      } finally { setJoining(null); }
+  useLiveEvents(useCallback((ev) => {
+    if (["bet_created", "bet_settled", "bet_cancelled"].includes(ev.type)) {
+      setLiveTick((t) => t + 1);
+      load();
     }
-  };
+  }, [load]));
 
-  const showResult = (bet) => {
-    const youWon = bet.winner_username === user.username;
-    if (bet.is_draw) toast("Draw! Stakes refunded.", { description: `Secret: ${bet.secret}` });
-    else if (youWon) toast.success(`You won ${bet.payout} coins!`, { description: `Secret: ${bet.secret}` });
-    else toast.error(`You lost ${bet.stake} coins`, { description: `Secret: ${bet.secret}` });
+  const joinBet = async (bet) => {
+    let opponent_choice;
+    if (bet.game === "numberguess") {
+      opponent_choice = window.prompt("Guess a number 1-100 (must differ from creator's pick):");
+      if (!opponent_choice) return;
+    }
+    setJoining(bet.id);
+    try {
+      const { data } = await api.post(`/bets/${bet.id}/join`, opponent_choice ? { opponent_choice } : {});
+      await refresh();
+      navigate(`/bet/${data.bet.id}?reveal=1`);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally { setJoining(null); }
   };
 
   const cancelBet = async (bet) => {
@@ -81,7 +74,12 @@ export default function Lobby() {
         <div>
           <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
           <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2">Lobby</h1>
-          <p className="text-slate-400 mt-2 text-sm">Join an open bet or create your own.</p>
+          <p className="text-slate-400 mt-2 text-sm flex items-center gap-2">
+            Join an open bet or create your own.
+            <span className="inline-flex items-center gap-1 text-emerald-400 font-mono text-xs" data-testid="live-indicator">
+              <Radio className="w-3 h-3 animate-pulse" /> live
+            </span>
+          </p>
         </div>
         <Link to="/create" data-testid="lobby-create-btn" className="btn-gold px-6 py-3 rounded-md text-sm inline-flex items-center gap-2">
           <Plus className="w-4 h-4" /> New bet

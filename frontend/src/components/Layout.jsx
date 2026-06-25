@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords } from "lucide-react";
+import NotificationsBell from "./NotificationsBell";
 
 const NavItem = ({ to, children, testid }) => (
   <NavLink
@@ -52,6 +53,7 @@ export default function Layout({ children }) {
                   <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{user.coins.toLocaleString()}</span>
                 </div>
                 <div className="text-sm hidden sm:block" data-testid="header-username">@{user.username}</div>
+                <NotificationsBell />
                 <button
                   onClick={handleLogout}
                   data-testid="logout-button"

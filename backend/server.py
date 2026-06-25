@@ -5,6 +5,8 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
 import os
+import json
+import asyncio
 import logging
 import secrets
 import random
@@ -15,7 +17,7 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, EmailStr
@@ -46,6 +48,42 @@ COIN_PACKS = {
 
 app = FastAPI(title="CoinClash API")
 api = APIRouter(prefix="/api")
+
+# In-memory pub/sub for SSE
+event_subscribers: "set[asyncio.Queue]" = set()
+
+
+def broadcast(event_type: str, payload: dict) -> None:
+    """Push an event to all SSE subscribers (non-blocking)."""
+    msg = {"type": event_type, "payload": payload, "ts": datetime.now(timezone.utc).isoformat()}
+    for q in list(event_subscribers):
+        try:
+            q.put_nowait(msg)
+        except asyncio.QueueFull:
+            pass
+
+
+async def create_notification(recipient_id: str, type_: str, message: str, payload: dict | None = None) -> dict:
+    doc = {
+        "recipient_id": recipient_id,
+        "type": type_,
+        "message": message,
+        "payload": payload or {},
+        "read": False,
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.notifications.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    broadcast("notification", {
+        "id": str(doc["_id"]),
+        "recipient_id": recipient_id,
+        "type": type_,
+        "message": message,
+        "payload": payload or {},
+        "read": False,
+        "created_at": doc["created_at"].isoformat(),
+    })
+    return doc
 
 
 # ---------------------------------------------------------------------------
@@ -316,7 +354,18 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
     }
     result = await db.bets.insert_one(doc)
     doc["_id"] = result.inserted_id
-    return {"bet": public_bet(doc)}
+    bet_public = public_bet(doc)
+    broadcast("bet_created", bet_public)
+    if invited_username:
+        target = await db.users.find_one({"username_lower": invited_lower})
+        if target:
+            await create_notification(
+                str(target["_id"]),
+                "invite",
+                f"@{user['username']} invited you to a {payload.game} bet for {payload.stake} coins",
+                {"bet_id": str(result.inserted_id)},
+            )
+    return {"bet": bet_public}
 
 
 @api.get("/bets")
@@ -435,7 +484,20 @@ async def join_bet(bet_id: str, payload: JoinBetIn, user=Depends(get_current_use
     }
     await db.bets.update_one({"_id": doc["_id"]}, {"$set": update})
     doc.update(update)
-    return {"bet": public_bet(doc)}
+    bet_public = public_bet(doc)
+    broadcast("bet_settled", bet_public)
+
+    # Notify creator (the joiner already gets the result via API response)
+    creator_id = doc["creator_id"]
+    if is_draw:
+        msg = f"Your {doc['game']} bet vs @{user['username']} ended in a draw. Stakes refunded."
+    elif winner_id == creator_id:
+        msg = f"You won {payout} coins! @{user['username']} joined your {doc['game']} bet."
+    else:
+        msg = f"You lost the {doc['game']} bet vs @{user['username']} (-{doc['stake']})."
+    await create_notification(creator_id, "bet_settled", msg, {"bet_id": str(doc['_id'])})
+
+    return {"bet": bet_public}
 
 
 @api.post("/bets/{bet_id}/cancel")
@@ -449,6 +511,7 @@ async def cancel_bet(bet_id: str, user=Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Cannot cancel non-open bet")
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": doc["stake"]}})
     await db.bets.update_one({"_id": doc["_id"]}, {"$set": {"status": "cancelled", "settled_at": datetime.now(timezone.utc)}})
+    broadcast("bet_cancelled", {"id": str(doc["_id"])})
     return {"ok": True}
 
 
@@ -578,6 +641,79 @@ async def stripe_webhook(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Notifications + SSE
+# ---------------------------------------------------------------------------
+@api.get("/notifications")
+async def list_notifications(user=Depends(get_current_user)):
+    cursor = db.notifications.find({"recipient_id": str(user["_id"])}).sort("created_at", -1).limit(30)
+    out = []
+    async for n in cursor:
+        out.append({
+            "id": str(n["_id"]),
+            "type": n["type"],
+            "message": n["message"],
+            "payload": n.get("payload", {}),
+            "read": n.get("read", False),
+            "created_at": n["created_at"].isoformat() if isinstance(n.get("created_at"), datetime) else n.get("created_at"),
+        })
+    unread = await db.notifications.count_documents({"recipient_id": str(user["_id"]), "read": False})
+    return {"notifications": out, "unread": unread}
+
+
+@api.post("/notifications/{nid}/read")
+async def mark_read(nid: str, user=Depends(get_current_user)):
+    await db.notifications.update_one(
+        {"_id": ObjectId(nid), "recipient_id": str(user["_id"])},
+        {"$set": {"read": True}},
+    )
+    return {"ok": True}
+
+
+@api.post("/notifications/read-all")
+async def mark_all_read(user=Depends(get_current_user)):
+    await db.notifications.update_many(
+        {"recipient_id": str(user["_id"]), "read": False},
+        {"$set": {"read": True}},
+    )
+    return {"ok": True}
+
+
+@api.get("/events")
+async def sse_events(request: Request, user=Depends(get_current_user)):
+    queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+    event_subscribers.add(queue)
+    user_id = str(user["_id"])
+
+    async def gen():
+        try:
+            yield f"data: {json.dumps({'type': 'hello'})}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    ev = await asyncio.wait_for(queue.get(), timeout=20)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                # Filter notifications to only the recipient
+                if ev["type"] == "notification" and ev["payload"].get("recipient_id") != user_id:
+                    continue
+                yield f"data: {json.dumps(ev)}\n\n"
+        finally:
+            event_subscribers.discard(queue)
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
 # Mount
 # ---------------------------------------------------------------------------
 app.include_router(api)
@@ -597,6 +733,7 @@ async def on_startup():
     await db.users.create_index("username_lower", unique=True)
     await db.bets.create_index([("status", 1), ("created_at", -1)])
     await db.payment_transactions.create_index("session_id", unique=True)
+    await db.notifications.create_index([("recipient_id", 1), ("created_at", -1)])
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()
