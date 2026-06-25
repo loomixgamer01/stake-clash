@@ -8,7 +8,7 @@ export default function Login() {
   const { login, user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = params.get("next") || "/lobby";
+  const next = params.get("next") || "/games";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");

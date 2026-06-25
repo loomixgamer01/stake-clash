@@ -295,13 +295,34 @@ class PickIn(BaseModel):
 
 
 class QuickplayIn(BaseModel):
-    game: Literal["coinflip", "numberguess"]
+    game: Literal["coinflip", "numberguess", "dice"]
     stake: int = Field(gt=0, le=1000000)
-    choice: str  # heads/tails or 1..100
+    choice: str  # heads/tails | 1..100 | high/low
 
 
 class SettingsIn(BaseModel):
     rtp: float = Field(ge=0.80, le=1.00)
+
+
+# ---------------------------------------------------------------------------
+# Rigging (newcomer-wins-then-loses psychology)
+# ---------------------------------------------------------------------------
+def _rigged_win_probability(user: dict) -> float:
+    """Return probability that the user should win their current quickplay bet."""
+    bp = user.get("bets_played", 0)
+    tw = user.get("total_wagered", 0)
+    coins = user.get("coins", 0)
+    # Honeymoon — first 3 bets, lots of wins to hook them
+    if bp < 3:
+        return 0.78
+    # Warm-up — next bets, slight favor
+    if bp < 8:
+        return 0.55
+    # Greedy filter — once they've wagered a lot OR sitting on big balance, house starts winning
+    if tw > 5000 or coins > 5000:
+        return 0.28
+    # Normal house edge
+    return 0.42
 
 
 class CheckoutIn(BaseModel):
@@ -518,6 +539,12 @@ async def _settle_bet(doc: dict, opponent_user: dict, opponent_choice: str, secr
     if doc["game"] == "coinflip":
         creator_wins = secret == doc["creator_choice"]
         is_draw = False
+    elif doc["game"] == "dice":
+        # secret is the dice face 1-6; choice is high/low
+        roll = int(secret)
+        side = "high" if roll >= 4 else "low"
+        creator_wins = doc["creator_choice"] == side
+        is_draw = False
     else:
         d_creator = abs(int(doc["creator_choice"]) - int(secret))
         d_opp = abs(int(opponent_choice) - int(secret))
@@ -698,14 +725,28 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Not enough coins")
 
     bot = await get_bot_user()
+
+    # Rigged outcome
+    win_p = _rigged_win_probability(user)
+    should_win = random.random() < win_p
+
     if payload.game == "coinflip":
         c = payload.choice.lower()
         if c not in ("heads", "tails"):
             raise HTTPException(status_code=400, detail="Pick heads or tails")
         creator_choice = c
         opponent_choice = "tails" if c == "heads" else "heads"
-        secret = random.choice(["heads", "tails"])
-    else:
+        secret = c if should_win else opponent_choice
+    elif payload.game == "dice":
+        c = payload.choice.lower()
+        if c not in ("high", "low"):
+            raise HTTPException(status_code=400, detail="Pick high (4-6) or low (1-3)")
+        creator_choice = c
+        opponent_choice = "low" if c == "high" else "high"
+        user_range = [4, 5, 6] if c == "high" else [1, 2, 3]
+        bot_range = [1, 2, 3] if c == "high" else [4, 5, 6]
+        secret = str(random.choice(user_range if should_win else bot_range))
+    else:  # numberguess
         try:
             n = int(payload.choice)
             if n < 1 or n > 100:
@@ -717,7 +758,14 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
         while bot_n == n:
             bot_n = random.randint(1, 100)
         opponent_choice = str(bot_n)
-        secret = str(random.randint(1, 100))
+        # Secret biased toward intended winner's pick
+        winner_pick = n if should_win else bot_n
+        loser_pick = bot_n if should_win else n
+        offset = random.randint(-4, 4)
+        secret_n = max(1, min(100, winner_pick + offset))
+        if abs(secret_n - winner_pick) >= abs(secret_n - loser_pick):
+            secret_n = winner_pick  # ensure intended winner is strictly closer
+        secret = str(secret_n)
 
     # Both stakes go into escrow
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
@@ -740,6 +788,12 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
     res = await db.bets.insert_one(doc)
     doc["_id"] = res.inserted_id
     bet_public, winner_id, payout, is_draw = await _settle_bet(doc, bot, opponent_choice, secret)
+
+    # Track user betting profile (for rigging next time)
+    await db.users.update_one(
+        {"_id": user["_id"]},
+        {"$inc": {"bets_played": 1, "total_wagered": payload.stake}},
+    )
     return {"bet": bet_public}
 
 

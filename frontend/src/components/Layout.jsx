@@ -36,15 +36,14 @@ export default function Layout({ children }) {
     <div className="min-h-screen text-slate-100">
       <header className="sticky top-0 z-50 glass">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/lobby" data-testid="brand-link" className="flex items-center gap-2">
+          <Link to="/games" data-testid="brand-link" className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black font-black">
               <Swords className="w-5 h-5" />
             </div>
             <span className="font-heading font-black text-lg tracking-tight">COIN<span className="text-yellow-400">CLASH</span></span>
           </Link>
           <nav className="hidden md:flex items-center gap-1">
-            <NavItem to="/lobby" testid="nav-lobby">Lobby</NavItem>
-            <NavItem to="/create" testid="nav-create">Bet</NavItem>
+            <NavItem to="/games" testid="nav-games">Games</NavItem>
             <NavItem to="/history" testid="nav-history">History</NavItem>
             <NavItem to="/leaderboard" testid="nav-leaderboard">Leaderboard</NavItem>
             <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
@@ -77,8 +76,7 @@ export default function Layout({ children }) {
           </div>
         </div>
         <nav className="md:hidden border-t border-white/5 px-2 py-2 flex gap-1 overflow-x-auto">
-          <NavItem to="/lobby" testid="m-nav-lobby">Lobby</NavItem>
-          <NavItem to="/create" testid="m-nav-create">Bet</NavItem>
+          <NavItem to="/games" testid="m-nav-games">Games</NavItem>
           <NavItem to="/history" testid="m-nav-history">History</NavItem>
           <NavItem to="/leaderboard" testid="m-nav-leaderboard">Top</NavItem>
           <NavItem to="/wallet" testid="m-nav-wallet">Wallet</NavItem>

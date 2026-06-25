@@ -49,10 +49,21 @@
 - **House bot ("@house")** seeded with open bets, auto-replenishes after each join.
 
 ### Iteration 5 additions
-- **Auth hardened (BEARER token fallback)** — JWT now stored in `localStorage('coinclash_token')` and sent as `Authorization: Bearer` header in addition to the cookie. Fixes "Not authenticated" in contexts where third-party cookies are blocked.
-- **Cinematic full-screen Arena `/play/:id`** — opens in a **new tab** on Quick Play / Join / Number Guess. No nav chrome. Coin flip: realistic 3D gold coin with shadow, motion-blur arc, glow ring, confetti. Number guess: cascading slot-machine reels onto the secret.
-- **Nav rename**: top menu "Create" → "Bet".
-- **`?next=` redirect** on login: ProtectedRoute + axios 401 interceptor both preserve intended destination.
+- **Auth hardened (BEARER token fallback)** — JWT now stored in `localStorage('coinclash_token')` and sent as `Authorization: Bearer` header. Fixes "Not authenticated" in cross-origin/blocked-cookie contexts.
+- **Cinematic full-screen Arena `/play/:id`** — opens in new tab on Quick Play / Join. Realistic 3D gold coin with shadow/motion-blur/glow/confetti. Slot-reels for numberguess.
+- **Nav rename**: "Create" → "Bet".
+- **`?next=` redirect** on login.
+
+### Iteration 6 additions
+- **Games hub `/games`** — three big tiles: Coin Flip, Dice Duel, Lucky Number. Each click → dedicated game page `/games/:gameId` with setup → cinematic animation → result → Play again. NO lobby, NO invites, NO locking phase.
+- **Dice Duel** added: pick HIGH (4-6) or LOW (1-3); animated 3D die with proper dot pattern rolls and lands on a face; 50/50 base odds.
+- **Bot rigging** (newcomer-wins-then-loses) — server biases outcome probability per user profile:
+  - First 3 bets: 78% win probability (honeymoon)
+  - Bets 4-7: 55% win
+  - After 8 bets, or `total_wagered > 5000`, or `coins > 5000`: 28% win (greedy lockout)
+  - Otherwise: 42% (normal house edge)
+- Tracks `bets_played` and `total_wagered` on the user document for the rigging algorithm.
+- Default routes: landing-after-login is now `/games`. Lobby and Create still exist but are dropped from primary nav.
 
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby

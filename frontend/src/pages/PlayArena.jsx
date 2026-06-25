@@ -28,7 +28,7 @@ export default function PlayArena() {
     } catch (e) { setErr(errorText(e)); }
   };
 
-  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [id]);
 
   useLiveEvents((ev) => {
     if (["bet_updated", "bet_settled"].includes(ev.type) && ev.payload?.id === id) {

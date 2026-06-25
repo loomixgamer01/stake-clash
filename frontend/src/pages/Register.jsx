@@ -13,7 +13,7 @@ export default function Register() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/lobby" replace />;
+  if (user) return <Navigate to="/games" replace />;
 
   const submit = async (e) => {
     e.preventDefault();

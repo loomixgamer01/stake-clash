@@ -4,7 +4,7 @@ import { Swords, Coins, Dices, Sparkles } from "lucide-react";
 
 export default function Landing() {
   const { user } = useAuth();
-  if (user) return <Navigate to="/lobby" replace />;
+  if (user) return <Navigate to="/games" replace />;
 
   return (
     <div className="min-h-screen grid-bg">
