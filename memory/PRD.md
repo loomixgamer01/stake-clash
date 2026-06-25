@@ -27,6 +27,12 @@
 - Admin seeding on startup
 - Mongo indexes on users.email, users.username_lower, payment_transactions.session_id
 
+### Iteration 2 additions
+- Notifications system (collection + endpoints + bell + unread badge + panel)
+- Server-Sent Events (`/api/events`) for live lobby updates and notification push
+- Coin-flip 3D animation + suspenseful number reveal on `/bet/:id?reveal=1`
+- Rematch button on `/history` rows and on the bet detail page (carries game + stake + opponent via query params)
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up

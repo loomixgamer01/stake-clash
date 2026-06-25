@@ -48,6 +48,9 @@ export default function NotificationsBell() {
   };
 
   const markAll = async () => {
+    // Optimistic update to avoid race with SSE-triggered reloads
+    setUnread(0);
+    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await api.post("/notifications/read-all");
       load();
