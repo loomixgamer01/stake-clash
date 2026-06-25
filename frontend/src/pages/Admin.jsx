@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -184,6 +184,8 @@ export default function Admin() {
       <InviteTreeBrowser />
       <PaymentChannelsAdmin />
       <ManualPaymentsAdmin />
+      <WithdrawalsAdmin />
+      <AuditLogsAdmin />
     </div>
   );
 }
@@ -568,6 +570,135 @@ function ManualPaymentsAdmin() {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+
+function WithdrawalsAdmin() {
+  const [data, setData] = useState({ items: [], counts: { pending: 0, approved: 0, rejected: 0 } });
+  const [tab, setTab] = useState("pending");
+  const [busy, setBusy] = useState(null);
+
+  const load = async (status = tab) => {
+    try { const r = await api.get(`/admin/withdrawals?status=${status}&limit=100`); setData(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(tab); /* eslint-disable-next-line */ }, [tab]);
+
+  const approve = async (id) => {
+    const utr = window.prompt("UTR / Reference of the payout (optional):", "");
+    if (utr === null) return;
+    setBusy(id);
+    try { await api.post(`/admin/withdrawals/${id}/approve`, { paid_utr: utr || null, note: null }); toast.success("Approved — payout confirmed"); load(); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+  const reject = async (id) => {
+    const reason = window.prompt("Reject reason:", "Could not process");
+    if (reason === null) return;
+    setBusy(id);
+    try { await api.post(`/admin/withdrawals/${id}/reject`, { note: reason }); toast.success("Rejected — coins refunded"); load(); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+
+  const statusMeta = {
+    pending: { icon: <Clock className="w-3.5 h-3.5" />, color: "text-amber-300" },
+    approved: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-emerald-300" },
+    rejected: { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-red-300" },
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-withdrawals">
+      <div className="flex items-center gap-2 mb-4">
+        <Banknote className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Withdrawal approvals</h2>
+        <span className="ml-auto text-xs text-slate-500">pending {data.counts.pending} · approved {data.counts.approved} · rejected {data.counts.rejected}</span>
+      </div>
+      <div className="flex gap-2 border-b border-white/5 mb-4">
+        {["pending", "approved", "rejected", "all"].map((t) => (
+          <button key={t} onClick={() => setTab(t)} data-testid={`wd-tab-${t}`}
+                  className={`px-4 py-2 text-xs uppercase tracking-widest border-b-2 transition-colors ${tab === t ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400"}`}>
+            {t}{t !== "all" ? ` (${data.counts[t]})` : ""}
+          </button>
+        ))}
+      </div>
+      {data.items.length === 0 && (
+        <div className="py-10 text-center text-slate-500 text-sm">No withdrawals in this tab.</div>
+      )}
+      <div className="space-y-2">
+        {data.items.map((w) => {
+          const sm = statusMeta[w.status] || statusMeta.pending;
+          return (
+            <div key={w.id} className="grid grid-cols-12 gap-3 items-center p-3 rounded-lg border border-white/5 bg-black/20" data-testid={`wd-row-${w.id}`}>
+              <div className="col-span-12 sm:col-span-3">
+                <div className="font-medium">@{w.username}</div>
+                <div className="text-[10px] text-slate-500">{new Date(w.created_at).toLocaleString()}</div>
+              </div>
+              <div className="col-span-6 sm:col-span-2 text-xl text-yellow-300">₹{w.amount.toLocaleString()}</div>
+              <div className="col-span-6 sm:col-span-3 text-xs">
+                <div className="text-[10px] uppercase text-slate-500">UPI</div>
+                <div className="break-all">{w.upi_id}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{w.account_name}</div>
+              </div>
+              <div className="col-span-6 sm:col-span-2 text-xs text-slate-400">
+                {w.review_note && <div>note: {w.review_note}</div>}
+                {w.paid_utr && <div className="text-emerald-300">UTR: {w.paid_utr}</div>}
+              </div>
+              <div className="col-span-6 sm:col-span-2 text-right">
+                {w.status === "pending" ? (
+                  <div className="inline-flex gap-2">
+                    <button onClick={() => approve(w.id)} disabled={busy === w.id} data-testid={`wd-approve-${w.id}`}
+                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Paid
+                    </button>
+                    <button onClick={() => reject(w.id)} disabled={busy === w.id} data-testid={`wd-reject-${w.id}`}
+                            className="px-3 py-1.5 rounded-md text-xs bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 inline-flex items-center gap-1.5">
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  </div>
+                ) : (
+                  <span className={`inline-flex items-center gap-1.5 text-xs uppercase ${sm.color}`}>{sm.icon} {w.status}</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AuditLogsAdmin() {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    (async () => {
+      try { const r = await api.get("/admin/audit-logs?limit=50"); setItems(r.data.items); }
+      catch (e) { toast.error(errorText(e)); }
+    })();
+  }, []);
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-audit-logs">
+      <div className="flex items-center gap-2 mb-4">
+        <FileText className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Audit log</h2>
+        <span className="ml-auto text-xs text-slate-500">{items.length} recent actions</span>
+      </div>
+      {items.length === 0 && (
+        <div className="py-6 text-center text-slate-500 text-sm">No admin actions logged yet.</div>
+      )}
+      <div className="space-y-1">
+        {items.map((r) => (
+          <div key={r.id} className="grid grid-cols-12 gap-2 text-xs px-3 py-2 rounded border border-white/5 bg-black/20">
+            <div className="col-span-3 text-slate-500">{new Date(r.created_at).toLocaleString()}</div>
+            <div className="col-span-2">@{r.actor_username}</div>
+            <div className="col-span-3 text-yellow-300 uppercase">{r.action}</div>
+            <div className="col-span-3 text-slate-400 break-all">{JSON.stringify(r.target)}</div>
+            <div className="col-span-1 text-slate-500">{r.ip}</div>
+          </div>
+        ))}
       </div>
     </div>
   );

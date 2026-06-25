@@ -356,6 +356,19 @@ class ManualPaymentDecisionIn(BaseModel):
     note: Optional[str] = Field(default=None, max_length=400)
 
 
+# Withdrawals
+class WithdrawalIn(BaseModel):
+    amount: int = Field(ge=1, le=10000000)
+    upi_id: str = Field(min_length=3, max_length=120)
+    account_name: str = Field(min_length=2, max_length=120)
+    note: Optional[str] = Field(default=None, max_length=400)
+
+
+class WithdrawalDecisionIn(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=400)
+    paid_utr: Optional[str] = Field(default=None, max_length=64)
+
+
 # ---------------------------------------------------------------------------
 # Rigging (newcomer-wins-then-loses psychology)
 # ---------------------------------------------------------------------------
@@ -2326,6 +2339,7 @@ async def admin_list_manual_payments(status: str = "pending", limit: int = 100, 
 
 @api.post("/admin/payments/manual/{payment_id}/approve")
 async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                       request: Request = None,
                                        admin=Depends(get_admin_user)):
     try:
         oid = ObjectId(payment_id)
@@ -2354,6 +2368,15 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
         f"Your ₹{p['amount']} recharge was approved!",
         {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr")},
     )
+    # Qualified referral reward for inviter
+    deposited_user = await db.users.find_one({"_id": uid})
+    if deposited_user:
+        try:
+            await _award_qualified_referral(deposited_user, int(p["amount"]))
+        except Exception:
+            logger.exception("award qualified referral failed")
+    await _audit_log(admin, "recharge_approve", {"payment_id": payment_id, "amount": p["amount"], "user_id": p["user_id"]},
+                     ip=(request.client.host if request and request.client else None))
     return {"ok": True}
 
 
@@ -2383,6 +2406,351 @@ async def admin_reject_manual_payment(payment_id: str, payload: ManualPaymentDec
         {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "note": note},
     )
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Production prep: audit log + optional admin IP allow-list
+# ---------------------------------------------------------------------------
+ADMIN_ALLOWED_IPS = {ip.strip() for ip in os.environ.get("ADMIN_ALLOWED_IPS", "").split(",") if ip.strip()}
+
+
+async def _audit_log(actor: dict, action: str, target: dict | None, ip: str | None = None):
+    try:
+        await db.audit_logs.insert_one({
+            "actor_id": str(actor["_id"]),
+            "actor_username": actor.get("username"),
+            "actor_role": actor.get("role", "user"),
+            "action": action,
+            "target": target or {},
+            "ip": ip,
+            "created_at": datetime.now(timezone.utc),
+        })
+    except Exception:
+        logger.exception("audit log failed")
+
+
+@app.middleware("http")
+async def _admin_ip_guard(request: Request, call_next):
+    """Optionally lock /api/admin/* to a list of allow-listed IPs."""
+    if ADMIN_ALLOWED_IPS and request.url.path.startswith("/api/admin/"):
+        # X-Forwarded-For first value, fallback client host
+        fwd = request.headers.get("x-forwarded-for", "")
+        ip = (fwd.split(",")[0].strip() if fwd else None) or (request.client.host if request.client else None)
+        if ip and ip not in ADMIN_ALLOWED_IPS:
+            return JSONResponse(status_code=403, content={"detail": "Admin access blocked from this IP"})
+    return await call_next(request)
+
+
+@api.get("/admin/audit-logs")
+async def admin_audit_logs(limit: int = 100, admin=Depends(get_admin_user)):
+    limit = max(1, min(500, limit))
+    cursor = db.audit_logs.find({}).sort("created_at", -1).limit(limit)
+    out = []
+    async for r in cursor:
+        out.append({
+            "id": str(r["_id"]),
+            "actor_username": r.get("actor_username"),
+            "action": r.get("action"),
+            "target": r.get("target"),
+            "ip": r.get("ip"),
+            "created_at": r["created_at"].isoformat() if isinstance(r.get("created_at"), datetime) else r.get("created_at"),
+        })
+    return {"items": out}
+
+
+# ---------------------------------------------------------------------------
+# Withdrawals — mirror of manual recharge but reversed
+# ---------------------------------------------------------------------------
+WITHDRAW_MIN = int(os.environ.get("WITHDRAW_MIN", "100"))
+WITHDRAW_MAX = int(os.environ.get("WITHDRAW_MAX", "100000"))
+
+
+def _public_withdrawal(w: dict) -> dict:
+    return {
+        "id": str(w["_id"]),
+        "user_id": w.get("user_id"),
+        "username": w.get("username"),
+        "amount": w.get("amount"),
+        "upi_id": w.get("upi_id"),
+        "account_name": w.get("account_name"),
+        "note": w.get("note"),
+        "status": w.get("status"),
+        "review_note": w.get("review_note"),
+        "paid_utr": w.get("paid_utr"),
+        "created_at": w["created_at"].isoformat() if isinstance(w.get("created_at"), datetime) else w.get("created_at"),
+        "reviewed_at": w["reviewed_at"].isoformat() if isinstance(w.get("reviewed_at"), datetime) else w.get("reviewed_at"),
+    }
+
+
+@api.get("/withdrawals/limits")
+async def withdrawal_limits(user=Depends(get_current_user)):
+    return {"min": WITHDRAW_MIN, "max": WITHDRAW_MAX}
+
+
+@api.post("/withdrawals/submit")
+async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user)):
+    if payload.amount < WITHDRAW_MIN or payload.amount > WITHDRAW_MAX:
+        raise HTTPException(status_code=400, detail=f"Amount must be between ₹{WITHDRAW_MIN} and ₹{WITHDRAW_MAX}")
+    if user.get("coins", 0) < payload.amount:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+    # Escrow debit
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -int(payload.amount)}})
+    doc = {
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "amount": int(payload.amount),
+        "upi_id": payload.upi_id.strip(),
+        "account_name": payload.account_name.strip(),
+        "note": payload.note,
+        "status": "pending",
+        "reviewer_id": None,
+        "reviewed_at": None,
+        "review_note": None,
+        "paid_utr": None,
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.withdrawals.insert_one(doc)
+    return {"ok": True, "id": str(res.inserted_id), "status": "pending"}
+
+
+@api.get("/withdrawals/mine")
+async def my_withdrawals(user=Depends(get_current_user)):
+    cursor = db.withdrawals.find({"user_id": str(user["_id"])}).sort("created_at", -1).limit(50)
+    items = [_public_withdrawal(w) async for w in cursor]
+    return {"items": items}
+
+
+@api.get("/admin/withdrawals")
+async def admin_list_withdrawals(status: str = "pending", limit: int = 100, admin=Depends(get_admin_user)):
+    q = {}
+    if status and status != "all":
+        q["status"] = status
+    cursor = db.withdrawals.find(q).sort("created_at", -1).limit(max(1, min(500, limit)))
+    items = [_public_withdrawal(w) async for w in cursor]
+    counts = {}
+    for st in ("pending", "approved", "rejected"):
+        counts[st] = await db.withdrawals.count_documents({"status": st})
+    return {"items": items, "counts": counts}
+
+
+@api.post("/admin/withdrawals/{withdrawal_id}/approve")
+async def admin_approve_withdrawal(withdrawal_id: str, payload: WithdrawalDecisionIn | None = None,
+                                   request: Request = None, admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(withdrawal_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Not found")
+    w = await db.withdrawals.find_one({"_id": oid})
+    if not w:
+        raise HTTPException(status_code=404, detail="Not found")
+    if w["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {w['status']}")
+    await db.withdrawals.update_one({"_id": oid}, {"$set": {
+        "status": "approved",
+        "reviewer_id": str(admin["_id"]),
+        "reviewer_username": admin["username"],
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": (payload.note if payload else None),
+        "paid_utr": (payload.paid_utr if payload else None),
+    }})
+    await create_notification(
+        w["user_id"], "withdrawal_approved",
+        f"Your ₹{w['amount']} withdrawal was paid! UTR: {(payload.paid_utr if payload else '—')}",
+        {"amount": w["amount"], "upi_id": w["upi_id"]},
+    )
+    await _audit_log(admin, "withdrawal_approve", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True}
+
+
+@api.post("/admin/withdrawals/{withdrawal_id}/reject")
+async def admin_reject_withdrawal(withdrawal_id: str, payload: WithdrawalDecisionIn | None = None,
+                                  request: Request = None, admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(withdrawal_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Not found")
+    w = await db.withdrawals.find_one({"_id": oid})
+    if not w:
+        raise HTTPException(status_code=404, detail="Not found")
+    if w["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {w['status']}")
+    # Refund coins to user
+    try:
+        uid = ObjectId(w["user_id"])
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user on withdrawal")
+    await db.users.update_one({"_id": uid}, {"$inc": {"coins": int(w["amount"])}})
+    await db.withdrawals.update_one({"_id": oid}, {"$set": {
+        "status": "rejected",
+        "reviewer_id": str(admin["_id"]),
+        "reviewer_username": admin["username"],
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": (payload.note if payload else None),
+    }})
+    await create_notification(
+        w["user_id"], "withdrawal_rejected",
+        f"Your ₹{w['amount']} withdrawal was rejected. Coins refunded.",
+        {"amount": w["amount"], "note": (payload.note if payload else None)},
+    )
+    await _audit_log(admin, "withdrawal_reject", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Spin & Win wheel
+# ---------------------------------------------------------------------------
+QUALIFIED_DEPOSIT_MIN = int(os.environ.get("QUALIFIED_DEPOSIT_MIN", "100"))
+JACKPOT_QUALIFIED_THRESHOLD = int(os.environ.get("JACKPOT_QUALIFIED_THRESHOLD", "3"))
+
+# Wheel segments shown to the user. Order matters — frontend uses these as a fixed list.
+# Each entry: (label, value_rs, kind)
+SPIN_SEGMENTS = [
+    {"label": "₹1", "value": 1, "kind": "small"},
+    {"label": "₹495", "value": 495, "kind": "near"},
+    {"label": "₹3", "value": 3, "kind": "small"},
+    {"label": "₹500", "value": 500, "kind": "jackpot"},
+    {"label": "₹5", "value": 5, "kind": "small"},
+    {"label": "₹498", "value": 498, "kind": "near"},
+    {"label": "₹8", "value": 8, "kind": "small"},
+    {"label": "₹15", "value": 15, "kind": "small"},
+    {"label": "₹490", "value": 490, "kind": "near"},
+    {"label": "₹12", "value": 12, "kind": "small"},
+]
+
+
+def _choose_spin_segment(jackpot_unlocked: bool) -> int:
+    """
+    Return the index in SPIN_SEGMENTS the wheel lands on.
+    - Most spins: 'small' (₹1..₹15)
+    - Tiny chance: 'near' (₹490..₹498) — feels close to jackpot
+    - Only if jackpot_unlocked (3+ qualified referrals): rare chance of ₹500
+    """
+    small_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "small"]
+    near_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "near"]
+    jackpot_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "jackpot"]
+
+    r = random.random()
+    if jackpot_unlocked and r < 0.04:   # 4% jackpot once unlocked
+        return random.choice(jackpot_idx)
+    if r < 0.10:                        # ~10% land on a "near 500" prize (tease)
+        return random.choice(near_idx)
+    return random.choice(small_idx)
+
+
+async def _ensure_spin_state(user: dict) -> dict:
+    """Return current spin state, refreshing the daily free-spin counter if a new IST day."""
+    today = _date_key()
+    last = user.get("spin_last_day")
+    free_today = 1 if last != today else int(user.get("spin_free_remaining_today", 0))
+    if last != today:
+        await db.users.update_one({"_id": user["_id"]}, {"$set": {
+            "spin_free_remaining_today": 1,
+            "spin_last_day": today,
+        }})
+        user["spin_free_remaining_today"] = 1
+        user["spin_last_day"] = today
+    return user
+
+
+def _spin_status_payload(user: dict) -> dict:
+    qualified = int(user.get("qualified_referrals_count", 0))
+    return {
+        "free_spins_today": int(user.get("spin_free_remaining_today", 0)),
+        "bonus_spins": int(user.get("bonus_spins", 0)),
+        "qualified_referrals": qualified,
+        "jackpot_threshold": JACKPOT_QUALIFIED_THRESHOLD,
+        "jackpot_unlocked": qualified >= JACKPOT_QUALIFIED_THRESHOLD,
+        "qualified_deposit_min": QUALIFIED_DEPOSIT_MIN,
+        "segments": SPIN_SEGMENTS,
+    }
+
+
+@api.get("/spin/status")
+async def spin_status(user=Depends(get_current_user)):
+    user = await _ensure_spin_state(user)
+    return _spin_status_payload(user)
+
+
+@api.post("/spin/spin")
+async def spin_now(user=Depends(get_current_user)):
+    user = await _ensure_spin_state(user)
+    free = int(user.get("spin_free_remaining_today", 0))
+    bonus = int(user.get("bonus_spins", 0))
+    if free <= 0 and bonus <= 0:
+        raise HTTPException(status_code=400, detail="No spins left. Refer friends to earn more!")
+    # Spend one spin (prefer the free daily one first)
+    if free > 0:
+        await db.users.update_one({"_id": user["_id"]}, {"$inc": {"spin_free_remaining_today": -1}})
+    else:
+        await db.users.update_one({"_id": user["_id"]}, {"$inc": {"bonus_spins": -1}})
+
+    qualified = int(user.get("qualified_referrals_count", 0))
+    jackpot_unlocked = qualified >= JACKPOT_QUALIFIED_THRESHOLD
+    idx = _choose_spin_segment(jackpot_unlocked)
+    seg = SPIN_SEGMENTS[idx]
+    # Credit
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": int(seg["value"])}})
+    # Log
+    await db.spin_log.insert_one({
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "segment_index": idx,
+        "amount": int(seg["value"]),
+        "kind": seg["kind"],
+        "jackpot_unlocked": jackpot_unlocked,
+        "created_at": datetime.now(timezone.utc),
+    })
+    user_after = await db.users.find_one({"_id": user["_id"]})
+    return {
+        "ok": True,
+        "segment_index": idx,
+        "prize": seg,
+        "balance": user_after.get("coins", 0),
+        "status": _spin_status_payload(user_after),
+    }
+
+
+@api.get("/spin/history")
+async def spin_history(limit: int = 20, user=Depends(get_current_user)):
+    limit = max(1, min(50, limit))
+    cursor = db.spin_log.find({"user_id": str(user["_id"])}).sort("created_at", -1).limit(limit)
+    items = []
+    async for r in cursor:
+        items.append({
+            "amount": r["amount"],
+            "kind": r.get("kind"),
+            "created_at": r["created_at"].isoformat() if isinstance(r.get("created_at"), datetime) else r.get("created_at"),
+        })
+    return {"items": items}
+
+
+async def _award_qualified_referral(deposited_user: dict, deposit_amount: int) -> None:
+    """When a user makes their first deposit >= QUALIFIED_DEPOSIT_MIN, reward their L1 referrer with +1 spin + qualified count."""
+    if deposit_amount < QUALIFIED_DEPOSIT_MIN:
+        return
+    if deposited_user.get("first_qualified_deposit_done"):
+        return
+    referrer_id = deposited_user.get("referred_by_user_id")
+    if not referrer_id:
+        # still mark to prevent double-counting in case they add a referrer later
+        await db.users.update_one({"_id": deposited_user["_id"]}, {"$set": {"first_qualified_deposit_done": True}})
+        return
+    try:
+        rid = ObjectId(referrer_id)
+    except Exception:
+        return
+    await db.users.update_one({"_id": rid}, {"$inc": {
+        "bonus_spins": 1,
+        "qualified_referrals_count": 1,
+    }})
+    await db.users.update_one({"_id": deposited_user["_id"]}, {"$set": {"first_qualified_deposit_done": True}})
+    await create_notification(
+        referrer_id, "qualified_referral",
+        f"@{deposited_user['username']} made their first deposit! You earned +1 spin. Refer {JACKPOT_QUALIFIED_THRESHOLD} qualified friends to unlock the ₹500 jackpot!",
+        {"new_user": deposited_user["username"], "amount": deposit_amount},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2417,6 +2785,10 @@ async def on_startup():
     await db.manual_payments.create_index([("status", 1), ("created_at", -1)])
     await db.manual_payments.create_index([("user_id", 1), ("created_at", -1)])
     await db.manual_payments.create_index([("channel_id", 1), ("utr", 1)], unique=True)
+    await db.withdrawals.create_index([("status", 1), ("created_at", -1)])
+    await db.withdrawals.create_index([("user_id", 1), ("created_at", -1)])
+    await db.spin_log.create_index([("user_id", 1), ("created_at", -1)])
+    await db.audit_logs.create_index([("created_at", -1)])
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()

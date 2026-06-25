@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
   Coins, ShoppingBag, Loader2, Smartphone, Copy, Check, ArrowLeft, Clock, CheckCircle2,
-  XCircle, Image as ImageIcon, ScrollText, Wallet as WalletIcon,
+  XCircle, Image as ImageIcon, ScrollText, Wallet as WalletIcon, Banknote, Send,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,18 +17,24 @@ export default function Wallet() {
   const [activeChannel, setActiveChannel] = useState(null);
   const [packs, setPacks] = useState([]);
   const [myPayments, setMyPayments] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [wdLimits, setWdLimits] = useState({ min: 100, max: 100000 });
   const [busy, setBusy] = useState(null);
 
   const loadAll = useCallback(async () => {
     try {
-      const [ch, pk, mp] = await Promise.all([
+      const [ch, pk, mp, wd, wl] = await Promise.all([
         api.get("/payment-channels"),
         api.get("/coin-packs").catch(() => ({ data: { packs: [] } })),
         api.get("/payments/manual/mine"),
+        api.get("/withdrawals/mine"),
+        api.get("/withdrawals/limits"),
       ]);
       setChannels(ch.data.channels);
       setPacks(pk.data.packs || []);
       setMyPayments(mp.data.items);
+      setWithdrawals(wd.data.items);
+      setWdLimits(wl.data);
     } catch (e) { toast.error(errorText(e)); }
   }, []);
 
@@ -64,14 +70,16 @@ export default function Wallet() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-white/5 mb-6">
+      <div className="flex gap-2 border-b border-white/5 mb-6 overflow-x-auto">
         {[
           { id: "manual", label: "Manual Recharge" },
-          { id: "packs", label: "Coin packs (Stripe)" },
-          { id: "history", label: "My recharges" },
+          { id: "withdraw", label: "Withdraw" },
+          { id: "packs", label: "Stripe (cards)" },
+          { id: "history", label: "Recharges" },
+          { id: "withdrawals", label: "Withdrawals" },
         ].map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} data-testid={`wallet-tab-${t.id}`}
-                  className={`px-4 py-2 text-sm font-mono uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
+                  className={`px-4 py-2 text-sm whitespace-nowrap uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
             {t.label}
           </button>
         ))}
@@ -119,6 +127,16 @@ export default function Wallet() {
       )}
 
       {tab === "history" && <MyRechargeHistory items={myPayments} />}
+
+      {tab === "withdraw" && (
+        <WithdrawForm
+          limits={wdLimits}
+          userCoins={user.coins}
+          onSubmitted={() => { setTab("withdrawals"); loadAll(); refresh(); }}
+        />
+      )}
+
+      {tab === "withdrawals" && <MyWithdrawals items={withdrawals} />}
     </div>
   );
 }
@@ -214,47 +232,55 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-      {/* Payment instructions */}
-      <div className="card-surface rounded-2xl p-6">
+      {/* Payment instructions — claymorphism */}
+      <div className="clay p-6">
         <button onClick={onBack} className="inline-flex items-center gap-2 text-xs text-slate-400 mb-5" data-testid="manual-back">
           <ArrowLeft className="w-4 h-4" /> all channels
         </button>
-        <div className="text-xs uppercase tracking-widest text-yellow-400 font-mono">Pay via</div>
+        <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
         <h2 className="font-heading text-3xl font-black mt-1">{channel.name}</h2>
 
         {channel.qr_image_url ? (
-          <img
-            src={channel.qr_image_url}
-            alt="UPI QR"
-            className="w-56 h-56 object-contain mx-auto my-6 bg-white rounded-xl p-2"
-            data-testid="channel-qr"
-          />
+          <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3">
+            <img
+              src={channel.qr_image_url}
+              alt="UPI QR"
+              className="w-full h-full object-contain bg-white rounded-2xl"
+              data-testid="channel-qr"
+            />
+          </div>
         ) : (
-          <div className="w-56 h-56 mx-auto my-6 rounded-xl border-2 border-dashed border-white/10 flex flex-col items-center justify-center text-slate-500 text-xs font-mono">
-            <ImageIcon className="w-8 h-8 mb-2" /> QR not configured
+          <div className="clay-chip mx-auto my-6 w-64 h-64 flex flex-col items-center justify-center text-slate-500 text-xs">
+            <ImageIcon className="w-10 h-10 mb-2 opacity-50" /> QR not configured
           </div>
         )}
 
         {channel.upi_id && (
-          <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/5 p-4 mb-4">
-            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-1">UPI ID</div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-yellow-300 break-all">{channel.upi_id}</span>
-              <button onClick={copyUpi} data-testid="copy-upi" className="px-3 py-1.5 rounded-md text-xs border border-white/10 inline-flex items-center gap-1.5 hover:bg-white/5">
+          <div className="clay-gold p-5 mb-4" data-testid="upi-clay-card">
+            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 mb-2">UPI ID</div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-heading text-yellow-200 text-lg font-bold break-all">{channel.upi_id}</span>
+              <button onClick={copyUpi} data-testid="copy-upi"
+                      className="clay-chip px-3 py-2 text-xs inline-flex items-center gap-1.5 hover:brightness-110 active:scale-95 transition-all">
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
             {channel.account_name && (
-              <div className="text-xs text-slate-500 font-mono mt-2">Account: {channel.account_name}</div>
+              <div className="mt-3 pt-3 border-t border-yellow-500/15">
+                <div className="text-[10px] uppercase tracking-widest text-yellow-300/60">Account</div>
+                <div className="text-sm text-yellow-100/90 mt-0.5">{channel.account_name}</div>
+              </div>
             )}
           </div>
         )}
 
         {channel.instructions && (
-          <p className="text-sm text-slate-300 leading-relaxed font-mono whitespace-pre-line">
-            {channel.instructions}
-          </p>
+          <div className="clay-chip p-4">
+            <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+              {channel.instructions}
+            </p>
+          </div>
         )}
       </div>
 
@@ -378,3 +404,129 @@ function MyRechargeHistory({ items }) {
     </div>
   );
 }
+
+function WithdrawForm({ limits, userCoins, onSubmitted }) {
+  const [amount, setAmount] = useState(limits.min);
+  const [upiId, setUpiId] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!upiId.trim()) return toast.error("Enter your UPI ID");
+    if (!accountName.trim()) return toast.error("Enter the account holder name");
+    if (amount < limits.min || amount > limits.max) {
+      return toast.error(`Amount must be between ₹${limits.min} and ₹${limits.max}`);
+    }
+    if (amount > userCoins) return toast.error("Not enough coins");
+    setBusy(true);
+    try {
+      await api.post("/withdrawals/submit", {
+        amount: Number(amount),
+        upi_id: upiId.trim(),
+        account_name: accountName.trim(),
+        note: note.trim() || null,
+      });
+      toast.success("Withdrawal request submitted. Admin will pay within a few hours.");
+      onSubmitted?.();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <form onSubmit={submit} className="card-surface rounded-2xl p-6 space-y-4 max-w-xl" data-testid="withdraw-form">
+      <div className="flex items-center gap-2 mb-2">
+        <Banknote className="w-5 h-5 text-yellow-400" />
+        <h2 className="font-heading text-xl font-black">Withdraw to UPI</h2>
+      </div>
+      <p className="text-xs text-slate-400">
+        Coins are deducted instantly and sent to your UPI within a few hours after admin approval.
+        Min ₹{limits.min.toLocaleString()} · Max ₹{limits.max.toLocaleString()}.
+      </p>
+
+      <div>
+        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (₹)</label>
+        <input type="number" min={limits.min} max={limits.max} value={amount}
+               onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
+               data-testid="withdraw-amount"
+               className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-lg outline-none focus:border-yellow-500" />
+        <div className="text-[10px] text-slate-500 mt-1">balance ₹{userCoins.toLocaleString()}</div>
+      </div>
+
+      <div>
+        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Your UPI ID</label>
+        <input type="text" value={upiId} onChange={(e) => setUpiId(e.target.value)}
+               placeholder="yourname@bank"
+               data-testid="withdraw-upi"
+               className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500" />
+      </div>
+
+      <div>
+        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Account holder name</label>
+        <input type="text" value={accountName} onChange={(e) => setAccountName(e.target.value)}
+               placeholder="As per bank records"
+               data-testid="withdraw-account-name"
+               className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500" />
+      </div>
+
+      <div>
+        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Note <span className="text-slate-600 font-normal normal-case">(optional)</span></label>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
+                  data-testid="withdraw-note"
+                  className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-sm outline-none focus:border-yellow-500 resize-none" />
+      </div>
+
+      <button type="submit" disabled={busy} data-testid="withdraw-submit"
+              className="btn-gold w-full py-3 rounded-md text-sm inline-flex items-center justify-center gap-2">
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+        Withdraw ₹{Number(amount).toLocaleString()}
+      </button>
+      <p className="text-[10px] text-slate-500 text-center">
+        If rejected, coins are refunded back to your wallet automatically.
+      </p>
+    </form>
+  );
+}
+
+function MyWithdrawals({ items }) {
+  if (items.length === 0) return (
+    <div className="card-surface rounded-2xl p-10 text-center text-sm text-slate-500" data-testid="my-withdrawals">
+      <ScrollText className="w-7 h-7 mx-auto mb-3 text-slate-700" />
+      No withdrawals yet.
+    </div>
+  );
+  const statusMeta = {
+    pending: { icon: <Clock className="w-4 h-4" />, color: "text-amber-300", border: "border-amber-500/30", bg: "bg-amber-500/10" },
+    approved: { icon: <CheckCircle2 className="w-4 h-4" />, color: "text-emerald-300", border: "border-emerald-500/30", bg: "bg-emerald-500/10" },
+    rejected: { icon: <XCircle className="w-4 h-4" />, color: "text-red-300", border: "border-red-500/30", bg: "bg-red-500/10" },
+  };
+  return (
+    <div className="card-surface rounded-2xl overflow-hidden" data-testid="my-withdrawals">
+      {items.map((p) => {
+        const s = statusMeta[p.status] || statusMeta.pending;
+        return (
+          <div key={p.id} className="grid grid-cols-12 gap-3 px-5 py-4 border-b border-white/5 last:border-b-0 items-center">
+            <div className="col-span-12 sm:col-span-3">
+              <div className="text-xs text-slate-400">to {p.upi_id}</div>
+              <div className="text-[10px] text-slate-600">{new Date(p.created_at).toLocaleString()}</div>
+            </div>
+            <div className="col-span-6 sm:col-span-3">
+              <div className="text-2xl text-yellow-300 font-bold">₹{p.amount.toLocaleString()}</div>
+            </div>
+            <div className="col-span-6 sm:col-span-4 text-xs text-slate-300">
+              {p.review_note ? <>note: {p.review_note}</> : null}
+              {p.paid_utr ? <><br />UTR: <span className="text-emerald-300">{p.paid_utr}</span></> : null}
+            </div>
+            <div className="col-span-12 sm:col-span-2 sm:text-right">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs uppercase tracking-widest ${s.bg} ${s.color} border ${s.border}`}>
+                {s.icon} {p.status}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+

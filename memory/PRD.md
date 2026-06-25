@@ -95,6 +95,14 @@
   - Winning result no longer takes over the whole screen — shows inline inside the period card for 2 seconds, then auto-clears.
   - Removed monospace font globally — `.font-mono` now uses Inter with tabular numerals, matching the modern Wingo-style look.
 
+### Iteration 10 additions (Feb 2026)
+- **Spin & Win wheel** (`/components/SpinWheel.jsx`): real 10-segment animated SVG wheel. 1 free spin per IST day. Most spins land on small prizes (₹1–15), rare "near 500" tease (₹490/495/498), and the **₹500 jackpot only unlocks** when the user has **3 qualified referrals** (referred friends who each recharged ≥₹100). Each qualified referral also gives the inviter **+1 bonus spin**. Wheel is the new center button in the mobile bottom-nav (replacing the bonus gift icon — bonus is still claimable from a small row inside the spin sheet).
+- **Withdraw to UPI flow**: `/wallet` → Withdraw tab. User submits amount + UPI ID + account name; coins are escrow-debited immediately. Admin "Withdrawal approvals" panel in `/admin` with tabs (pending/approved/rejected/all) — Approve marks paid (with optional UTR), Reject refunds coins to the user automatically. Notifications fire on each decision.
+- **Production prep / security**:
+  - `audit_logs` collection records every admin approve/reject action with actor, target, ip, timestamp. Viewable in `/admin` under "Audit log".
+  - Optional `ADMIN_ALLOWED_IPS` env var blocks `/api/admin/*` from any IP not in the comma-separated allow-list (FastAPI middleware). When deploying admin to a subdomain, set this env var to your office/VPN IPs.
+- **Claymorphism UI** for the UPI payment section: soft 3D pillowy cards (`.clay`, `.clay-gold`, `.clay-chip` utilities) replace the flat bordered look. UPI ID card has dark amber gradient with inset gold highlight.
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up
