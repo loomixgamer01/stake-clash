@@ -74,7 +74,7 @@ export default function GamesHub() {
         </div>
       </div>
 
-      <div className="mb-6">
+      <div className="mb-6 hidden md:block">
         <DailyBonusCard />
       </div>
 

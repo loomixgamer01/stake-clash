@@ -2,9 +2,10 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { usePresence } from "../contexts/PresenceContext";
 import { formatINR } from "../lib/format";
-import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords, Users, Shield } from "lucide-react";
+import { Coins, LogOut, Plus, Swords } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
+import MobileBottomNav from "./MobileBottomNav";
 
 const NavItem = ({ to, children, testid }) => (
   <NavLink
@@ -80,23 +81,17 @@ export default function Layout({ children }) {
             )}
           </div>
         </div>
-        <nav className="md:hidden border-t border-white/5 px-2 py-2 flex gap-1 overflow-x-auto">
-          <NavItem to="/games" testid="m-nav-games">Games</NavItem>
-          <NavItem to="/promotions" testid="m-nav-promotions">Promo</NavItem>
-          <NavItem to="/friends" testid="m-nav-friends">Friends</NavItem>
-          <NavItem to="/history" testid="m-nav-history">History</NavItem>
-          <NavItem to="/leaderboard" testid="m-nav-leaderboard">Top</NavItem>
-          <NavItem to="/wallet" testid="m-nav-wallet">Wallet</NavItem>
-          {user?.role === "admin" && <NavItem to="/admin" testid="m-nav-admin">Admin</NavItem>}
-        </nav>
+        {/* Mobile users navigate via the bottom nav (MobileBottomNav) */}
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-10">{children}</main>
+      <main className="max-w-7xl mx-auto px-6 py-10 pb-28 md:pb-10">{children}</main>
 
-      <footer className="max-w-7xl mx-auto px-6 py-10 mt-16 border-t border-white/5 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-3">
+      <footer className="hidden md:flex max-w-7xl mx-auto px-6 py-10 mt-16 border-t border-white/5 text-xs text-slate-500 flex-wrap items-center justify-between gap-3">
         <span className="font-mono uppercase tracking-widest">COINCLASH // FAIR GAMING ARENA</span>
         <span className="font-mono">Provably fair results · Play responsibly · For games &amp; entertainment</span>
       </footer>
+
+      <MobileBottomNav />
     </div>
   );
 }

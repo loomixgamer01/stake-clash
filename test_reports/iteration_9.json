@@ -1,0 +1,38 @@
+{
+  "summary": "Iter 9 testing complete. 12/12 backend tests pass. Mobile bottom nav, Account page, daily bonus sheet, period ID format (C/N+YYYYMMDD+4digit IST seq) all working. Desktop hides bnav, top nav shows all 7 links. CRITICAL: .font-mono CSS still resolves to browser monospace stack (not Inter) due to Tailwind utility layer overriding @layer base rule. SECONDARY: Emergent demo badge intercepts pointer events on bnav-promotion tab (4th tab x=232..307 of 390px viewport) — direct user taps may not register on Promotion in dev preview (force-click / JS click both work; direct page.click navigates only via JS). Logout, copy-code, bonus sheet, account-page elements all verified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "index.css .font-mono override", "issue": "Tailwind utility .font-mono (in @layer utilities) wins over the rule placed in @layer base, so .font-mono still resolves to 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace' — NOT 'Inter' as required by Iter9. Reproduced on /games balance display and on /games/color period_id text (26 .font-mono elements on /games). FIX: either (a) extend tailwind.config.js theme.extend.fontFamily.mono = ['Inter', 'system-ui', 'sans-serif'] (preferred), or (b) move the override into @layer utilities, or (c) use a higher-specificity selector like html .font-mono { font-family: 'Inter', ... !important; }", "selector": ".font-mono", "priority": "HIGH"},
+      {"component": "MobileBottomNav bnav-promotion", "issue": "Emergent dev-preview 'Made with Emergent' badge sits at fixed bottom-right and overlaps the Promotion tab. document.elementFromPoint at center of bnav-promotion returns the badge <p>, not the NavLink. Real direct taps in dev preview will hit the badge. Production should not be affected (badge is preview-only) but worth confirming. Also affects bnav-account on smaller widths. Tests can work around with JS .click() or by lifting nav z-index above the badge.", "selector": "[data-testid=bnav-promotion]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Mobile bottom nav", "issues": ["Center floating gold button looks great with claimable red pulse dot. Sheet renders correctly with 7-day ladder + 4 quick tiles."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter9.py",
+    "/app/test_reports/pytest/iter9_results.xml"
+  ],
+  "action_items": [
+    "FIX font-mono → Inter mapping. Recommended: in /app/frontend/tailwind.config.js add theme.extend.fontFamily.mono = ['Inter', 'system-ui', 'sans-serif']. This makes Tailwind generate `.font-mono { font-family: Inter, system-ui, sans-serif }` in the utilities layer, eliminating the override conflict.",
+    "Consider raising z-index of MobileBottomNav above the Emergent dev badge (e.g. z-[60]) so real taps on Promotion/Account tabs land on the NavLink in dev preview. Verify in production deployment that badge is removed."
+  ],
+  "critical_code_review_comments": [
+    "index.css line 51-52 places .font-mono override inside @layer base; Tailwind core utility .font-mono is in @layer utilities which always wins. Move override to @layer utilities OR extend tailwind theme.",
+    "MobileBottomNav uses z-40 while floating badge appears to be z>=50 in dev preview; consider z-50 or higher.",
+    "_make_period_id uses IST midnight reset correctly with 30s/15s buckets — verified by tests test_color_period_id_format and test_number_period_id_format with ±2/3 bucket drift allowance.",
+    "Account.jsx renders cleanly with all required data-testids; admin row gated by user.role === 'admin' ✓."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter9.py (new)"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "85% (font-mono fail + badge overlap, all functional flows work)"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123",
+  "seed_data_creation": "Created transient TEST_iter9_* users via /api/auth/register for daily-bonus/lottery bet tests; created+deleted TEST_iter9_chan payment channel in admin CRUD test.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Use admin@coinclash.io/admin123 for login. Mobile viewport 390x844. The Emergent dev badge overlaps bnav-promotion in dev preview — use page.evaluate(\"() => document.querySelector('[data-testid=...]').click()\") to bypass instead of page.click(force=True). Verify font-mono fix by checking window.getComputedStyle on .font-mono returns 'Inter' as the first font in the family string.",
+  "rca_of_the_issue": "font-mono bug RCA: In Tailwind CSS v3, the cascade follows @layer order: base < components < utilities. The CSS in /app/frontend/src/index.css writes `.font-mono { font-family: 'Inter', ... }` inside @layer base. But Tailwind core generates `.font-mono { font-family: ui-monospace, SFMono-Regular, ... }` inside @layer utilities. Since utilities outranks base, Tailwind's default monospace family wins. Computed style confirmation: window.getComputedStyle(el).fontFamily returns 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace' instead of 'Inter, system-ui, sans-serif'. Reproduction: open /games, run document.querySelectorAll('.font-mono')[0] and inspect computed font-family. Mitigation: extend Tailwind theme as outlined in action_items[0]."
+}
