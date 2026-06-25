@@ -48,6 +48,28 @@ function tone({ freq, freq2, duration = 200, type = "sine", volume = 0.15, delay
   osc.stop(end + 0.02);
 }
 
+function noiseBurst({ duration = 180, volume = 0.18, filterFreq = 3500, delay = 0 } = {}) {
+  if (!enabled) return;
+  const ac = getCtx();
+  if (!ac) return;
+  const start = ac.currentTime + delay / 1000;
+  const bufSize = Math.floor(ac.sampleRate * (duration / 1000));
+  const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const f = ac.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = filterFreq;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(volume, start);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + duration / 1000);
+  src.connect(f); f.connect(g); g.connect(ac.destination);
+  src.start(start);
+}
+
+
 export const sounds = {
   coinTick:    () => tone({ freq: 1400, duration: 35, type: "sine", volume: 0.06 }),
   coinLand:    () => tone({ freq: 220, freq2: 80, duration: 320, type: "triangle", volume: 0.18 }),
@@ -68,5 +90,34 @@ export const sounds = {
   notify: () => {
     tone({ freq: 880, duration: 110, type: "sine", volume: 0.13 });
     tone({ freq: 1180, duration: 140, type: "sine", volume: 0.13, delay: 110 });
+  },
+  // ----- new effects ---------------------------------------------------
+  // Place-bet confirm — short rising chirp
+  bet: () => {
+    tone({ freq: 600, duration: 60, type: "triangle", volume: 0.18 });
+    tone({ freq: 880, duration: 60, type: "triangle", volume: 0.18, delay: 60 });
+  },
+  // Per-second countdown tick (last seconds of a lottery)
+  // Pass `intense=true` for the last 5s where we want an alarming higher pitch
+  tick: (intense = false) => {
+    tone({ freq: intense ? 1320 : 880, duration: 70, type: "square", volume: intense ? 0.25 : 0.10 });
+    if (intense) tone({ freq: 660, duration: 50, type: "square", volume: 0.16, delay: 70 });
+  },
+  // Coin flip spinning — fast metallic ping
+  coinSpin: () => tone({ freq: 1800, duration: 50, type: "sine", volume: 0.10 }),
+  // Dice clattering roll (3 quick noise bursts)
+  diceRoll: () => {
+    for (let i = 0; i < 5; i++) {
+      noiseBurst({ duration: 80, volume: 0.13, filterFreq: 4500, delay: i * 60 });
+    }
+  },
+  diceLand: () => {
+    noiseBurst({ duration: 220, volume: 0.18, filterFreq: 1400 });
+    tone({ freq: 180, duration: 100, type: "sine", volume: 0.15 });
+  },
+  // Tier-up celebratory chord
+  tierUp: () => {
+    [523.25, 659.25, 783.99].forEach((f, i) => tone({ freq: f, duration: 220, type: "triangle", volume: 0.25, delay: i * 60 }));
+    tone({ freq: 1568, duration: 450, type: "sine", volume: 0.20, delay: 280 });
   },
 };

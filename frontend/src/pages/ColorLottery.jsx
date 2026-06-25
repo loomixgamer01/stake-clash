@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import useLiveEvents from "../hooks/useLiveEvents";
-import { formatINR } from "../lib/format";
+import { formatINR, formatIST } from "../lib/format";
 import { ArrowLeft, Lock, Loader2, Sparkles, Info, History } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import StakeInput from "../components/StakeInput";
+import { sounds } from "../lib/sound";
 
-const STAKES = [10, 50, 100, 500, 1000];
+// (STAKES presets moved into StakeInput component)
 
 // Wingo-style palette: 1,3,7,9=green ; 2,4,6,8=red ; 0,5=violet
 const DIGIT_COLOR = (d) => {
@@ -82,6 +84,19 @@ export default function ColorLottery() {
     return () => clearInterval(t);
   }, []);
 
+  // Countdown tick sound — 1 beep per second in last 10s, intense in last 5s.
+  const lastTickedRef = useRef(0);
+  useEffect(() => {
+    if (!data?.period) return;
+    const endsMs = new Date(data.period.ends_at).getTime();
+    const sec = Math.max(0, Math.ceil((endsMs - now) / 1000));
+    if (sec <= 10 && sec >= 1 && sec !== lastTickedRef.current) {
+      lastTickedRef.current = sec;
+      sounds.tick(sec <= 5);
+    }
+    if (sec > 10) lastTickedRef.current = 0;
+  }, [now, data?.period?.ends_at]);
+
   // Safety-net: if the period's end-time passes and no SSE event arrives within
   // 200ms, poll /lottery/current every 800ms until the period_id changes.
   // Prevents the timer from getting stuck at 0s if a single SSE event is missed.
@@ -112,6 +127,21 @@ export default function ColorLottery() {
     if (["period_open", "period_locked", "lottery_bet_placed"].includes(ev.type)) load();
     if (ev.type === "period_settled" && ev.payload.game === "color") {
       setRecentResult({ period_id: ev.payload.period_id, secret: ev.payload.secret });
+      // Play win/loss sound if the current user had a bet in this round
+      const myBets = data?.my_bets || [];
+      const secret = ev.payload.secret;
+      let won = false;
+      const RED = new Set([2,4,6,8]); const GREEN = new Set([1,3,7,9]);
+      for (const b of myBets) {
+        const p = String(b.pick);
+        if (p === "red" && RED.has(secret)) { won = true; break; }
+        if (p === "green" && GREEN.has(secret)) { won = true; break; }
+        if (p === "violet" && (secret === 0 || secret === 5)) { won = true; break; }
+        if (p === "big" && secret >= 5) { won = true; break; }
+        if (p === "small" && secret < 5) { won = true; break; }
+        if (/^\d$/.test(p) && Number(p) === secret) { won = true; break; }
+      }
+      if (myBets.length > 0) (won ? sounds.win : sounds.loss)();
       load(); loadHistory(); refresh();
       setTimeout(() => setRecentResult(null), 2000);
     }
@@ -138,6 +168,7 @@ export default function ColorLottery() {
     setBusy(true);
     try {
       await api.post("/lottery/bet", { game: "color", pick: String(pick), stake: Number(stake) });
+      sounds.bet();
       await refresh();
       await load();
       toast.success(`Placed ${formatINR(stake)} on ${PICK_LABEL[pick] || pick}`);
@@ -164,6 +195,27 @@ export default function ColorLottery() {
           <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
       </div>
+
+      {/* Last 3 results strip (auto-updates on period_settled via load()) */}
+      {history && history.periods?.length > 0 && (
+        <div className="card-surface rounded-2xl p-4 mb-4" data-testid="color-recent-strip">
+          <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold mb-2">Last 3 results</div>
+          <div className="grid grid-cols-3 gap-2">
+            {history.periods.slice(0, 3).map((h) => (
+              <div key={h.period_id} className="px-3 py-2 rounded-lg bg-black/40 border border-white/10 flex items-center justify-between">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 font-mono truncate">{h.period_id.slice(-4)}</div>
+                  <div className="text-[9px] text-slate-600 uppercase">{h.size}</div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: COLOR_HEX[h.color] }} />
+                  <span className="font-heading text-xl font-black" style={{ color: COLOR_HEX[h.color] }}>{h.secret}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Period header */}
       <div className="card-surface rounded-2xl p-6 mb-6 relative overflow-hidden">
@@ -202,7 +254,7 @@ export default function ColorLottery() {
           <div>
             <div className="text-xs uppercase tracking-widest text-slate-500">Period</div>
             <div className="font-mono text-xl text-slate-100 mt-1 break-all" data-testid="color-period-id">{p.period_id}</div>
-            <div className="text-xs text-slate-500 mt-1 font-mono">{new Date(p.started_at).toLocaleString()}</div>
+            <div className="text-xs text-slate-500 mt-1 font-mono">{formatIST(p.started_at)}</div>
           </div>
           <PeriodCountdown p={p} now={now} />
           <div className="text-right">
@@ -338,7 +390,7 @@ export default function ColorLottery() {
                 {history.periods.map((h) => (
                   <tr key={h.period_id} className="border-t border-white/5">
                     <td className="py-2 px-2 text-slate-300 truncate max-w-[10rem]">{h.period_id}</td>
-                    <td className="py-2 px-2 text-slate-500">{new Date(h.ended_at).toLocaleString()}</td>
+                    <td className="py-2 px-2 text-slate-500">{formatIST(h.ended_at, { showSeconds: false })}</td>
                     <td className="py-2 px-2 text-center font-black text-lg text-yellow-300">{h.secret}</td>
                     <td className="py-2 px-2 text-center">
                       <span className="inline-block w-3.5 h-3.5 rounded-full align-middle mr-1" style={{ background: COLOR_HEX[h.color] }} />
@@ -393,20 +445,7 @@ export default function ColorLottery() {
                 </div>
                 <div className="text-xs text-slate-400 font-mono mt-1">Pays {multiplier}× if you win</div>
               </div>
-              <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">Stake</div>
-              <input
-                type="number" min={1} value={stake}
-                onChange={(e) => setStake(Math.max(0, Number(e.target.value) || 0))}
-                data-testid="color-stake"
-                className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500"
-              />
-              <div className="flex flex-wrap gap-2 mt-3">
-                {STAKES.map((amt) => (
-                  <button key={amt} onClick={() => setStake(amt)} className="text-xs font-mono px-3 py-1.5 rounded border border-white/10 text-slate-300 hover:bg-white/5">
-                    {formatINR(amt)}
-                  </button>
-                ))}
-              </div>
+              <StakeInput value={stake} onChange={setStake} max={user?.coins ?? 0} testid="color-stake" />
               <button
                 disabled={busy} onClick={placeBet} data-testid="color-confirm-bet"
                 className="btn-gold w-full mt-5 py-3.5 rounded-lg text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"

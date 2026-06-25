@@ -1417,6 +1417,93 @@ async def admin_set_game_config(payload: dict, admin=Depends(get_admin_user), re
 
 
 # --- live admin override for the current/upcoming countdown period ---
+@api.get("/admin/lottery/live")
+async def admin_lottery_live(admin=Depends(get_admin_user)):
+    """Per-active-period totals + per-digit house P/L projection.
+
+    Excludes bot bets from `real_*` aggregates so admins see only what real users
+    are wagering (bots aren't actually moving money — they're decoration).
+    """
+    out = []
+    now_utc = datetime.now(timezone.utc)
+    for game in LOTTERY_GAMES.keys():
+        p = await db.periods.find_one(
+            {"game": game, "status": {"$in": ["open", "locked"]}},
+            sort=[("created_at", -1)],
+        )
+        if not p:
+            continue
+        ends_at = _tzify(p["ends_at"])
+        seconds_left = max(0, int((ends_at - now_utc).total_seconds()))
+
+        cursor = db.lottery_bets.find({"period_id": p["period_id"]})
+        by_pick: dict = {}
+        total_stake = 0
+        bot_stake = 0
+        real_stake = 0
+        bot_bets = 0
+        real_bets = 0
+        # For per-digit P/L we only care about real-user bets (bots don't affect house)
+        real_bets_list = []
+        async for b in cursor:
+            pick = str(b["pick"])
+            stake = int(b.get("stake", 0))
+            entry = by_pick.setdefault(pick, {"count": 0, "stake": 0, "real_stake": 0})
+            entry["count"] += 1
+            entry["stake"] += stake
+            total_stake += stake
+            if b.get("is_bot"):
+                bot_stake += stake
+                bot_bets += 1
+            else:
+                real_stake += stake
+                real_bets += 1
+                entry["real_stake"] += stake
+                real_bets_list.append({"pick": pick, "stake": stake})
+
+        # Compute per-digit house P/L
+        outcomes = []
+        for digit in range(10):
+            payout = 0
+            for b in real_bets_list:
+                mult = _color_payout(b["pick"], digit) if game == "color" else _digit_payout(b["pick"], digit)
+                if mult > 0:
+                    payout += int(b["stake"] * mult)
+            # House P/L = total collected (real_stake) - total paid out
+            house_pl = real_stake - payout
+            color_name = "violet" if digit in (0, 5) else ("red" if digit in COLOR_RED else "green")
+            outcomes.append({
+                "digit": digit,
+                "color": color_name,
+                "size": "big" if digit >= 5 else "small",
+                "is_violet": digit in (0, 5),
+                "payout": payout,
+                "house_pl": house_pl,
+            })
+
+        ov = await db.period_overrides.find_one({"period_id": p["period_id"]})
+        out.append({
+            "period_id": p["period_id"],
+            "game": game,
+            "status": p["status"],
+            "ends_at": ends_at.isoformat(),
+            "lock_at": _tzify(p["lock_at"]).isoformat(),
+            "seconds_left": seconds_left,
+            "totals": {
+                "by_pick": by_pick,
+                "total_stake": total_stake,
+                "real_stake": real_stake,
+                "bot_stake": bot_stake,
+                "real_bets": real_bets,
+                "bot_bets": bot_bets,
+            },
+            "outcomes": outcomes,
+            "override_secret": ov.get("secret") if ov else None,
+        })
+    return {"items": out}
+
+
+# --- live admin override for the current/upcoming countdown period ---
 @api.get("/admin/lottery/upcoming")
 async def admin_lottery_upcoming(admin=Depends(get_admin_user)):
     """Return the live period for each lottery game, with the current override (if any)."""

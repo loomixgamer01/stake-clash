@@ -1,14 +1,16 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import useLiveEvents from "../hooks/useLiveEvents";
-import { formatINR } from "../lib/format";
+import { formatINR, formatIST } from "../lib/format";
 import { ArrowLeft, Lock, Loader2, Hash, Info, History } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import StakeInput from "../components/StakeInput";
+import { sounds } from "../lib/sound";
 
-const STAKES = [10, 50, 100, 500, 1000];
+// (STAKES presets moved into StakeInput component)
 
 export default function NumberLottery() {
   const { user, refresh } = useAuth();
@@ -36,6 +38,19 @@ export default function NumberLottery() {
     const t = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(t);
   }, []);
+
+  // Countdown tick sound — 1 beep per second in last 8s, intense in last 5s.
+  const lastTickedRef = useRef(0);
+  useEffect(() => {
+    if (!data?.period) return;
+    const endsMs = new Date(data.period.ends_at).getTime();
+    const sec = Math.max(0, Math.ceil((endsMs - now) / 1000));
+    if (sec <= 8 && sec >= 1 && sec !== lastTickedRef.current) {
+      lastTickedRef.current = sec;
+      sounds.tick(sec <= 5);
+    }
+    if (sec > 8) lastTickedRef.current = 0;
+  }, [now, data?.period?.ends_at]);
 
   // Safety-net: if the period's end-time passes and no SSE event arrives within
   // 200ms, poll /lottery/current every 800ms until the period_id changes.
@@ -66,6 +81,11 @@ export default function NumberLottery() {
     if (["period_open", "period_locked", "lottery_bet_placed"].includes(ev.type)) load();
     if (ev.type === "period_settled" && ev.payload.game === "number") {
       setRecentResult({ period_id: ev.payload.period_id, secret: ev.payload.secret });
+      const myBets = data?.my_bets || [];
+      if (myBets.length > 0) {
+        const won = myBets.some((b) => Number(b.pick) === Number(ev.payload.secret));
+        (won ? sounds.win : sounds.loss)();
+      }
       load(); loadHistory(); refresh();
       setTimeout(() => setRecentResult(null), 2000);
     }
@@ -86,6 +106,7 @@ export default function NumberLottery() {
     setBusy(true);
     try {
       await api.post("/lottery/bet", { game: "number", pick: String(pick), stake: Number(stake) });
+      sounds.bet();
       await refresh();
       await load();
       toast.success(`Bet ${formatINR(stake)} on ${pick}`);
@@ -111,6 +132,21 @@ export default function NumberLottery() {
           <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
       </div>
+
+      {/* Last 3 results strip (auto-updates on period_settled) */}
+      {history && history.periods?.length > 0 && (
+        <div className="card-surface rounded-2xl p-4 mb-4" data-testid="number-recent-strip">
+          <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold mb-2">Last 3 results</div>
+          <div className="grid grid-cols-3 gap-2">
+            {history.periods.slice(0, 3).map((h) => (
+              <div key={h.period_id} className="px-3 py-2 rounded-lg bg-black/40 border border-white/10 flex items-center justify-between">
+                <div className="text-[10px] text-slate-500 font-mono truncate">{h.period_id.slice(-4)}</div>
+                <span className="font-heading text-2xl font-black text-sky-300">{h.secret}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Period header */}
       <div className="card-surface rounded-2xl p-6 mb-6 relative overflow-hidden">
@@ -138,7 +174,7 @@ export default function NumberLottery() {
           <div>
             <div className="text-xs uppercase tracking-widest text-slate-500">Period</div>
             <div className="font-mono text-xl text-slate-100 mt-1 break-all" data-testid="number-period-id">{p.period_id}</div>
-            <div className="text-xs text-slate-500 mt-1 font-mono">{new Date(p.started_at).toLocaleString()}</div>
+            <div className="text-xs text-slate-500 mt-1 font-mono">{formatIST(p.started_at)}</div>
           </div>
           <div className="text-center">
             <div className="text-xs uppercase tracking-widest text-slate-500">
@@ -191,23 +227,7 @@ export default function NumberLottery() {
           })}
         </div>
 
-        <div className="flex items-center justify-between mb-2">
-          <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Stake</div>
-          <div className="text-xs font-mono text-slate-500">balance {formatINR(user?.coins ?? 0)}</div>
-        </div>
-        <input
-          type="number" min={1} value={stake}
-          onChange={(e) => setStake(Math.max(0, Number(e.target.value) || 0))}
-          data-testid="number-stake"
-          className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500"
-        />
-        <div className="flex flex-wrap gap-2 mt-3">
-          {STAKES.map((amt) => (
-            <button key={amt} type="button" onClick={() => setStake(amt)} className="text-xs font-mono px-3 py-1.5 rounded border border-white/10 text-slate-300 hover:bg-white/5">
-              {formatINR(amt)}
-            </button>
-          ))}
-        </div>
+        <StakeInput value={stake} onChange={setStake} max={user?.coins ?? 0} testid="number-stake" />
         <button
           onClick={placeBet}
           disabled={busy || locked}
@@ -263,17 +283,14 @@ export default function NumberLottery() {
                 <tr><th className="text-left py-2 px-2">Period</th><th className="text-left py-2 px-2">Date / Time</th><th className="text-center py-2 px-2">Result</th><th className="text-right py-2 px-2">Bets</th></tr>
               </thead>
               <tbody>
-                {history.periods.map((h) => {
-                  const dt = new Date(h.ended_at);
-                  return (
+                {history.periods.map((h) => (
                     <tr key={h.period_id} className="border-t border-white/5">
                       <td className="py-2 px-2 text-slate-300 truncate max-w-[10rem]">{h.period_id}</td>
-                      <td className="py-2 px-2 text-slate-500">{dt.toLocaleDateString()} {dt.toLocaleTimeString()}</td>
+                      <td className="py-2 px-2 text-slate-500">{formatIST(h.ended_at)}</td>
                       <td className="py-2 px-2 text-center font-black text-2xl text-sky-300">{h.secret}</td>
                       <td className="py-2 px-2 text-right text-slate-400">{h.total_bets}</td>
                     </tr>
-                  );
-                })}
+                  ))}
               </tbody>
             </table>
           </div>

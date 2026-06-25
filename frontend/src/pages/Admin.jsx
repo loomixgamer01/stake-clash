@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -183,6 +183,7 @@ export default function Admin() {
 
       <InviteTreeBrowser />
       <GameProbabilityPanel />
+      <LiveBettingPanel />
       <LiveOverridePanel />
       <BotInflationPanel />
       <AllUsersAdmin />
@@ -1266,6 +1267,156 @@ function GameProbabilityPanel() {
               className="btn-gold mt-4 px-5 py-2 rounded-md text-xs uppercase tracking-widest">
         {saving ? "Saving…" : "Save probabilities"}
       </button>
+    </div>
+  );
+}
+
+
+function LiveBettingPanel() {
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(null);
+
+  const load = async () => {
+    try { const r = await api.get("/admin/lottery/live"); setItems(r.data.items || []); }
+    catch (e) { /* fail silently to avoid spam */ }
+  };
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 1500);
+    return () => clearInterval(t);
+  }, []);
+
+  const apply = async (period_id, secret) => {
+    setBusy(period_id);
+    try {
+      await api.post("/admin/lottery/override", { period_id, secret });
+      toast.success(secret === "" || secret === null ? "Override cleared" : `Locked to ${secret}`);
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+
+  // Aliases for known picks ordered nicely
+  const PICK_GROUPS = {
+    color: [
+      ["red","RED"],["green","GREEN"],["violet","VIOLET"],
+      ["big","BIG"],["small","SMALL"],
+    ],
+    number: [],
+  };
+
+  if (items.length === 0) {
+    return (
+      <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-betting">
+        <div className="flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-yellow-400" />
+          <h2 className="font-heading font-bold text-lg">Live betting · per-period dashboard</h2>
+        </div>
+        <div className="text-xs text-slate-500 mt-3 font-mono">No active periods.</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-betting">
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
+        <BarChart3 className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Live betting · per-period dashboard</h2>
+        <span className="ml-2 text-[10px] font-mono text-slate-500">refresh every 1.5s · real users only · bots excluded</span>
+      </div>
+      <div className="space-y-4">
+        {items.map((p) => {
+          const groups = PICK_GROUPS[p.game] || [];
+          const digits = [0,1,2,3,4,5,6,7,8,9];
+          const realStake = p.totals.real_stake || 0;
+          // Choose best/worst outcome for highlighting
+          let best = null, worst = null;
+          for (const o of p.outcomes) {
+            if (best === null || o.house_pl > best.house_pl) best = o;
+            if (worst === null || o.house_pl < worst.house_pl) worst = o;
+          }
+          return (
+            <div key={p.period_id} className="p-4 rounded-xl bg-black/30 border border-white/5" data-testid={`lbp-${p.game}`}>
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <div>
+                  <div className="font-medium text-sm uppercase">{p.game} · {p.period_id}</div>
+                  <div className="text-[10px] font-mono text-slate-500">
+                    status {p.status} · {p.totals.real_bets} real bets · {p.totals.bot_bets} bot bets
+                    · real pool {formatINR(realStake)} · pool total {formatINR(p.totals.total_stake)}
+                  </div>
+                </div>
+                <div className={`text-xl font-mono font-black ${p.seconds_left <= 5 ? "text-red-400" : p.seconds_left <= 10 ? "text-amber-400" : "text-yellow-300"}`}>
+                  {String(Math.floor(p.seconds_left / 60)).padStart(2,"0")}:{String(p.seconds_left % 60).padStart(2,"0")}
+                </div>
+              </div>
+
+              {/* Pick totals (for color: groups + digits, for number: digits only) */}
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
+                {groups.map(([key, label]) => {
+                  const data = p.totals.by_pick[key] || { count: 0, real_stake: 0, stake: 0 };
+                  return (
+                    <div key={key} className="p-2 rounded-lg bg-black/40 border border-white/5">
+                      <div className="text-[10px] uppercase font-mono text-slate-500">{label}</div>
+                      <div className="font-mono text-sm font-bold mt-1">{formatINR(data.real_stake || 0)}</div>
+                      <div className="text-[9px] text-slate-600 font-mono">{data.count} bets</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Per-digit P/L grid */}
+              <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-2">If result = digit X · house P/L · click to force</div>
+              <div className="grid grid-cols-5 md:grid-cols-10 gap-1.5">
+                {digits.map((d) => {
+                  const o = p.outcomes.find((x) => x.digit === d);
+                  const digitStake = (p.totals.by_pick[String(d)] || {}).real_stake || 0;
+                  const isLocked = p.override_secret === d;
+                  const isBest = best && o && o.house_pl === best.house_pl;
+                  const isWorst = worst && o && o.house_pl === worst.house_pl && o.house_pl < 0;
+                  return (
+                    <button
+                      key={d}
+                      onClick={() => apply(p.period_id, d)}
+                      disabled={busy === p.period_id}
+                      data-testid={`lbp-${p.game}-d${d}`}
+                      className={`p-2 rounded-lg border text-left transition ${
+                        isLocked ? "border-red-500/60 bg-red-500/15"
+                          : isBest ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20"
+                          : isWorst ? "border-red-500/30 bg-red-500/5 hover:bg-red-500/10"
+                          : "border-white/10 bg-black/40 hover:border-yellow-500/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-heading text-base font-black">{d}</span>
+                        <span className={`text-[8px] uppercase font-mono ${o?.color === "red" ? "text-red-300" : o?.color === "green" ? "text-emerald-300" : "text-violet-300"}`}>
+                          {o?.color?.slice(0,1).toUpperCase()}{o?.size === "big" ? "·B" : "·S"}
+                        </span>
+                      </div>
+                      <div className={`text-[11px] font-mono font-bold mt-1 ${
+                        o?.house_pl > 0 ? "text-emerald-300" : o?.house_pl < 0 ? "text-red-300" : "text-slate-400"
+                      }`}>
+                        {o?.house_pl > 0 ? "+" : ""}{formatINR(o?.house_pl ?? 0)}
+                      </div>
+                      <div className="text-[9px] text-slate-600 font-mono mt-0.5">
+                        {formatINR(digitStake)} on digit
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {p.override_secret !== null && (
+                <div className="mt-2 flex justify-end">
+                  <button onClick={() => apply(p.period_id, "")} disabled={busy === p.period_id}
+                          data-testid={`lbp-${p.game}-clear`}
+                          className="px-3 py-1 rounded-lg text-[10px] uppercase tracking-widest bg-black/40 text-slate-400 border border-white/10 hover:text-yellow-300 hover:border-yellow-500/40">
+                    Clear override
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

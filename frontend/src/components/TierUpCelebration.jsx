@@ -4,6 +4,7 @@ import { Crown, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../contexts/AuthContext";
 import useLiveEvents from "../hooks/useLiveEvents";
+import { sounds } from "../lib/sound";
 
 /**
  * Listens globally for SSE `vip_tier_up` events scoped to the current user.
@@ -24,6 +25,7 @@ export default function TierUpCelebration() {
 
   useEffect(() => {
     if (!event) return;
+    sounds.tierUp();
     // Triple cannon confetti from both sides
     const duration = 3500;
     const end = Date.now() + duration;
