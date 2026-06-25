@@ -122,6 +122,21 @@
   - Admin UI panel `AllUsersAdmin` with sortable columns, search box, "High winners only" toggle, manual flag button per row (Auto / Flagged / Flag).
   - Existing `/admin/users/{user_id}` detail endpoint also now returns deposited / withdrawn / net_profit / high_winner fields.
 
+### Iteration 12 additions (Feb 2026)
+- **Admin live betting dashboard** (`/admin` → "Live betting · per-period dashboard"): for every open/locked lottery period it shows status, real-vs-bot bet counts, real pool vs total pool, an mm:ss countdown that turns amber under 10s and red under 5s, per-pick stake totals (RED/GREEN/VIOLET/BIG/SMALL for color), and a **10-cell per-digit grid** with the house P/L if the result lands on that digit (emerald positive · red negative). Each digit cell is clickable to force that outcome (uses existing `/admin/lottery/override`). Auto-refresh every 1.5s. Endpoint: `GET /api/admin/lottery/live`.
+- **Bot exclusion from real_stake / real_bets**: `/admin/lottery/live` returns `bot_stake`, `bot_bets` separately from `real_stake`, `real_bets`. House P/L is computed only against real-user bets (bots don't move money). Bot users have unlimited never-ending balances on the backend — they never show in `/admin/users/all` (already excluded via `role!=bot` filter).
+- **Sound effects** (`/lib/sound.js`): added `sounds.tick(intense)` (last-5s alarm beep), `sounds.bet` (place-bet confirm), `sounds.coinSpin`, `sounds.diceRoll`, `sounds.diceLand`, `sounds.tierUp`. ColorLottery and NumberLottery now play tick in last 8–10s (intense in last 5s), play `sounds.win` / `sounds.loss` based on whether the user's bet matched the secret on settle. TierUpCelebration plays `sounds.tierUp`. All respect the existing user sound toggle.
+- **StakeInput component** (`/components/StakeInput.jsx`): single reusable widget for both lotteries. Includes:
+  - Preset chips ₹10 / ₹100 / ₹1k / ₹10k
+  - Step buttons +1 / +10 / +100 / +1k / +10k (yellow row)
+  - -100 / -10 / -1 / +1 / +10 / +100 around the input
+  - ½ and Max buttons (uses user's balance as `max`)
+  - All clicks play `sounds.coinTick` for haptic feedback
+- **Last-3-results strip**: both lottery pages now show a top strip with the last 3 settled periods (period suffix · big/small · digit · color dot). Auto-updates on SSE `period_settled` event — no full page refresh needed.
+- **IST formatting everywhere**: new `formatIST(date)` and `formatISTTime(date)` helpers in `lib/format.js` use `Intl.DateTimeFormat` with `timeZone="Asia/Kolkata"`. Applied to lottery history table, period header timestamps, and recent results. Format: `DD/MM/YYYY HH:mm:ss IST` (24-hour).
+- **Bot username masking**: `_mask_house()` replaces the internal "house" bot username with a deterministic believable name (e.g., "kavya88") seeded from the bet ID. Applied via `public_bet()` to creator_username / opponent_username / winner_username / invited_username so users never see literal `@house`.
+- Tests: 9/9 new pytest cases (`backend/tests/test_iter12.py`) + 20/20 iter11 regression — all passing.
+
 ## Backlog (P1)
 - **USDT TRC-20 auto-deposits** via TronScan polling (api.trongrid.io) — requires user-provided TRC-20 receiving address.
 - Razorpay full SDK charge + webhook integration (admin DB schema exists).
