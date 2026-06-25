@@ -8,6 +8,7 @@ import os
 import json
 import re
 import asyncio
+import httpx
 import logging
 import secrets
 import random
@@ -4032,6 +4033,158 @@ async def on_startup():
     asyncio.create_task(_expire_unused_first_deposit_bonuses())
     # Fake recharge ticker (social proof)
     asyncio.create_task(_fake_recharge_ticker())
+    # USDT TRC-20 auto-deposit poller (TronGrid)
+    asyncio.create_task(_usdt_deposit_poller())
+
+
+# ---------------------------------------------------------------------------
+# USDT TRC-20 auto-deposit detection
+# ---------------------------------------------------------------------------
+USDT_TRC20_CONTRACT = os.environ.get("USDT_TRC20_CONTRACT", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t")
+TRONGRID_BASE_URL = os.environ.get("TRONGRID_BASE_URL", "https://api.trongrid.io")
+TRONGRID_API_KEY = os.environ.get("TRONGRID_API_KEY", "")
+USDT_POLL_INTERVAL = int(os.environ.get("USDT_POLL_INTERVAL_SECONDS", "30"))
+USDT_INR_RATE = float(os.environ.get("USDT_INR_RATE", "83"))  # 1 USDT credit to balance, ₹ rate for display
+
+
+async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
+    """Auto-approve a pending USDT manual_payment matched to an on-chain transfer.
+    Mirrors the admin-approve crediting (excluding first-deposit bonus to keep
+    bonus tied to INR recharges; admins can review if needed)."""
+    try:
+        uid = ObjectId(payment["user_id"])
+    except Exception:
+        return
+    # Convert USDT amount → coins (₹). 1 USDT = USDT_INR_RATE coins.
+    coins_credit = int(round(int(payment.get("amount", 0)) * USDT_INR_RATE))
+    if coins_credit <= 0:
+        return
+    res = await db.manual_payments.update_one(
+        {"_id": payment["_id"], "status": "pending"},
+        {"$set": {
+            "status": "approved",
+            "reviewer_id": "system-tron-poller",
+            "reviewer_username": "auto-tron-poller",
+            "reviewed_at": datetime.now(timezone.utc),
+            "review_note": "Auto-approved via TronGrid TRC-20 confirmation",
+            "onchain": onchain,
+            "first_deposit_bonus_credited": 0,
+            "credited_coins": coins_credit,
+        }},
+    )
+    if res.modified_count == 0:
+        return  # already settled or vanished
+    await db.users.update_one({"_id": uid}, {"$inc": {"coins": coins_credit}})
+    await create_notification(
+        payment["user_id"], "recharge_approved",
+        f"Your USDT recharge of ${payment['amount']} auto-credited as ₹{coins_credit:,} ✓",
+        {"amount": payment["amount"], "currency": "usdt", "coins": coins_credit,
+         "channel": payment.get("channel_name"), "txid": payment.get("utr")},
+    )
+    logger.info("USDT auto-credit: payment=%s user=%s coins=%s tx=%s",
+                payment["_id"], payment["user_id"], coins_credit, payment.get("utr"))
+
+
+async def _fetch_tron_trc20_transfers(address: str, min_timestamp_ms: int | None = None) -> list[dict]:
+    """Fetch confirmed TRC-20 USDT transfers TO the given address since min_timestamp_ms."""
+    if not address:
+        return []
+    headers = {}
+    if TRONGRID_API_KEY:
+        headers["TRON-PRO-API-KEY"] = TRONGRID_API_KEY
+    params = {
+        "only_confirmed": "true",
+        "contract_address": USDT_TRC20_CONTRACT,
+        "limit": 50,
+    }
+    if min_timestamp_ms is not None:
+        params["min_timestamp"] = int(min_timestamp_ms)
+    url = f"{TRONGRID_BASE_URL}/v1/accounts/{address}/transactions/trc20"
+    try:
+        async with httpx.AsyncClient(timeout=15.0, headers=headers) as cli:
+            r = await cli.get(url, params=params)
+            if r.status_code != 200:
+                logger.warning("TronGrid %s returned %s: %s", address, r.status_code, r.text[:200])
+                return []
+            j = r.json()
+            return j.get("data", []) or []
+    except Exception as e:
+        logger.warning("TronGrid fetch failed for %s: %s", address, e)
+        return []
+
+
+async def _usdt_deposit_poller():
+    """Background task: every USDT_POLL_INTERVAL seconds, for every active
+    manual_usdt channel, fetch new TRC-20 transfers to its address and
+    auto-approve any pending manual_payment whose UTR field matches the txid.
+    """
+    await asyncio.sleep(12)
+    logger.info("USDT TRC-20 auto-deposit poller started (interval=%ss, contract=%s)",
+                USDT_POLL_INTERVAL, USDT_TRC20_CONTRACT)
+    while True:
+        try:
+            channels = await db.payment_channels.find({
+                "type": "manual_usdt",
+                "enabled": True,
+            }).to_list(length=100)
+            for ch in channels:
+                addr = ch.get("usdt_address")
+                if not addr:
+                    continue
+                # cursor: highest block_timestamp we've processed for this address
+                cursor_doc = await db.tron_address_cursors.find_one({"address": addr})
+                min_ts = cursor_doc.get("last_block_ts") if cursor_doc else None
+                transfers = await _fetch_tron_trc20_transfers(addr, min_timestamp_ms=min_ts)
+                if not transfers:
+                    continue
+                new_max = min_ts or 0
+                for tr in transfers:
+                    ts = int(tr.get("block_timestamp") or 0)
+                    if ts > new_max:
+                        new_max = ts
+                    if tr.get("to") != addr:
+                        continue
+                    if tr.get("contract_address") and tr["contract_address"] != USDT_TRC20_CONTRACT:
+                        continue
+                    txid = tr.get("transaction_id") or tr.get("transactionHash")
+                    if not txid:
+                        continue
+                    # Match a pending USDT payment by txid (case-insensitive)
+                    payment = await db.manual_payments.find_one({
+                        "utr": {"$regex": f"^{re.escape(txid)}$", "$options": "i"},
+                        "currency": "usdt",
+                        "status": "pending",
+                    })
+                    if not payment:
+                        continue
+                    # Verify the on-chain amount covers the claimed amount
+                    raw = int(tr.get("value") or 0)
+                    onchain_usdt = raw / (10 ** 6)  # USDT has 6 decimals on TRON
+                    if onchain_usdt + 0.01 < float(payment.get("amount", 0)):
+                        logger.info("USDT payment %s under-funded: chain=%s claim=%s",
+                                    payment["_id"], onchain_usdt, payment["amount"])
+                        continue
+                    await _credit_approved_usdt(payment, {
+                        "tx_hash": txid,
+                        "from": tr.get("from"),
+                        "to": tr.get("to"),
+                        "amount_usdt": onchain_usdt,
+                        "amount_raw": raw,
+                        "block_timestamp": ts,
+                        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+                    })
+                if new_max and new_max != (min_ts or 0):
+                    await db.tron_address_cursors.update_one(
+                        {"address": addr},
+                        {"$set": {"address": addr, "last_block_ts": new_max,
+                                  "updated_at": datetime.now(timezone.utc)}},
+                        upsert=True,
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("USDT auto-deposit poller error")
+        await asyncio.sleep(USDT_POLL_INTERVAL)
 
 
 async def _fake_recharge_ticker():

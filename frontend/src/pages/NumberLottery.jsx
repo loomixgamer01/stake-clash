@@ -52,6 +52,16 @@ export default function NumberLottery() {
     if (sec > 8) lastTickedRef.current = 0;
   }, [now, data?.period?.ends_at]);
 
+  // Auto-refresh recent results strip when current period changes (even if SSE missed)
+  const lastPeriodIdRef = useRef(null);
+  useEffect(() => {
+    const pid = data?.period?.period_id;
+    if (pid && pid !== lastPeriodIdRef.current) {
+      lastPeriodIdRef.current = pid;
+      loadHistory();
+    }
+  }, [data?.period?.period_id, loadHistory]);
+
   // Safety-net: if the period's end-time passes and no SSE event arrives within
   // 200ms, poll /lottery/current every 800ms until the period_id changes.
   useEffect(() => {
@@ -64,6 +74,7 @@ export default function NumberLottery() {
       pollId = setInterval(() => {
         count += 1;
         load();
+        loadHistory();
         if (count >= 20) {
           clearInterval(pollId);
           pollId = null;
@@ -74,7 +85,7 @@ export default function NumberLottery() {
       clearTimeout(timeoutId);
       if (pollId) clearInterval(pollId);
     };
-  }, [data?.period?.period_id, load]);
+  }, [data?.period?.period_id, load, loadHistory]);
 
   useLiveEvents((ev) => {
     if (ev.payload?.game && ev.payload.game !== "number") return;

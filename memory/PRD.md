@@ -137,6 +137,23 @@
 - **Bot username masking**: `_mask_house()` replaces the internal "house" bot username with a deterministic believable name (e.g., "kavya88") seeded from the bet ID. Applied via `public_bet()` to creator_username / opponent_username / winner_username / invited_username so users never see literal `@house`.
 - Tests: 9/9 new pytest cases (`backend/tests/test_iter12.py`) + 20/20 iter11 regression — all passing.
 
+### Iteration 13 additions (Feb 2026)
+- **Recent-results auto-refresh fix**: Color & Number lottery pages now refresh the "Last 3 results" strip whenever the current period ID changes (via a tracked ref), in addition to the SSE `period_settled` listener. The safety-net poll also calls `loadHistory()` so that even when an SSE event is missed entirely, the recent strip catches up within 800ms. No full page refresh ever required.
+- **USDT TRC-20 auto-deposit poller** (NEW):
+  - Background task `_usdt_deposit_poller()` polls TronGrid every 30 s for every active `manual_usdt` payment channel.
+  - Uses `GET /v1/accounts/{address}/transactions/trc20?only_confirmed=true&contract_address=TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t` per the integration playbook — only confirmed transfers, only USDT contract.
+  - Stores a per-address cursor (`tron_address_cursors` collection) using the highest `block_timestamp` processed, so each transfer is processed exactly once.
+  - For every confirmed transfer it matches the txid to any pending `manual_payments` row with `currency=usdt` and `utr=<txid>`. If matched and the on-chain amount ≥ claimed amount, the payment auto-flips to `approved` with `reviewer_username="auto-tron-poller"` and the user is credited `amount * USDT_INR_RATE` coins instantly.
+  - User receives a push notification: "Your USDT recharge of $X auto-credited as ₹Y ✓".
+  - Required env vars (already optional — poller starts but reports "0 channels" if address blank):
+    - `TRONGRID_API_KEY` — free TronGrid key (15 QPS) from https://www.trongrid.io/dashboard. Highly recommended; unauthenticated calls get throttled.
+    - `USDT_TRC20_CONTRACT` — defaults to mainnet USDT `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`.
+    - `TRONGRID_BASE_URL` — defaults to `https://api.trongrid.io`. Use `https://nile.trongrid.io` for testnet.
+    - `USDT_POLL_INTERVAL_SECONDS` — defaults to 30.
+    - `USDT_INR_RATE` — conversion rate; defaults to 83 (₹83 per USDT).
+  - The TRC-20 receiving address is configured per channel via the existing Admin → Payment channels UI (`usdt_address` field).
+  - First-deposit-bonus is intentionally NOT auto-credited for USDT deposits — admin can review high-value USDT deposits manually before bonus payout, if desired.
+
 ## Backlog (P1)
 - **USDT TRC-20 auto-deposits** via TronScan polling (api.trongrid.io) — requires user-provided TRC-20 receiving address.
 - Razorpay full SDK charge + webhook integration (admin DB schema exists).

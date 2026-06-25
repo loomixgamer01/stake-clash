@@ -97,9 +97,20 @@ export default function ColorLottery() {
     if (sec > 10) lastTickedRef.current = 0;
   }, [now, data?.period?.ends_at]);
 
+  // When the current period changes, refresh the last-3 results history strip
+  // too. This guarantees recent results auto-update even when the SSE
+  // `period_settled` event is delayed or missed.
+  const lastPeriodIdRef = useRef(null);
+  useEffect(() => {
+    const pid = data?.period?.period_id;
+    if (pid && pid !== lastPeriodIdRef.current) {
+      lastPeriodIdRef.current = pid;
+      loadHistory();
+    }
+  }, [data?.period?.period_id, loadHistory]);
+
   // Safety-net: if the period's end-time passes and no SSE event arrives within
   // 200ms, poll /lottery/current every 800ms until the period_id changes.
-  // Prevents the timer from getting stuck at 0s if a single SSE event is missed.
   useEffect(() => {
     if (!data?.period) return;
     const endsMs = new Date(data.period.ends_at).getTime();
@@ -110,6 +121,7 @@ export default function ColorLottery() {
       pollId = setInterval(() => {
         count += 1;
         load();
+        loadHistory();
         if (count >= 20) {
           clearInterval(pollId);
           pollId = null;
@@ -120,7 +132,7 @@ export default function ColorLottery() {
       clearTimeout(timeoutId);
       if (pollId) clearInterval(pollId);
     };
-  }, [data?.period?.period_id, load]);
+  }, [data?.period?.period_id, load, loadHistory]);
 
   useLiveEvents((ev) => {
     if (ev.payload?.game && ev.payload.game !== "color") return;
