@@ -1,0 +1,123 @@
+{
+  "project_overview": {
+    "type": "hybrid_fullstack",
+    "domain": "Casual betting/gaming app",
+    "design_persona": "E1 - Fusion of Web3 HUDs, Classic Casino, and Editorial Swiss grids"
+  },
+  "theme": {
+    "mode": "dark",
+    "archetype": "7 (Electric & Neon - High-End Gaming Variant)",
+    "rationale": "A 'godly' multidimensional dark-mode interface. Uses layered darkness (charcoal/near-black) rather than flat black, liquid glass overlays, and hyper-saturated dopamine accents (Neon Gold) to create a trustworthy yet highly engaging arcade/casino feel."
+  },
+  "colors": {
+    "background": {
+      "base": "#0A0A0F",
+      "surface_1": "#121216",
+      "surface_2": "#1E1E24"
+    },
+    "text": {
+      "primary": "#F8FAFC",
+      "secondary": "#94A3B8",
+      "muted": "#475569"
+    },
+    "accents": {
+      "primary": "#EAB308",
+      "success": "#22C55E",
+      "danger": "#EF4444",
+      "highlight": "#38BDF8"
+    },
+    "surfaces": {
+      "glass": "bg-black/40 backdrop-blur-xl border border-white/10",
+      "card": "bg-[#121216] border border-white/5 shadow-lg",
+      "interactive_hover": "hover:bg-[#1E1E24] hover:border-white/10 transition-all"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Unbounded, sans-serif",
+      "body": "Inter, sans-serif",
+      "data": "JetBrains Mono, monospace"
+    },
+    "scales": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight font-black",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight",
+      "body": "text-base leading-relaxed text-slate-300",
+      "data_large": "text-3xl sm:text-4xl font-mono font-medium tracking-tight",
+      "labels": "text-xs uppercase tracking-[0.2em] text-slate-400 font-bold"
+    }
+  },
+  "layout_and_spacing": {
+    "philosophy": "Generous Spacing (Tailwind Scale) with strict optical alignment.",
+    "grids": {
+      "lobby": "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6",
+      "leaderboard": "grid-cols-1 gap-2 (dense list format)",
+      "game_arena": "Single column centered with massive negative space (py-20 to py-32)"
+    },
+    "containers": "All interactive cards and forms MUST have internal padding of p-6 or p-8 to prevent text collision."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-yellow-500 text-black font-bold uppercase tracking-widest px-8 py-4 rounded-md hover:bg-yellow-400 hover:-translate-y-0.5 transition-all shadow-[0_0_15px_rgba(234,179,8,0.2)] hover:shadow-[0_0_25px_rgba(234,179,8,0.4)]",
+      "secondary": "bg-transparent border border-white/20 text-white font-medium px-6 py-3 rounded-md hover:bg-white/5 transition-colors",
+      "danger": "bg-red-500/10 border border-red-500/30 text-red-500 font-medium px-6 py-3 rounded-md hover:bg-red-500/20"
+    },
+    "cards": {
+      "lobby_bet": "bg-[#121216] border border-white/5 rounded-xl p-6 relative overflow-hidden group hover:border-yellow-500/30 transition-all",
+      "wallet_dashboard": "bg-gradient-to-br from-[#1E1E24] to-[#0A0A0F] border border-white/10 rounded-2xl p-8 shadow-2xl"
+    },
+    "forms": {
+      "inputs": "bg-[#0A0A0F] border border-white/10 rounded-lg p-4 text-white focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500/50 font-mono transition-all",
+      "strategy": "Use customized Shadcn UI components. Do not use native HTML inputs for complex interactions."
+    },
+    "game_arena": {
+      "coin_flip": "3D coin element centered. Uses Framer Motion for flip (rotateY). Glows yellow or red based on win/loss.",
+      "number_guess": "Massive JetBrains Mono text for the number reveal. Staggered count-up animation for tension."
+    }
+  },
+  "motion": {
+    "interactions": "Intentional Friction: Add a 50ms-100ms micro-delay on betting actions with an active loading strobe to simulate system tension and prevent impulsive clicks.",
+    "animations": "Use framer-motion for coin flips (rotateY: 1080), number count-ups, and modal entrances (initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 })."
+  },
+  "accessibility": {
+    "contrast": "Ensure primary text meets 4.5:1 ratio against #121216. Muted text must still be legible.",
+    "testing_attributes": "CRITICAL: All interactive elements, buttons, links, inputs, and key data points MUST include data-testid attributes (e.g., data-testid='place-bet-btn', data-testid='wallet-balance').",
+    "motion_preference": "Respect prefers-reduced-motion for heavy 3D or layout animations."
+  },
+  "media": {
+    "icons": {
+      "library": "@phosphor-icons/react",
+      "weight": "duotone",
+      "installation": "yarn add @phosphor-icons/react"
+    },
+    "images": [
+      {
+        "category": "background",
+        "url": "https://images.unsplash.com/photo-1567095751004-aa51a2690368?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMGRhcmslMjB0ZXh0dXJlfGVufDB8fHx8MTc4MjI3NzM5M3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Abstract dark blue texture for the hero background or app wrapper to give it a rich, multidimensional casino feel."
+      },
+      {
+        "category": "wallet_texture",
+        "url": "https://images.pexels.com/photos/106152/euro-coins-currency-money-106152.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Golden coins texture, to be used as a low-opacity (10%) background image inside the Wallet/Top-Up card."
+      },
+      {
+        "category": "avatar_opponent",
+        "url": "https://images.unsplash.com/photo-1610041321420-a596dd14ebc9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwxfHxnYW1lciUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjM3NjcxM3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Gamer portrait placeholder for opponent avatars in the lobby."
+      },
+      {
+        "category": "avatar_user",
+        "url": "https://images.unsplash.com/photo-1597938430467-c7a5f65c24f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwzfHxnYW1lciUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjM3NjcxM3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Gamer portrait placeholder for the authenticated user's avatar."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install custom fonts from Google Fonts: Unbounded (Headings), Inter (Body), JetBrains Mono (Data).",
+    "Install @phosphor-icons/react and framer-motion.",
+    "Implement the 'Liquid Glass' aesthetic on the top navigation bar and floating modals: backdrop-blur-xl bg-black/40 border-b border-white/10.",
+    "Apply 'data-testid' strictly on all actionable elements (login, register, create bet, join bet, buy coins, flip coin, guess number, notifications) for testing.",
+    "Do NOT use pure #000000. Strictly stick to the layered darkness palette (#0A0A0F, #121216, #1E1E24).",
+    "Format all odds, stakes, and balances using JetBrains Mono (e.g., `<span className='font-mono'>500 Coins</span>`)."
+  ]
+}
