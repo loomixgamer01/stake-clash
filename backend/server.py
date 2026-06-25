@@ -132,6 +132,18 @@ async def set_rtp(value: float) -> float:
     return value
 
 
+async def get_stripe_key() -> str:
+    doc = await db.settings.find_one({"_id": "stripe_api_key"})
+    if doc and doc.get("value"):
+        return str(doc["value"])
+    return os.environ.get("STRIPE_API_KEY", "")
+
+
+async def set_stripe_key(value: str) -> bool:
+    await db.settings.update_one({"_id": "stripe_api_key"}, {"$set": {"value": value}}, upsert=True)
+    return True
+
+
 async def get_bot_user() -> dict:
     bot = await db.users.find_one({"email": BOT_EMAIL})
     if not bot:
@@ -305,8 +317,13 @@ class SettingsIn(BaseModel):
 
 
 class LotteryBetIn(BaseModel):
-    pick: int = Field(ge=0, le=9)
+    game: Literal["color", "number"] = "color"
+    pick: str  # color game: red|green|violet|big|small|0..9 ; number game: 0..9
     stake: int = Field(gt=0, le=1000000)
+
+
+class StripeKeyIn(BaseModel):
+    stripe_api_key: str = Field(min_length=8, max_length=400)
 
 
 # ---------------------------------------------------------------------------
@@ -871,7 +888,10 @@ async def create_checkout(payload: CheckoutIn, request: Request, user=Depends(ge
 
     host_url = str(request.base_url).rstrip("/")
     webhook_url = f"{host_url}/api/webhook/stripe"
-    stripe_checkout = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url=webhook_url)
+    stripe_key = await get_stripe_key()
+    if not stripe_key:
+        raise HTTPException(status_code=503, detail="Payments not configured. Please contact support.")
+    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url=webhook_url)
 
     origin = payload.origin_url.rstrip("/")
     success_url = f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}"
@@ -916,7 +936,10 @@ async def payment_status(session_id: str, request: Request, user=Depends(get_cur
 
     host_url = str(request.base_url).rstrip("/")
     webhook_url = f"{host_url}/api/webhook/stripe"
-    stripe_checkout = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url=webhook_url)
+    stripe_key = await get_stripe_key()
+    if not stripe_key:
+        raise HTTPException(status_code=503, detail="Payments not configured")
+    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url=webhook_url)
     status = await stripe_checkout.get_checkout_status(session_id)
 
     update = {
@@ -953,7 +976,10 @@ async def stripe_webhook(request: Request):
     sig = request.headers.get("Stripe-Signature", "")
     host_url = str(request.base_url).rstrip("/")
     webhook_url = f"{host_url}/api/webhook/stripe"
-    stripe_checkout = StripeCheckout(api_key=os.environ["STRIPE_API_KEY"], webhook_url=webhook_url)
+    stripe_key = await get_stripe_key()
+    if not stripe_key:
+        return JSONResponse(status_code=503, content={"error": "Payments not configured"})
+    stripe_checkout = StripeCheckout(api_key=stripe_key, webhook_url=webhook_url)
     try:
         event = await stripe_checkout.handle_webhook(body, sig)
     except Exception as e:
@@ -1072,13 +1098,26 @@ async def get_presence(user=Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 @api.get("/admin/settings")
 async def admin_get_settings(user=Depends(get_admin_user)):
-    return {"rtp": await get_rtp(), "default_rtp": DEFAULT_RTP, "currency": CURRENCY}
+    stripe_key = await get_stripe_key()
+    return {
+        "rtp": await get_rtp(),
+        "default_rtp": DEFAULT_RTP,
+        "currency": CURRENCY,
+        "stripe_configured": bool(stripe_key),
+        "stripe_key_masked": (stripe_key[:7] + "…" + stripe_key[-4:]) if stripe_key else "",
+    }
 
 
 @api.put("/admin/settings")
 async def admin_set_settings(payload: SettingsIn, user=Depends(get_admin_user)):
     rtp = await set_rtp(payload.rtp)
     return {"rtp": rtp}
+
+
+@api.put("/admin/stripe-key")
+async def admin_set_stripe_key(payload: StripeKeyIn, user=Depends(get_admin_user)):
+    await set_stripe_key(payload.stripe_api_key.strip())
+    return {"ok": True, "stripe_configured": True}
 
 
 @api.get("/admin/stats")
@@ -1144,37 +1183,97 @@ async def admin_seed_demos(user=Depends(get_admin_user)):
 
 # ---------------------------------------------------------------------------
 # Lottery / Period engine (color-prediction style)
+# Two games run independently:
+#   - "color" : 30s rounds, 5s lock, picks = red|green|violet|big|small|0..9
+#   - "number": 15s rounds, 5s lock, picks = 0..9 (digit only)
 # ---------------------------------------------------------------------------
-PERIOD_DURATION_SEC = 30
-PERIOD_LOCK_SEC = 5            # last N seconds of period = locked, no more bets
-LOTTERY_PAYOUT_MULTIPLIER = 9  # 1/10 odds → 9× payout for exact match
+LOTTERY_GAMES = {
+    "color":  {"duration": 30, "lock": 5},
+    "number": {"duration": 15, "lock": 5},
+}
+
+# Color groupings (classic Wingo-style)
+COLOR_RED    = {2, 4, 6, 8}
+COLOR_GREEN  = {1, 3, 7, 9}
+COLOR_VIOLET = {0, 5}
+
+# Payout multipliers (payout = stake * multiplier, total returned to user)
+COLOR_PAYOUT = {
+    "red": 2.0,
+    "green": 2.0,
+    "violet": 4.5,
+    "big": 2.0,
+    "small": 2.0,
+    # digit 0-9 → 9x
+}
+DIGIT_PAYOUT = 9.0  # for any digit pick in either game
 
 
-def _make_period_id(now: datetime) -> str:
-    # Compact ID: YYYYMMDDHHMMSS in IST-ish UTC. Acts as period name shown to user.
-    return now.strftime("%Y%m%d%H%M%S")
+def _color_payout(pick: str, secret: int) -> float:
+    """Return multiplier for a color-lottery pick. 0 if lose."""
+    if pick.isdigit():
+        return DIGIT_PAYOUT if int(pick) == secret else 0.0
+    if pick == "red":
+        return COLOR_PAYOUT["red"] if secret in COLOR_RED else 0.0
+    if pick == "green":
+        return COLOR_PAYOUT["green"] if secret in COLOR_GREEN else 0.0
+    if pick == "violet":
+        return COLOR_PAYOUT["violet"] if secret in COLOR_VIOLET else 0.0
+    if pick == "big":
+        return COLOR_PAYOUT["big"] if secret >= 5 else 0.0
+    if pick == "small":
+        return COLOR_PAYOUT["small"] if secret < 5 else 0.0
+    return 0.0
 
 
-async def _ensure_current_period(now: datetime | None = None) -> dict:
-    """Create or return the period that covers the current wall clock."""
+def _digit_payout(pick: str, secret: int) -> float:
+    if pick.isdigit() and int(pick) == secret:
+        return DIGIT_PAYOUT
+    return 0.0
+
+
+def _validate_pick(game: str, pick: str) -> str:
+    pick = (pick or "").strip().lower()
+    if game == "color":
+        if pick in ("red", "green", "violet", "big", "small"):
+            return pick
+        if pick.isdigit() and 0 <= int(pick) <= 9:
+            return pick
+        raise HTTPException(status_code=400, detail="Invalid pick for color game")
+    if game == "number":
+        if pick.isdigit() and 0 <= int(pick) <= 9:
+            return pick
+        raise HTTPException(status_code=400, detail="Pick must be a digit 0-9")
+    raise HTTPException(status_code=400, detail="Unknown game")
+
+
+def _make_period_id(now: datetime, game: str) -> str:
+    prefix = "C" if game == "color" else "N"
+    return prefix + now.strftime("%Y%m%d%H%M%S")
+
+
+async def _ensure_current_period(game: str, now: datetime | None = None) -> dict:
+    if game not in LOTTERY_GAMES:
+        raise HTTPException(status_code=400, detail="Unknown lottery game")
+    cfg = LOTTERY_GAMES[game]
     now = now or datetime.now(timezone.utc)
-    # Periods are aligned to PERIOD_DURATION_SEC boundaries from epoch
     epoch_sec = int(now.timestamp())
-    bucket_start = epoch_sec - (epoch_sec % PERIOD_DURATION_SEC)
+    bucket_start = epoch_sec - (epoch_sec % cfg["duration"])
     start_at = datetime.fromtimestamp(bucket_start, tz=timezone.utc)
-    end_at = datetime.fromtimestamp(bucket_start + PERIOD_DURATION_SEC, tz=timezone.utc)
-    lock_at = datetime.fromtimestamp(bucket_start + PERIOD_DURATION_SEC - PERIOD_LOCK_SEC, tz=timezone.utc)
-    period_id = _make_period_id(start_at)
+    end_at = datetime.fromtimestamp(bucket_start + cfg["duration"], tz=timezone.utc)
+    lock_at = datetime.fromtimestamp(bucket_start + cfg["duration"] - cfg["lock"], tz=timezone.utc)
+    period_id = _make_period_id(start_at, game)
 
     doc = await db.periods.find_one({"period_id": period_id})
     if doc:
         return doc
     doc = {
         "period_id": period_id,
+        "game": game,
         "started_at": start_at,
         "lock_at": lock_at,
         "ends_at": end_at,
-        "status": "open",   # open -> locked -> settled
+        "status": "open",
         "secret": None,
         "total_bets": 0,
         "total_stake": 0,
@@ -1183,7 +1282,6 @@ async def _ensure_current_period(now: datetime | None = None) -> dict:
     try:
         await db.periods.insert_one(doc)
     except Exception:
-        # race — fetch existing
         doc = await db.periods.find_one({"period_id": period_id})
     return doc
 
@@ -1203,6 +1301,7 @@ def _serialize_period(p: dict) -> dict:
     started_at = _tzify(p["started_at"])
     return {
         "period_id": p["period_id"],
+        "game": p.get("game", "color"),
         "started_at": started_at.isoformat(),
         "lock_at": lock_at.isoformat(),
         "ends_at": ends_at.isoformat(),
@@ -1216,20 +1315,34 @@ def _serialize_period(p: dict) -> dict:
     }
 
 
+# Believable simulated other players for the live "who picked what" panel
+SIM_USERNAMES = [
+    "rohan_x", "neha22", "arjun.k", "priya_77", "vikram", "sara_p",
+    "amitr", "kiara99", "dev_singh", "tanya", "rahulm", "isha",
+    "manish", "kavya", "siddharth", "anya42", "rishabh", "meera",
+]
+
+COLOR_SIM_PICKS = ["red", "green", "violet", "big", "small"] + [str(i) for i in range(10)]
+
+
 async def _lottery_bot_bets(period: dict) -> None:
-    """House bot places a few random picks in the open period to populate 'others picked'."""
+    """House bot + simulated players seed the period with believable picks."""
     bot = await get_bot_user()
-    n = random.randint(2, 4)
+    game = period.get("game", "color")
+    n = random.randint(3, 7)
+    picks_pool = COLOR_SIM_PICKS if game == "color" else [str(i) for i in range(10)]
     for _ in range(n):
-        pick = random.randint(0, 9)
-        stake = random.choice([10, 20, 50])
+        pick = random.choice(picks_pool)
+        stake = random.choice([10, 20, 50, 100])
         if bot.get("coins", 0) < stake:
             return
         await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -stake}})
+        sim_user = random.choice(SIM_USERNAMES)
         await db.lottery_bets.insert_one({
             "period_id": period["period_id"],
+            "game": game,
             "user_id": str(bot["_id"]),
-            "username": bot["username"],
+            "username": sim_user,  # show fake name for realism
             "pick": pick,
             "stake": stake,
             "settled": False,
@@ -1238,12 +1351,18 @@ async def _lottery_bot_bets(period: dict) -> None:
         })
         await db.periods.update_one({"period_id": period["period_id"]},
                                     {"$inc": {"total_bets": 1, "total_stake": stake}})
+        broadcast("lottery_bet_placed", {
+            "period_id": period["period_id"],
+            "game": game,
+            "pick": pick,
+            "stake": stake,
+            "username": sim_user,
+        })
 
 
 async def _settle_period(period: dict) -> dict:
-    """Pick the secret digit and settle every bet in this period."""
-    # Bias the secret a bit so house edges over time but still feels fair.
-    # Pure random 0-9 → users with exact-match win 9× (RTP 90%).
+    """Settle every bet for this period. Secret = digit 0-9, uniform random."""
+    game = period.get("game", "color")
     secret = random.randint(0, 9)
 
     await db.periods.update_one(
@@ -1251,12 +1370,13 @@ async def _settle_period(period: dict) -> dict:
         {"$set": {"secret": secret, "status": "settled", "settled_at": datetime.now(timezone.utc)}},
     )
 
-    # Settle every bet
     bets_cursor = db.lottery_bets.find({"period_id": period["period_id"], "settled": False})
     settled_bets = []
     async for b in bets_cursor:
-        won = (b["pick"] == secret)
-        payout = b["stake"] * LOTTERY_PAYOUT_MULTIPLIER if won else 0
+        pick = str(b["pick"])
+        mult = _color_payout(pick, secret) if game == "color" else _digit_payout(pick, secret)
+        won = mult > 0
+        payout = int(b["stake"] * mult) if won else 0
         await db.lottery_bets.update_one(
             {"_id": b["_id"]},
             {"$set": {"settled": True, "won": won, "payout": payout, "secret": secret}},
@@ -1266,85 +1386,113 @@ async def _settle_period(period: dict) -> dict:
             if not b.get("is_bot"):
                 await create_notification(
                     b["user_id"], "lottery_win",
-                    f"You won ₹{payout} on period {period['period_id']} (digit {secret})!",
+                    f"You won ₹{payout} on period {period['period_id']} (result {secret})!",
                     {"period_id": period["period_id"]},
                 )
         else:
             await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"losses": 1}})
-        settled_bets.append({"user_id": b["user_id"], "won": won, "payout": payout, "pick": b["pick"], "stake": b["stake"]})
+        settled_bets.append({"user_id": b["user_id"], "won": won, "payout": payout, "pick": pick, "stake": b["stake"]})
 
-    broadcast("period_settled", {"period_id": period["period_id"], "secret": secret, "bets": settled_bets})
+    broadcast("period_settled", {
+        "period_id": period["period_id"],
+        "game": game,
+        "secret": secret,
+        "bets": settled_bets,
+    })
     return await db.periods.find_one({"period_id": period["period_id"]})
 
 
-async def _period_engine():
-    """Background task: keeps periods rolling 24/7."""
-    logger.info("Period engine started")
+async def _period_engine_for(game: str):
+    """Background loop for one lottery game."""
+    logger.info("Period engine started for %s", game)
     while True:
         try:
             now = datetime.now(timezone.utc)
-            period = await _ensure_current_period(now)
+            period = await _ensure_current_period(game, now)
             lock_at = _tzify(period["lock_at"])
-            ends_at = _tzify(period["ends_at"])
-            # Seed bot bets early in the period (once)
             if period["status"] == "open" and now < lock_at:
                 seeded = await db.periods.find_one({"period_id": period["period_id"], "bot_seeded": True})
                 if not seeded:
                     await _lottery_bot_bets(period)
                     await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"bot_seeded": True}})
                     broadcast("period_open", _serialize_period(period))
-            # Lock + settle
             if period["status"] == "open" and now >= lock_at:
                 await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"status": "locked"}})
-                broadcast("period_locked", {"period_id": period["period_id"]})
-            if period["status"] in ("open", "locked") and now >= ends_at:
-                refreshed = await db.periods.find_one({"period_id": period["period_id"]})
-                if refreshed and refreshed["status"] != "settled":
-                    await _settle_period(refreshed)
-            await asyncio.sleep(1)
+                broadcast("period_locked", {"period_id": period["period_id"], "game": game})
+
+            # Settle ANY past periods of this game that have ended but aren't settled yet
+            cursor = db.periods.find({
+                "game": game,
+                "status": {"$in": ["open", "locked"]},
+                "ends_at": {"$lte": now},
+            })
+            async for past in cursor:
+                await _settle_period(past)
+
+            await asyncio.sleep(0.5)
         except Exception:
-            logger.exception("Period engine error")
+            logger.exception("Period engine error (%s)", game)
             await asyncio.sleep(2)
 
 
+def _public_lottery_bet(b: dict) -> dict:
+    return {
+        "username": b.get("username", "player"),
+        "pick": str(b["pick"]),
+        "stake": int(b["stake"]),
+        "created_at": b["created_at"].isoformat() if isinstance(b.get("created_at"), datetime) else b.get("created_at"),
+        "is_bot": bool(b.get("is_bot")),
+    }
+
+
 @api.get("/lottery/current")
-async def lottery_current(user=Depends(get_current_user)):
-    p = await _ensure_current_period()
-    # Aggregate picks (count per digit) for this period
+async def lottery_current(game: str = "color", user=Depends(get_current_user)):
+    if game not in LOTTERY_GAMES:
+        raise HTTPException(status_code=400, detail="Unknown lottery game")
+    p = await _ensure_current_period(game)
+    # Aggregate picks count (for color game digit panel)
     picks_agg = await db.lottery_bets.aggregate([
         {"$match": {"period_id": p["period_id"]}},
         {"$group": {"_id": "$pick", "count": {"$sum": 1}, "stake": {"$sum": "$stake"}}},
-        {"$sort": {"_id": 1}},
-    ]).to_list(length=10)
-    picks = {str(i): {"count": 0, "stake": 0} for i in range(10)}
+    ]).to_list(length=50)
+    picks = {}
     for a in picks_agg:
         picks[str(a["_id"])] = {"count": a["count"], "stake": int(a["stake"])}
+
+    # Live picks (recent, for ticker)
+    live_cursor = db.lottery_bets.find({"period_id": p["period_id"]}).sort("created_at", -1).limit(20)
+    live_bets = [_public_lottery_bet(b) async for b in live_cursor]
 
     # My bets in this period
     mine_cursor = db.lottery_bets.find({"period_id": p["period_id"], "user_id": str(user["_id"])}).sort("created_at", -1)
     my_bets = []
     async for b in mine_cursor:
-        my_bets.append({"pick": b["pick"], "stake": b["stake"], "created_at": b["created_at"].isoformat()})
+        my_bets.append({"pick": str(b["pick"]), "stake": b["stake"], "created_at": b["created_at"].isoformat()})
 
-    return {"period": _serialize_period(p), "picks": picks, "my_bets": my_bets}
+    return {"period": _serialize_period(p), "picks": picks, "live_bets": live_bets, "my_bets": my_bets}
 
 
 @api.post("/lottery/bet")
 async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
-    p = await _ensure_current_period()
+    if payload.game not in LOTTERY_GAMES:
+        raise HTTPException(status_code=400, detail="Unknown lottery game")
+    pick = _validate_pick(payload.game, payload.pick)
+
+    p = await _ensure_current_period(payload.game)
     now = datetime.now(timezone.utc)
     lock_at = _tzify(p["lock_at"])
     if now >= lock_at or p["status"] != "open":
-        raise HTTPException(status_code=400, detail="Period is locked — wait for the next round")
+        raise HTTPException(status_code=400, detail="Bets are locked — wait for the next round")
     if user.get("coins", 0) < payload.stake:
         raise HTTPException(status_code=400, detail="Not enough coins")
 
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
     bet_doc = {
         "period_id": p["period_id"],
+        "game": payload.game,
         "user_id": str(user["_id"]),
         "username": user["username"],
-        "pick": payload.pick,
+        "pick": pick,
         "stake": payload.stake,
         "settled": False,
         "is_bot": False,
@@ -1355,7 +1503,8 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
                                 {"$inc": {"total_bets": 1, "total_stake": payload.stake}})
     broadcast("lottery_bet_placed", {
         "period_id": p["period_id"],
-        "pick": payload.pick,
+        "game": payload.game,
+        "pick": pick,
         "stake": payload.stake,
         "username": user["username"],
     })
@@ -1363,25 +1512,32 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
 
 
 @api.get("/lottery/history")
-async def lottery_history(limit: int = 10, user=Depends(get_current_user)):
+async def lottery_history(game: str = "color", limit: int = 20, user=Depends(get_current_user)):
+    if game not in LOTTERY_GAMES:
+        raise HTTPException(status_code=400, detail="Unknown lottery game")
     limit = max(1, min(50, limit))
-    cursor = db.periods.find({"status": "settled"}).sort("ends_at", -1).limit(limit)
+    cursor = db.periods.find({"status": "settled", "game": game}).sort("ends_at", -1).limit(limit)
     out = []
     async for p in cursor:
+        secret = p["secret"]
+        color = "red" if secret in COLOR_RED else "green" if secret in COLOR_GREEN else "violet"
+        size = "big" if secret >= 5 else "small"
         out.append({
             "period_id": p["period_id"],
-            "secret": p["secret"],
+            "secret": secret,
+            "color": color,
+            "size": size,
             "total_bets": p.get("total_bets", 0),
             "total_stake": p.get("total_stake", 0),
-            "ended_at": p["ends_at"].isoformat(),
+            "ended_at": p["ends_at"].isoformat() if isinstance(p.get("ends_at"), datetime) else p.get("ends_at"),
         })
-    # Also: my last bets
+    # My bets recent (this game)
     mine = []
-    cursor = db.lottery_bets.find({"user_id": str(user["_id"]), "settled": True}).sort("created_at", -1).limit(20)
+    cursor = db.lottery_bets.find({"user_id": str(user["_id"]), "settled": True, "game": game}).sort("created_at", -1).limit(20)
     async for b in cursor:
         mine.append({
             "period_id": b["period_id"],
-            "pick": b["pick"],
+            "pick": str(b["pick"]),
             "secret": b.get("secret"),
             "stake": b["stake"],
             "won": b.get("won"),
@@ -1439,8 +1595,9 @@ async def on_startup():
     await get_bot_user()
     await ensure_demo_bets()
 
-    # Start period engine background task
-    asyncio.create_task(_period_engine())
+    # Start period engines (one per game)
+    for game in LOTTERY_GAMES.keys():
+        asyncio.create_task(_period_engine_for(game))
 
 
 @app.on_event("shutdown")

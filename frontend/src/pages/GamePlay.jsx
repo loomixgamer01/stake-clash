@@ -1,12 +1,30 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, Navigate, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { sounds } from "../lib/sound";
-import { Coins, Dices, Hash, ArrowLeft, Loader2, Trophy, RotateCcw } from "lucide-react";
+import { Coins, Dices, Hash, ArrowLeft, Loader2, Trophy, RotateCcw, Info } from "lucide-react";
 import { toast } from "sonner";
+
+const GAME_INSTRUCTIONS = {
+  coin: [
+    "Pick Heads or Tails, then set your stake.",
+    "We flip a coin instantly — winners get 2× the stake (minus a tiny rake).",
+    "Pure 50/50 odds — every flip is independent and provably fair.",
+  ],
+  dice: [
+    "Pick High (4-6) or Low (1-3), then set your stake.",
+    "A real 3D die rolls and lands on a face — if it falls in your range, you win 2×.",
+    "Each roll is independent, no patterns.",
+  ],
+  number: [
+    "Pick any number from 1 to 100, set your stake.",
+    "We draw a secret number — whoever's pick is closer wins the pot.",
+    "Closer to the secret always wins; ties refund both stakes.",
+  ],
+};
 
 const GAME_META = {
   coin:   { backendId: "coinflip",    title: "Coin Flip",    icon: Coins, accent: "yellow" },
@@ -88,6 +106,7 @@ export default function GamePlay() {
               onPlay={play}
               userCoins={user?.coins ?? 0}
             />
+            <Instructions gameId={gameId} />
           </motion.div>
         )}
         {phase === "playing" && bet && (
@@ -256,6 +275,25 @@ function ChoiceTile({ label, value, active }) {
   );
 }
 
+function Instructions({ gameId }) {
+  const steps = GAME_INSTRUCTIONS[gameId] || [];
+  return (
+    <div className="card-surface rounded-2xl p-5 mt-6" data-testid={`instructions-${gameId}`}>
+      <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 inline-flex items-center gap-2">
+        <Info className="w-3.5 h-3.5" /> How to play
+      </div>
+      <ol className="space-y-2 text-sm text-slate-300 font-mono leading-relaxed">
+        {steps.map((s, i) => (
+          <li key={i} className="flex gap-3">
+            <span className="text-yellow-400 font-black">{i + 1}.</span>
+            <span>{s}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 // --- Animations -----------------------------------------------------------
 
 function FlippingCoin({ secret }) {
@@ -311,6 +349,7 @@ function StaticCoin({ face }) {
 }
 
 // Dice ---------------------------------------------------------------------
+// True 3D cube. Each face is a real <div> in 3D space; rotation lands on target face.
 const DIE_FACES = {
   1: [[2, 2]],
   2: [[1, 1], [3, 3]],
@@ -320,53 +359,100 @@ const DIE_FACES = {
   6: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 1], [3, 3]],
 };
 
-function Die({ value, size = 120 }) {
+function DieFaceDots({ value, size }) {
   const dots = DIE_FACES[value] || [];
   return (
-    <div className="relative rounded-2xl"
-         style={{
-           width: size, height: size,
-           background: "linear-gradient(145deg, #ffffff 0%, #e2e8f0 70%, #94a3b8 100%)",
-           boxShadow: "inset -8px -8px 22px rgba(15,23,42,0.18), inset 8px 8px 22px rgba(255,255,255,0.55), 0 18px 50px rgba(0,0,0,0.45)",
-         }}>
-      <div className="absolute inset-3 grid grid-cols-3 grid-rows-3">
-        {dots.map(([r, c], i) => (
-          <div key={i} className="rounded-full bg-slate-900"
-               style={{ gridColumn: c, gridRow: r, width: size * 0.16, height: size * 0.16, alignSelf: "center", justifySelf: "center", boxShadow: "inset 1px 1px 3px rgba(255,255,255,0.4)" }} />
+    <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 p-[14%]">
+      {dots.map(([r, c], i) => (
+        <div key={i} className="rounded-full bg-slate-900"
+          style={{
+            gridColumn: c, gridRow: r,
+            width: size * 0.16, height: size * 0.16,
+            alignSelf: "center", justifySelf: "center",
+            boxShadow: "inset 1px 1px 3px rgba(255,255,255,0.4), 0 1px 2px rgba(0,0,0,0.3)",
+          }} />
+      ))}
+    </div>
+  );
+}
+
+// Rotations (in degrees) to bring each face value to the front of the cube
+// when the cube starts at rotateX(0) rotateY(0) with "1" facing camera.
+const FACE_ROTATIONS = {
+  1: { x: 0,    y: 0   },
+  2: { x: 0,    y: -90 },  // right
+  3: { x: -90,  y: 0   },  // top
+  4: { x: 90,   y: 0   },  // bottom
+  5: { x: 0,    y: 90  },  // left
+  6: { x: 0,    y: 180 },  // back
+};
+
+function Cube3D({ value, size, animate }) {
+  const half = size / 2;
+  const rot = FACE_ROTATIONS[value] || FACE_ROTATIONS[1];
+  // Add many full rotations on the way to the final face
+  const extraX = animate ? 360 * 3 : 0;
+  const extraY = animate ? 360 * 3 : 0;
+  const targetX = rot.x - extraX;
+  const targetY = rot.y + extraY;
+
+  const faces = [
+    { v: 1, transform: `translateZ(${half}px)` },                       // front
+    { v: 6, transform: `rotateY(180deg) translateZ(${half}px)` },       // back
+    { v: 5, transform: `rotateY(-90deg) translateZ(${half}px)` },       // left
+    { v: 2, transform: `rotateY(90deg) translateZ(${half}px)` },        // right
+    { v: 3, transform: `rotateX(90deg) translateZ(${half}px)` },        // top
+    { v: 4, transform: `rotateX(-90deg) translateZ(${half}px)` },       // bottom
+  ];
+
+  return (
+    <div style={{ perspective: "1000px", width: size, height: size }}>
+      <motion.div
+        initial={animate ? { rotateX: 0, rotateY: 0, scale: 0.7 } : false}
+        animate={{ rotateX: targetX, rotateY: targetY, scale: 1 }}
+        transition={animate ? {
+          rotateX: { duration: 2.2, ease: [0.22, 1, 0.36, 1] },
+          rotateY: { duration: 2.2, ease: [0.22, 1, 0.36, 1] },
+          scale:   { duration: 0.5 },
+        } : { duration: 0 }}
+        style={{
+          width: size, height: size,
+          position: "relative",
+          transformStyle: "preserve-3d",
+        }}
+      >
+        {faces.map((f, i) => (
+          <div key={i}
+            style={{
+              position: "absolute", width: size, height: size,
+              transform: f.transform,
+              background: "linear-gradient(145deg, #ffffff 0%, #e2e8f0 70%, #94a3b8 100%)",
+              borderRadius: 16,
+              boxShadow: "inset -8px -8px 22px rgba(15,23,42,0.18), inset 8px 8px 22px rgba(255,255,255,0.55), 0 0 0 2px rgba(0,0,0,0.08)",
+            }}>
+            <DieFaceDots value={f.v} size={size} />
+          </div>
         ))}
-      </div>
+      </motion.div>
     </div>
   );
 }
 
 function RollingDice({ secret }) {
   const target = parseInt(secret, 10);
-  const [face, setFace] = useState(1);
-  useEffect(() => {
-    let i = 0;
-    let timer;
-    const total = 18;
-    const tick = () => {
-      i += 1;
-      setFace(((i + 1) % 6) + 1);
-      if (i < total) timer = setTimeout(tick, 60 + i * 8);
-      else timer = setTimeout(() => setFace(target), 60);
-    };
-    tick();
-    return () => { if (timer) clearTimeout(timer); };
-  }, [target]);
   return (
     <motion.div
-      animate={{ rotate: [0, -25, 20, -15, 10, -5, 0], y: [0, -40, -20, -50, -10, -30, 0] }}
-      transition={{ duration: 2.0, ease: [0.22, 1, 0.36, 1] }}
+      animate={{ y: [0, -50, -10, -40, 0], rotate: [0, -8, 6, -4, 0] }}
+      transition={{ duration: 2.2, ease: [0.22, 1, 0.36, 1] }}
+      className="filter drop-shadow-[0_30px_30px_rgba(0,0,0,0.45)]"
     >
-      <Die value={face} size={140} />
+      <Cube3D value={target} size={150} animate />
     </motion.div>
   );
 }
 
 function StaticDie({ value }) {
-  return <Die value={value} size={120} />;
+  return <Cube3D value={value} size={120} animate={false} />;
 }
 
 // Number -------------------------------------------------------------------

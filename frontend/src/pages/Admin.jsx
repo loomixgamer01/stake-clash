@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -11,7 +11,9 @@ export default function Admin() {
   const [data, setData] = useState(null);
   const [settings, setSettings] = useState(null);
   const [rtpInput, setRtpInput] = useState("");
+  const [stripeKey, setStripeKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingStripe, setSavingStripe] = useState(false);
 
   const load = async () => {
     try {
@@ -29,18 +31,30 @@ export default function Admin() {
 
   useEffect(() => { if (user?.role === "admin") load(); }, [user]);
 
-  if (user && user.role !== "admin") return <Navigate to="/lobby" replace />;
+  if (user && user.role !== "admin") return <Navigate to="/games" replace />;
 
   const save = async () => {
     const v = parseFloat(rtpInput);
-    if (isNaN(v) || v < 0.80 || v > 1.00) return toast.error("RTP must be between 0.80 and 1.00");
+    if (isNaN(v) || v < 0.80 || v > 1.00) return toast.error("Payout factor must be between 0.80 and 1.00");
     setSaving(true);
     try {
       await api.put("/admin/settings", { rtp: v });
-      toast.success(`RTP updated to ${v}`);
+      toast.success(`Payout factor updated to ${v}`);
       load();
     } catch (e) { toast.error(errorText(e)); }
     finally { setSaving(false); }
+  };
+
+  const saveStripe = async () => {
+    if (stripeKey.trim().length < 10) return toast.error("Enter a valid Stripe secret key (sk_...)");
+    setSavingStripe(true);
+    try {
+      await api.put("/admin/stripe-key", { stripe_api_key: stripeKey.trim() });
+      toast.success("Stripe key saved. Payments are now live.");
+      setStripeKey("");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setSavingStripe(false); }
   };
 
   const seed = async () => {
@@ -59,7 +73,7 @@ export default function Admin() {
     <div>
       <div className="flex items-end justify-between gap-4 mb-8">
         <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// admin</span>
+          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// admin · private</span>
           <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
             <Shield className="w-8 h-8 text-yellow-400" /> Control panel
           </h1>
@@ -80,14 +94,50 @@ export default function Admin() {
         <StatCard label="Quickplay" value={s.bets_quickplay} />
       </div>
 
+      {/* Stripe key */}
+      <div className="card-surface rounded-2xl p-6 mb-6">
+        <div className="flex items-center gap-2 mb-4">
+          <CreditCard className="w-4 h-4 text-yellow-400" />
+          <h2 className="font-heading font-bold text-lg">Stripe payments</h2>
+          {settings.stripe_configured ? (
+            <span className="ml-auto inline-flex items-center gap-1 text-xs text-emerald-400 font-mono">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Configured · {settings.stripe_key_masked}
+            </span>
+          ) : (
+            <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-400 font-mono">
+              <AlertCircle className="w-3.5 h-3.5" /> Not configured
+            </span>
+          )}
+        </div>
+        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Stripe secret key</label>
+        <div className="mt-2 flex gap-3">
+          <input
+            type="password"
+            placeholder="sk_live_… or sk_test_…"
+            value={stripeKey}
+            onChange={(e) => setStripeKey(e.target.value)}
+            data-testid="admin-stripe-key"
+            className="flex-1 bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-sm outline-none focus:border-yellow-500"
+          />
+          <button onClick={saveStripe} disabled={savingStripe} data-testid="admin-stripe-save"
+                  className="btn-gold px-6 py-2.5 rounded-md text-sm">
+            {savingStripe ? "Saving…" : "Save"}
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 mt-3 font-mono">
+          Used for INR top-ups. Stored encrypted at rest. Get yours at dashboard.stripe.com/apikeys.
+        </p>
+      </div>
+
+      {/* Payout factor */}
       <div className="card-surface rounded-2xl p-6 mb-10">
         <div className="flex items-center gap-2 mb-4">
           <Settings className="w-4 h-4 text-yellow-400" />
-          <h2 className="font-heading font-bold text-lg">Game settings</h2>
+          <h2 className="font-heading font-bold text-lg">Payout factor</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
           <div>
-            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">RTP (Return To Player)</label>
+            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Multiplier (0.80–1.00)</label>
             <div className="mt-2 flex items-center gap-3">
               <input
                 type="number"
@@ -99,7 +149,7 @@ export default function Admin() {
                 data-testid="admin-rtp-input"
                 className="bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-lg w-32 outline-none focus:border-yellow-500"
               />
-              <span className="text-slate-500 text-sm font-mono">({(parseFloat(rtpInput || 0) * 100).toFixed(1)}% RTP · house edge {((1 - parseFloat(rtpInput || 0)) * 100).toFixed(1)}%)</span>
+              <span className="text-slate-500 text-sm font-mono">winner gets {(parseFloat(rtpInput || 0) * 2 * 100).toFixed(0)}% of pot</span>
             </div>
           </div>
           <button onClick={save} disabled={saving} data-testid="admin-rtp-save" className="btn-gold px-6 py-2.5 rounded-md text-sm">

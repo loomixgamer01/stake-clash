@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 6 testing complete for dual-lottery refactor (color 30s + number 15s), 3D dice, instructions, Recharge button, admin Stripe key, RTP/rigging text scrub. Backend: 16/16 pytest PASS — color and number lottery engines settle correctly (period IDs prefix C/N, history populates within their durations), bets placed during open window debit balance, bets in last 5s return 400 'Bets are locked', invalid picks rejected (400), POST /api/admin/stripe-key updates settings.stripe_configured=true with masked key reflected via GET /api/admin/settings, non-admin blocked (401/403), quickplay (coinflip/dice) still works, SSE 'hello' event delivered with online users. Frontend: all 5 game tiles present on /games with correct badges (30 sec / 15 sec / Instant×3); Recharge button (data-testid=recharge-btn) renders yellow in header and links to /wallet; ColorLottery has period id starting with C, countdown, Green/Violet/Red/Big/Small/0-9 picks, instructions toggle, history table, live feed; placing a Red bet for 10 coins opened color-bet-modal, confirmed via color-confirm-bet, balance debited and bet appeared in color-my-bets; live feed shows simulated bot picks (isha2, rohan_x, rishabh, etc.) intermixed with @admin own pick; NumberLottery loaded with N-prefix period id, 15s countdown, 0-9 number-pick-d, stake input, submit, history & live feed; Dice/Coin/Number Duel pages each render their respective instructions-{game} block; Admin page exposes admin-stripe-key input + admin-stripe-save button; NO 'rtp' or 'rigging/rigged' text appears on any user-facing page (/games, /games/color, /games/number-lottery, /games/coin, /games/dice, /games/number, /wallet, /history, /leaderboard) — verified via document.body.innerText scan; Admin nav link is NOT rendered in Layout for any user, so admin is hidden from public users (entry only via direct URL).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/bets/quickplay", "issue": "Dice quickplay requires 'choice' as string 'high'|'low' (not int 1-6 or string digit). Spec from review_request was ambiguous; backend behaviour is consistent with existing dice duel semantics. Recommend documenting accepted values in API."},
+      {"endpoint": "Response shape", "issue": "POST /api/bets/quickplay still exposes 'rtp': 0.98 on the bet object. UI does not render it (verified), but it leaks the term in API payloads. Consider renaming JSON field to 'payout_factor' or omit it from non-admin responses for consistency with the no-RTP-in-public requirement."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration6.py",
+    "/app/test_reports/pytest/iter6_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: Stop exposing 'rtp' field on /api/bets/quickplay response payload (rename to payout_factor or hide for non-admin) to stay consistent with the 'no RTP visible to users' requirement. Currently safe because UI never reads it, but it is a small leak via devtools.",
+    "OPTIONAL: Document the dice quickplay 'choice' input contract (accepts 'high' or 'low' strings only)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 1606 lines — getting heavy. Lottery engine (~250 lines) should be moved to /app/backend/lottery.py for maintainability.",
+    "_period_engine_for runs a tight 0.5s polling loop per game. Acceptable for 2 games but won't scale. Consider a single scheduler task with asyncio.sleep targeting next lock_at/ends_at.",
+    "_settle_period uses random.randint(0,9) — secret derivation is uniformly random. There is no 'payout factor' / RTP influence on lottery outcomes, only on quickplay PvP. Fine, but admin's payout_factor slider currently has no effect on lottery results. Worth documenting in Admin UI ('Payout factor only applies to instant games').",
+    "Lottery bot seeding inserts bot bets with random sim usernames but stores them under the single house bot user_id. The username on the bet doc (sim) differs from the owning user. That's fine for display, but the leaderboard 'wins/losses' increments for the house bot user every settled lottery, which over time will inflate house bot's stats. Consider not incrementing wins/losses on bot users, OR using distinct seed-only bot users.",
+    "POST /api/lottery/bet has no per-period stake cap; a single user could place hundreds of bets in one 30s period. Consider a max bets-per-period limit.",
+    "CORS allows credentials but allow_origins is derived from FRONTEND_URL env or '*' fallback — with allow_credentials=True, '*' is invalid per spec (most browsers reject). The deployed env has FRONTEND_URL set so it works, but the fallback is unsafe.",
+    "/api/auth/me returns {'user': {...}} (nested) but other endpoints return flat user objects. Consider standardising."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration6.py"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% on critical flows"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Iter6 test users created via /api/auth/register with pattern TEST_iter6_<hex>@coinclash.io / Passw0rd!",
+  "seed_data_creation": "Created 1 TEST_iter6_* registered user; placed 1 color bet (red, 10), 1 number bet (7, 5), 1 coinflip quickplay (10, heads), 1 dice quickplay (10, high). Settled color & number periods accumulated in history.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend lottery engines run via asyncio tasks started in on_startup. Both engines write bot_seeded flag once per period. Period IDs: C-prefix for color (30s), N-prefix for number (15s). Engine polls every 0.5s and settles any past-end periods. POST /api/lottery/bet validates picks: color accepts red|green|violet|big|small|0-9; number accepts 0-9 only. Bet locked when now >= lock_at (last 5s). Admin endpoint PUT /api/admin/stripe-key stores key in db.settings collection and get_stripe_key() reads from DB at call time. /api/auth/me returns {'user': {...}} nested (other endpoints flat). Quickplay 'choice' field: coinflip='heads'|'tails', dice='high'|'low', numberguess=string digit. Frontend admin nav is NOT in Layout — only accessible via direct URL /admin (Protected route, but backend admin endpoints enforce role check via get_admin_user).",
+  "rca of the issue": "N/A — this iteration tested a feature rollout, not a bug. All requested features verified working end-to-end."
+}
