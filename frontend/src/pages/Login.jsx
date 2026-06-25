@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, Navigate } from "react-router-dom";
+import { Link, useNavigate, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { errorText } from "../lib/api";
 import { Swords } from "lucide-react";
@@ -7,12 +7,14 @@ import { Swords } from "lucide-react";
 export default function Login() {
   const { login, user } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.get("next") || "/lobby";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/lobby" replace />;
+  if (user) return <Navigate to={next} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -20,7 +22,7 @@ export default function Login() {
     setBusy(true);
     try {
       await login(email, password);
-      navigate("/lobby");
+      navigate(next);
     } catch (e) {
       setErr(errorText(e));
     } finally {

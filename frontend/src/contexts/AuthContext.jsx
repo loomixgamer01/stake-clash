@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import api from "../lib/api";
+import api, { setStoredToken } from "../lib/api";
 
 const AuthContext = createContext(null);
 
@@ -23,18 +23,21 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const { data } = await api.post("/auth/login", { email, password });
+    if (data.token) setStoredToken(data.token);
     setUser(data.user);
     return data.user;
   };
 
   const register = async (email, username, password) => {
     const { data } = await api.post("/auth/register", { email, username, password });
+    if (data.token) setStoredToken(data.token);
     setUser(data.user);
     return data.user;
   };
 
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch (_) { /* ignore */ }
+    setStoredToken(null);
     setUser(null);
   };
 

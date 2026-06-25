@@ -33,9 +33,13 @@ export default function CreateBet() {
       if (!isNumber) body.creator_choice = coinChoice;
       const { data } = await api.post("/bets", body);
       await refresh();
-      toast.success(isNumber ? "Invitation sent — wait for them to accept" : "Bet created");
-      if (isNumber) navigate(`/bet/${data.bet.id}`);
-      else navigate("/lobby");
+      if (isNumber) {
+        toast.success("Invitation sent — opening arena");
+        window.open(`/play/${data.bet.id}`, "_blank");
+      } else {
+        toast.success("Bet posted to lobby");
+      }
+      navigate("/lobby");
     } catch (e) {
       toast.error(errorText(e));
     } finally { setBusy(false); }
@@ -44,7 +48,7 @@ export default function CreateBet() {
   return (
     <div className="max-w-2xl mx-auto">
       <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// new bet</span>
-      <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 mb-2">Create</h1>
+      <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 mb-2">Bet</h1>
       <p className="text-slate-400 mb-8 text-sm">Stakes are locked in escrow until the bet settles.</p>
 
       <form onSubmit={submit} className="card-surface rounded-2xl p-8 space-y-7">

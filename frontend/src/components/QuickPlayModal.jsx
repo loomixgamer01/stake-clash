@@ -25,7 +25,8 @@ export default function QuickPlayModal({ open, onOpenChange }) {
       const { data } = await api.post("/bets/quickplay", { game, stake: Number(stake), choice });
       await refresh();
       onOpenChange(false);
-      navigate(`/bet/${data.bet.id}?reveal=1`);
+      // Open game in a new tab for fresh, immersive experience
+      window.open(`/play/${data.bet.id}`, "_blank");
     } catch (e) {
       toast.error(errorText(e));
     } finally { setBusy(false); }

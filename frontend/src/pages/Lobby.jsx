@@ -92,15 +92,15 @@ export default function Lobby() {
 
   const joinBet = async (bet) => {
     if (bet.game === "numberguess") {
-      // For numberguess, navigate to detail page where they accept then pick
-      navigate(`/bet/${bet.id}`);
+      // For numberguess, the arena handles accept then pick
+      window.open(`/play/${bet.id}`, "_blank");
       return;
     }
     setJoining(bet.id);
     try {
       const { data } = await api.post(`/bets/${bet.id}/join`, {});
       await refresh();
-      navigate(`/bet/${data.bet.id}?reveal=1`);
+      window.open(`/play/${data.bet.id}`, "_blank");
     } catch (e) {
       toast.error(errorText(e));
     } finally { setJoining(null); }

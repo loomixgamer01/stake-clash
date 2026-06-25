@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 5 testing complete. Backend: 14/14 PASS — verified Bearer header auth (register & login both return 'token'; /api/auth/me with Authorization: Bearer {token} alone, no cookie, returns 200; admin Bearer works; logout invalidates cookie session and subsequent /me returns 401) and regression smoke (bets CRUD, quickplay, notifications, leaderboard, admin/stats, admin/settings, non-admin 403). Frontend: verified ?next= login redirect (login?next=/wallet → lands on /wallet); localStorage 'coinclash_token' set after login and works as Bearer (cookies omitted /api/auth/me → 200); nav rename 'Bet' on both nav-create and m-nav-create + CreateBet heading 'Bet'; Quick Play opens /play/{id} in NEW TAB (original stays on /lobby); 'Join & play' on coinflip card opens /play/{id} in new tab; PlayArena renders full-screen with data-testid='play-arena', NO Layout chrome (no nav-create), has arena-close; coinflip cinematic reveal runs ~5s and renders reveal-loss/win/draw with arena-rematch + arena-back; logout clears localStorage token and /me returns 401.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "401 redirect with ?next=", "issue": "When localStorage token and cookies are cleared and the user navigates to a protected route (/wallet), ProtectedRoute redirects to /login (working) but WITHOUT the spec'd ?next=<current path> query param. The axios 401 interceptor explicitly skips /auth/me so the initial probe does not carry the next param. Subsequent in-page 401s from non-auth endpoints DO redirect with ?next= via the interceptor, but ProtectedRoute's own redirect (the most common entry point) does not. Minor UX deviation.", "affected_selectors": []}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration5.py",
+    "/app/test_reports/pytest/iter5_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: Update ProtectedRoute.jsx Navigate to include ?next= so users land back on their intended route after re-login. Currently the axios 401 interceptor adds ?next= for non-auth 401s, but the most common path (cold-load to protected route → /me 401 → user=null → ProtectedRoute redirect) bypasses the interceptor's redirect logic."
+  ],
+  "critical_code_review_comments": [
+    "api.js interceptor uses window.location.href which causes a full page reload (defeats SPA navigation). Consider importing a router-aware navigate, e.g., via a NavigateRef pattern.",
+    "AuthContext.login/register stores token to localStorage but does not clear in-memory user on register-conflict failures (minor).",
+    "PlayArena's window.close() inside arena-close handler will not work for tabs the user did not open via script (e.g., direct URL paste); the fallback navigate('/lobby') only fires on same page if window.close() throws. In Chromium, window.close on script-opened tabs works; on direct-typed URLs it silently no-ops AND fallback never fires because no exception. Consider checking window.opener before calling close, otherwise always navigate.",
+    "Bearer token stored in localStorage is XSS-readable; cookie is httpOnly. Acceptable tradeoff for cross-origin cookie-blocked contexts, but document this in security notes.",
+    "SlotReel `list` ends with target which may equal the last element (target itself when 0..9 cycle ends on target). Acceptable visually but reel may appear to land twice when target == 9 and the natural cycle ends at 9.",
+    "RevealStage timer cleanup uses 3 separate setTimeouts — race risk if bet.id changes during animation (e.g., rematch). Acceptable since rematch opens a new tab.",
+    "Backend admin/stats endpoint returns nested `stats` object; some older tests assumed flat keys. Already noted in iter4."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration5.py"],
+  "success_rate": {"backend": "100% (14/14 iter5)", "frontend": "100% on iter5 critical flows; 1 minor UX gap (ProtectedRoute redirect missing ?next=)"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Iter5 test users: TEST_iter5_<hex>@coinclash.io / Passw0rd!",
+  "seed_data_creation": "Per-test fresh registered TEST_iter5_* users; one fresh coinflip + one quickplay completed bet remain in DB.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iter5 fix verified: login/register backend returns {user, token}; frontend api.js attaches Authorization: Bearer header from localStorage. The new arena routes /play/:id wrap only in ProtectedRoute (no Layout). Cinematic timings: coinflip ~2.7s spin → 3.3s outcome; numberguess ~2.9s slot land → 3.5s outcome — give >=4-5s waits before checking reveal-* testids. New tabs opened via window.open: use page.context.expect_page() async context manager. ProtectedRoute redirects without ?next= — main agent may want to thread ?next= through ProtectedRoute too.",
+  "rca of the issue": "User report 'unable to play, not authenticated' RCA: cookie-only auth was failing in cross-origin / third-party blocked contexts (e.g., Stripe redirect, embedded preview iframes). Fix correctly implemented via Bearer-token belt-and-suspenders — backend already accepted Authorization header, frontend now stores JWT in localStorage('coinclash_token') and axios request interceptor attaches it. Verified end-to-end in this iteration. The only residual UX gap is that the very first cold-load redirect (ProtectedRoute) does not preserve the user's intended path."
+}
