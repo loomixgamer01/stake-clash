@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 8 testing complete for the manual payment gateway (payment channels + manual recharge approval flow). Backend: 18/18 pytest PASS — public GET /api/payment-channels requires auth, only returns enabled channels, strips gateway_config; default 'Manual Recharge' (manual_upi) channel seeded automatically. Admin GET /api/admin/payment-channels returns gateway_config too and 403s for non-admin. POST/PUT/DELETE /api/admin/payment-channels create/update/delete cycle works (display_order, instructions and enabled persisted on PUT). POST /api/payments/manual/submit accepts {channel_id, amount, utr, note, screenshot_url} and returns {ok, id, status:'pending'}; amount<min and amount>max both 400 'Amount must be between ₹X and ₹Y'; disabled channel → 404 'Channel not available'; razorpay-typed channel → 400 'This channel is not a manual UPI channel'; duplicate UTR within same channel → 400 'This UTR has already been submitted'. GET /api/payments/manual/mine returns user's submissions newest-first with status. Admin GET /api/admin/payments/manual?status=pending lists items with counts {pending,approved,rejected} (403 for non-admin). POST /api/admin/payments/manual/{id}/approve credits user.coins by exact amount (auth/me delta verified ==amount), pushes 'recharge_approved' notification, and second approve → 400 'Already approved'. POST /api/admin/payments/manual/{id}/reject leaves coins unchanged, pushes 'recharge_rejected' notification (verified via /api/notifications type=recharge_rejected), and re-reject → 400 'Already rejected'. Invalid payment id → 404. Frontend: /wallet renders 3 tabs (wallet-tab-manual/packs/history), lists channels (channel-{id}); clicking the seeded manual_upi channel opens the manual-form with upi display, copy-upi, manual-amount, manual-utr, manual-screenshot, manual-note and manual-submit. Submitting amount=150 + UTR auto-switches to 'My recharges' tab and the new row appears with status PENDING and the submitted UTR. /admin renders admin-channels table with admin-channel-new button — clicking it opens channel-edit-modal containing ch-type, ch-enabled and ch-save controls. admin-manual-payments section shows tabs mp-tab-pending/approved/rejected/all with live counts; pending row exposes mp-approve-{id} and mp-reject-{id}; clicking approve removes it from pending, shows 'Approved & coins credited' toast and moves it to the Approved tab. Pre-existing flows from iter6/iter7 untouched.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/payment-channels", "issue": "Returns 200 (not 201) for create. Spec-neutral but inconsistent with REST conventions used elsewhere."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8.py",
+    "/app/test_reports/pytest/iter8_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: server.py is 2467 lines (was 2206 in iter7) — split into modules: wallet_channels.py, manual_payments.py, lottery.py, promotions.py, friends.py, daily_bonus.py, admin.py.",
+    "OPTIONAL: DELETE /api/admin/payment-channels/{id} returns 200 even when the id does not exist (no matched_count check). Consider 404 when nothing was deleted.",
+    "OPTIONAL: PUT /api/admin/payment-channels/{id} fully replaces the document via $set of payload.model_dump() — fields not in PaymentChannelIn (e.g. created_at if it were part of the doc beyond initial seed) survive only because they're not in the model. If new fields are added later, this PUT will silently strip omitted optional fields. Consider explicit partial update model.",
+    "OPTIONAL: Admin-create channel response code 200 vs 201 inconsistency.",
+    "OPTIONAL: Reject endpoint accepts no body and writes review_note=null when no payload is sent — frontend should ensure the prompt('reason') value is forwarded so admin notes persist."
+  ],
+  "critical_code_review_comments": [
+    "submit_manual_payment doesn't restrict to fixed_amounts when the channel sets a fixed list — only min/max is enforced, so users can submit arbitrary amounts in-range. If product wants fixed-only behavior this is a missing rule.",
+    "Compound unique index on (channel_id, utr) prevents duplicate UTR per channel, but admin DELETE of a channel followed by recreate (new ObjectId) lets the same UTR be reused. Acceptable if intended.",
+    "Approve endpoint credits via $inc on coins but does not transactionally mark the payment as approved — if the network drops between the $inc and the status update, the user could be credited yet the row stays 'pending' (and a subsequent retry by another admin would double-credit). Wrap both writes in a single update or transactional pipeline.",
+    "gateway_config dict is stored as-is without redaction. Any secret/api key written there is queryable by any admin endpoint and will be embedded in admin UI responses. Consider env-var indirection or a secret-store reference.",
+    "_public_manual_payment uses isoformat() only when value is a datetime — but mongo stores datetime, so ok. However the reviewer_username is not returned in the public view, hiding which admin acted on it (only reviewer_id is). Consider exposing it for audit UI.",
+    "No rate limit on /api/payments/manual/submit — a malicious user can DoS the admin queue by spamming requests below max."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration8.py"
+  ],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "100% on critical flows"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. iter8 test users created with prefix TEST_i8_<hex> and TEST_i8ui_<hex>. Default password 'Passw0rd!'.",
+  "seed_data_creation": "Created 1 admin-side UPI channel, 1 razorpay channel, 1 disabled channel and 1 throwaway channel (deleted) under TEST_i8 prefix. Submitted 2 manual recharges from TEST_i8_*u1 (approved ₹500) and TEST_i8_*u2 (rejected ₹300). Frontend run registered a fresh user 'testi8ui<hex>' and submitted ₹150 (UTR UIxxxxxxxx) which was then approved via the admin UI, bringing admin queue counts to approved 6 / rejected 2 / pending 0.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "BASE_URL is loaded from /app/frontend/.env via _load_backend_url() helper (kept identical across iter6/7/8). /api/auth/me returns {'user': {...}} — DO NOT read 'coins' off the top level. /api/notifications returns {'notifications': [...]} with 'type' (not 'kind') on each item. Manual recharge UTR uniqueness is per channel_id (compound unique index manual_payments.channel_id+utr). Approve/Reject are one-way state transitions (pending → approved | rejected); second call returns 400 'Already <status>'. The default seeded channel is named 'Manual Recharge' and has upi_id='your-upi@bank' / min=100 / max=100000. Iteration left behind TEST_i8_* channels in db (one Disabled + one RZP per session run) — safe to clean up by name prefix if needed.",
+  "rca of the issue": "N/A — feature rollout testing only. 18 backend tests + 2 multi-step UI flows (user wallet recharge + admin approval) all pass."
+}

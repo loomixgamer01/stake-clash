@@ -328,6 +328,34 @@ class StripeKeyIn(BaseModel):
     stripe_api_key: str = Field(min_length=8, max_length=400)
 
 
+# Payment channels & manual recharge
+class PaymentChannelIn(BaseModel):
+    name: str = Field(min_length=2, max_length=40)
+    type: Literal["manual_upi", "razorpay", "stripe", "custom"] = "manual_upi"
+    enabled: bool = True
+    display_order: int = 0
+    qr_image_url: Optional[str] = Field(default=None, max_length=2000)
+    upi_id: Optional[str] = Field(default=None, max_length=120)
+    account_name: Optional[str] = Field(default=None, max_length=120)
+    instructions: Optional[str] = Field(default=None, max_length=600)
+    min_amount: int = Field(default=100, ge=1)
+    max_amount: int = Field(default=100000, ge=1)
+    fixed_amounts: List[int] = Field(default_factory=lambda: [100, 500, 1000, 2000, 5000])
+    gateway_config: Optional[dict] = None  # api keys etc. (for future gateways)
+
+
+class ManualPaymentIn(BaseModel):
+    channel_id: str
+    amount: int = Field(ge=1, le=10000000)
+    utr: str = Field(min_length=4, max_length=64)
+    note: Optional[str] = Field(default=None, max_length=400)
+    screenshot_url: Optional[str] = Field(default=None, max_length=2000)
+
+
+class ManualPaymentDecisionIn(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=400)
+
+
 # ---------------------------------------------------------------------------
 # Rigging (newcomer-wins-then-loses psychology)
 # ---------------------------------------------------------------------------
@@ -2135,6 +2163,217 @@ async def admin_credit_commissions_now(payload: dict | None = None, admin=Depend
 
 
 # ---------------------------------------------------------------------------
+# Payment channels + Manual recharge (UPI / external gateways)
+# ---------------------------------------------------------------------------
+def _public_channel(c: dict, include_secrets: bool = False) -> dict:
+    base = {
+        "id": str(c["_id"]),
+        "name": c["name"],
+        "type": c.get("type", "manual_upi"),
+        "enabled": bool(c.get("enabled", True)),
+        "display_order": c.get("display_order", 0),
+        "qr_image_url": c.get("qr_image_url"),
+        "upi_id": c.get("upi_id"),
+        "account_name": c.get("account_name"),
+        "instructions": c.get("instructions"),
+        "min_amount": c.get("min_amount", 100),
+        "max_amount": c.get("max_amount", 100000),
+        "fixed_amounts": c.get("fixed_amounts", []),
+    }
+    if include_secrets:
+        base["gateway_config"] = c.get("gateway_config")
+    return base
+
+
+@api.get("/payment-channels")
+async def list_payment_channels(user=Depends(get_current_user)):
+    """Public list of enabled channels for user-facing wallet."""
+    cursor = db.payment_channels.find({"enabled": True}).sort("display_order", 1)
+    out = []
+    async for c in cursor:
+        out.append(_public_channel(c))
+    return {"channels": out}
+
+
+@api.post("/payments/manual/submit")
+async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_current_user)):
+    try:
+        channel = await db.payment_channels.find_one({"_id": ObjectId(payload.channel_id)})
+    except Exception:
+        channel = None
+    if not channel or not channel.get("enabled"):
+        raise HTTPException(status_code=404, detail="Channel not available")
+    if channel.get("type") != "manual_upi":
+        raise HTTPException(status_code=400, detail="This channel is not a manual UPI channel")
+    if payload.amount < channel.get("min_amount", 1) or payload.amount > channel.get("max_amount", 100000):
+        raise HTTPException(status_code=400,
+                            detail=f"Amount must be between ₹{channel.get('min_amount')} and ₹{channel.get('max_amount')}")
+    utr = payload.utr.strip()
+    # Prevent duplicate UTR within the same channel
+    existing = await db.manual_payments.find_one({"channel_id": str(channel["_id"]), "utr": utr})
+    if existing:
+        raise HTTPException(status_code=400, detail="This UTR has already been submitted")
+
+    doc = {
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "channel_id": str(channel["_id"]),
+        "channel_name": channel["name"],
+        "amount": int(payload.amount),
+        "utr": utr,
+        "note": payload.note,
+        "screenshot_url": payload.screenshot_url,
+        "status": "pending",
+        "reviewer_id": None,
+        "reviewed_at": None,
+        "review_note": None,
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.manual_payments.insert_one(doc)
+    return {"ok": True, "id": str(res.inserted_id), "status": "pending"}
+
+
+def _public_manual_payment(p: dict) -> dict:
+    return {
+        "id": str(p["_id"]),
+        "user_id": p.get("user_id"),
+        "username": p.get("username"),
+        "channel_id": p.get("channel_id"),
+        "channel_name": p.get("channel_name"),
+        "amount": p.get("amount"),
+        "utr": p.get("utr"),
+        "note": p.get("note"),
+        "screenshot_url": p.get("screenshot_url"),
+        "status": p.get("status"),
+        "review_note": p.get("review_note"),
+        "created_at": p["created_at"].isoformat() if isinstance(p.get("created_at"), datetime) else p.get("created_at"),
+        "reviewed_at": p["reviewed_at"].isoformat() if isinstance(p.get("reviewed_at"), datetime) else p.get("reviewed_at"),
+    }
+
+
+@api.get("/payments/manual/mine")
+async def my_manual_payments(user=Depends(get_current_user)):
+    cursor = db.manual_payments.find({"user_id": str(user["_id"])}).sort("created_at", -1).limit(50)
+    items = [_public_manual_payment(p) async for p in cursor]
+    return {"items": items}
+
+
+# --- Admin: payment channels CRUD ---
+@api.get("/admin/payment-channels")
+async def admin_list_channels(admin=Depends(get_admin_user)):
+    cursor = db.payment_channels.find({}).sort("display_order", 1)
+    items = [_public_channel(c, include_secrets=True) async for c in cursor]
+    return {"channels": items}
+
+
+@api.post("/admin/payment-channels")
+async def admin_create_channel(payload: PaymentChannelIn, admin=Depends(get_admin_user)):
+    doc = payload.model_dump()
+    doc["created_at"] = datetime.now(timezone.utc)
+    res = await db.payment_channels.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    return _public_channel(doc, include_secrets=True)
+
+
+@api.put("/admin/payment-channels/{channel_id}")
+async def admin_update_channel(channel_id: str, payload: PaymentChannelIn, admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(channel_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    res = await db.payment_channels.update_one({"_id": oid}, {"$set": payload.model_dump()})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    c = await db.payment_channels.find_one({"_id": oid})
+    return _public_channel(c, include_secrets=True)
+
+
+@api.delete("/admin/payment-channels/{channel_id}")
+async def admin_delete_channel(channel_id: str, admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(channel_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    await db.payment_channels.delete_one({"_id": oid})
+    return {"ok": True}
+
+
+# --- Admin: review manual payments ---
+@api.get("/admin/payments/manual")
+async def admin_list_manual_payments(status: str = "pending", limit: int = 100, admin=Depends(get_admin_user)):
+    q = {}
+    if status and status != "all":
+        q["status"] = status
+    cursor = db.manual_payments.find(q).sort("created_at", -1).limit(max(1, min(500, limit)))
+    items = [_public_manual_payment(p) async for p in cursor]
+    counts = {}
+    for st in ("pending", "approved", "rejected"):
+        counts[st] = await db.manual_payments.count_documents({"status": st})
+    return {"items": items, "counts": counts}
+
+
+@api.post("/admin/payments/manual/{payment_id}/approve")
+async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                       admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(payment_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    p = await db.manual_payments.find_one({"_id": oid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if p["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {p['status']}")
+    # Credit user
+    try:
+        uid = ObjectId(p["user_id"])
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user on payment")
+    await db.users.update_one({"_id": uid}, {"$inc": {"coins": int(p["amount"])}})
+    await db.manual_payments.update_one({"_id": oid}, {"$set": {
+        "status": "approved",
+        "reviewer_id": str(admin["_id"]),
+        "reviewer_username": admin["username"],
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": (payload.note if payload else None),
+    }})
+    await create_notification(
+        p["user_id"], "recharge_approved",
+        f"Your ₹{p['amount']} recharge was approved!",
+        {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr")},
+    )
+    return {"ok": True}
+
+
+@api.post("/admin/payments/manual/{payment_id}/reject")
+async def admin_reject_manual_payment(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                      admin=Depends(get_admin_user)):
+    try:
+        oid = ObjectId(payment_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    p = await db.manual_payments.find_one({"_id": oid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if p["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {p['status']}")
+    note = payload.note if payload else None
+    await db.manual_payments.update_one({"_id": oid}, {"$set": {
+        "status": "rejected",
+        "reviewer_id": str(admin["_id"]),
+        "reviewer_username": admin["username"],
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": note,
+    }})
+    await create_notification(
+        p["user_id"], "recharge_rejected",
+        f"Your ₹{p['amount']} recharge was rejected. Reason: {note or 'check UTR'}",
+        {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "note": note},
+    )
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
 
 app.include_router(api)
 
@@ -2162,6 +2401,10 @@ async def on_startup():
     await db.friendships.create_index([("a", 1), ("b", 1)], unique=True)
     await db.friend_requests.create_index([("from_user_id", 1), ("to_user_id", 1)], unique=True)
     await db.daily_bonus.create_index("user_id", unique=True)
+    await db.payment_channels.create_index("display_order")
+    await db.manual_payments.create_index([("status", 1), ("created_at", -1)])
+    await db.manual_payments.create_index([("user_id", 1), ("created_at", -1)])
+    await db.manual_payments.create_index([("channel_id", 1), ("utr", 1)], unique=True)
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()
@@ -2191,6 +2434,24 @@ async def on_startup():
     # Ensure house bot and demo bets
     await get_bot_user()
     await ensure_demo_bets()
+
+    # Seed default manual recharge channel if none exists
+    if await db.payment_channels.count_documents({}) == 0:
+        await db.payment_channels.insert_one({
+            "name": "Manual Recharge",
+            "type": "manual_upi",
+            "enabled": True,
+            "display_order": 0,
+            "qr_image_url": None,
+            "upi_id": "your-upi@bank",
+            "account_name": "CoinClash",
+            "instructions": "Scan the QR or pay to the UPI ID above, then enter the UTR (12-digit transaction ID) from your payment app. Coins will be credited after admin approval (usually within 5 minutes).",
+            "min_amount": 100,
+            "max_amount": 100000,
+            "fixed_amounts": [100, 500, 1000, 2000, 5000, 10000],
+            "created_at": datetime.now(timezone.utc),
+        })
+        logger.info("Default Manual Recharge channel seeded")
 
     # Start period engines (one per game)
     for game in LOTTERY_GAMES.keys():

@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -182,6 +182,8 @@ export default function Admin() {
       </div>
 
       <InviteTreeBrowser />
+      <PaymentChannelsAdmin />
+      <ManualPaymentsAdmin />
     </div>
   );
 }
@@ -302,3 +304,272 @@ function StatCard({ icon, label, value, testid }) {
     </div>
   );
 }
+
+
+function PaymentChannelsAdmin() {
+  const [channels, setChannels] = useState([]);
+  const [editing, setEditing] = useState(null); // channel object or 'new'
+
+  const load = async () => {
+    try { const r = await api.get("/admin/payment-channels"); setChannels(r.data.channels); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const del = async (id) => {
+    if (!window.confirm("Delete this channel?")) return;
+    try { await api.delete(`/admin/payment-channels/${id}`); toast.success("Deleted"); load(); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-channels">
+      <div className="flex items-center gap-2 mb-4">
+        <Smartphone className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Payment channels</h2>
+        <button onClick={() => setEditing({})} data-testid="admin-channel-new"
+                className="ml-auto px-4 py-1.5 rounded-md text-xs border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20 inline-flex items-center gap-1.5">
+          <Plus className="w-3.5 h-3.5" /> New channel
+        </button>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs uppercase tracking-widest text-slate-500 font-mono">
+            <tr><th className="text-left py-2 px-3">Name</th><th className="text-left py-2 px-3">Type</th><th className="text-left py-2 px-3">UPI / Account</th><th className="text-right py-2 px-3">Min – Max</th><th className="text-center py-2 px-3">Status</th><th></th></tr>
+          </thead>
+          <tbody>
+            {channels.length === 0 && (
+              <tr><td colSpan={6} className="py-6 text-center text-slate-500 text-sm font-mono">No channels yet — click "New channel" to add the first one.</td></tr>
+            )}
+            {channels.map((c) => (
+              <tr key={c.id} className="border-t border-white/5" data-testid={`admin-channel-row-${c.id}`}>
+                <td className="py-3 px-3 font-medium">{c.name}</td>
+                <td className="py-3 px-3 text-xs font-mono text-slate-400 uppercase">{c.type}</td>
+                <td className="py-3 px-3 text-xs font-mono text-slate-400">{c.upi_id || "—"}</td>
+                <td className="py-3 px-3 text-right text-xs font-mono">₹{c.min_amount.toLocaleString()} – ₹{c.max_amount.toLocaleString()}</td>
+                <td className="py-3 px-3 text-center">
+                  {c.enabled
+                    ? <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">enabled</span>
+                    : <span className="text-xs px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-300 border border-slate-500/30">disabled</span>
+                  }
+                </td>
+                <td className="py-3 px-3 text-right">
+                  <button onClick={() => setEditing(c)} className="text-slate-300 hover:text-yellow-300 p-1" title="Edit" data-testid={`admin-channel-edit-${c.id}`}><Edit className="w-4 h-4" /></button>
+                  <button onClick={() => del(c.id)} className="text-slate-300 hover:text-red-400 p-1 ml-2" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {editing !== null && (
+        <ChannelEditModal channel={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+      )}
+    </div>
+  );
+}
+
+function ChannelEditModal({ channel, onClose, onSaved }) {
+  const isNew = !channel.id;
+  const [form, setForm] = useState({
+    name: channel.name || "",
+    type: channel.type || "manual_upi",
+    enabled: channel.enabled !== false,
+    display_order: channel.display_order || 0,
+    qr_image_url: channel.qr_image_url || "",
+    upi_id: channel.upi_id || "",
+    account_name: channel.account_name || "",
+    instructions: channel.instructions || "",
+    min_amount: channel.min_amount || 100,
+    max_amount: channel.max_amount || 100000,
+    fixed_amounts: (channel.fixed_amounts || [100, 500, 1000, 2000, 5000]).join(","),
+  });
+  const [busy, setBusy] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const payload = {
+        ...form,
+        min_amount: Number(form.min_amount) || 1,
+        max_amount: Number(form.max_amount) || 100000,
+        fixed_amounts: form.fixed_amounts.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0),
+      };
+      if (isNew) await api.post("/admin/payment-channels", payload);
+      else await api.put(`/admin/payment-channels/${channel.id}`, payload);
+      toast.success(isNew ? "Channel created" : "Channel updated");
+      onSaved();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur flex items-center justify-center p-4" onClick={onClose}>
+      <form onSubmit={save} onClick={(e) => e.stopPropagation()} data-testid="channel-edit-modal"
+            className="card-surface rounded-2xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-3">
+        <h3 className="font-heading text-xl font-black mb-2">{isNew ? "New channel" : `Edit ${form.name}`}</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="ch-name" />
+          <SelectField label="Type" value={form.type} onChange={(v) => setForm({ ...form, type: v })}
+                      options={[["manual_upi", "Manual UPI"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
+          <Field label="UPI ID" value={form.upi_id} onChange={(v) => setForm({ ...form, upi_id: v })} testid="ch-upi" />
+          <Field label="Account name" value={form.account_name} onChange={(v) => setForm({ ...form, account_name: v })} testid="ch-account" />
+          <Field label="QR image URL" value={form.qr_image_url} onChange={(v) => setForm({ ...form, qr_image_url: v })} className="sm:col-span-2" testid="ch-qr" />
+          <Field label="Min amount (₹)" type="number" value={form.min_amount} onChange={(v) => setForm({ ...form, min_amount: v })} testid="ch-min" />
+          <Field label="Max amount (₹)" type="number" value={form.max_amount} onChange={(v) => setForm({ ...form, max_amount: v })} testid="ch-max" />
+          <Field label="Fixed amounts (comma-separated)" value={form.fixed_amounts} onChange={(v) => setForm({ ...form, fixed_amounts: v })} className="sm:col-span-2" testid="ch-fixed" />
+          <Field label="Display order" type="number" value={form.display_order} onChange={(v) => setForm({ ...form, display_order: v })} testid="ch-order" />
+          <div className="flex items-end">
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+                     className="w-4 h-4" data-testid="ch-enabled" />
+              <span>Enabled (visible to users)</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Instructions</label>
+          <textarea value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} rows={3}
+                    className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 font-mono text-sm outline-none focus:border-yellow-500"
+                    data-testid="ch-instructions" />
+        </div>
+        <div className="flex gap-2 pt-2">
+          <button type="submit" disabled={busy} data-testid="ch-save" className="btn-gold px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save"}</button>
+          <button type="button" onClick={onClose} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Cancel</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, type = "text", className = "", testid }) {
+  return (
+    <div className={className}>
+      <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">{label}</label>
+      <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+             data-testid={testid}
+             className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 font-mono text-sm outline-none focus:border-yellow-500" />
+    </div>
+  );
+}
+
+function SelectField({ label, value, onChange, options, testid }) {
+  return (
+    <div>
+      <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">{label}</label>
+      <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid}
+              className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 font-mono text-sm outline-none focus:border-yellow-500">
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function ManualPaymentsAdmin() {
+  const [data, setData] = useState({ items: [], counts: { pending: 0, approved: 0, rejected: 0 } });
+  const [tab, setTab] = useState("pending");
+  const [busy, setBusy] = useState(null);
+
+  const load = async (status = tab) => {
+    try { const r = await api.get(`/admin/payments/manual?status=${status}&limit=100`); setData(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(tab); /* eslint-disable-next-line */ }, [tab]);
+
+  const approve = async (id) => {
+    setBusy(id);
+    try { await api.post(`/admin/payments/manual/${id}/approve`, { note: null }); toast.success("Approved & coins credited"); load(); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+
+  const reject = async (id) => {
+    const reason = window.prompt("Reject reason (optional):", "UTR not found");
+    if (reason === null) return;
+    setBusy(id);
+    try { await api.post(`/admin/payments/manual/${id}/reject`, { note: reason }); toast.success("Rejected"); load(); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(null); }
+  };
+
+  const statusMeta = {
+    pending: { icon: <Clock className="w-3.5 h-3.5" />, color: "text-amber-300" },
+    approved: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-emerald-300" },
+    rejected: { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-red-300" },
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-manual-payments">
+      <div className="flex items-center gap-2 mb-4">
+        <WalletIcon className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Manual recharge approvals</h2>
+        <span className="ml-auto text-xs font-mono text-slate-500">
+          pending {data.counts.pending} · approved {data.counts.approved} · rejected {data.counts.rejected}
+        </span>
+      </div>
+
+      <div className="flex gap-2 border-b border-white/5 mb-4">
+        {["pending", "approved", "rejected", "all"].map((t) => (
+          <button key={t} onClick={() => setTab(t)} data-testid={`mp-tab-${t}`}
+                  className={`px-4 py-2 text-xs font-mono uppercase tracking-widest border-b-2 transition-colors ${tab === t ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400"}`}>
+            {t}{t !== "all" ? ` (${data.counts[t]})` : ""}
+          </button>
+        ))}
+      </div>
+
+      {data.items.length === 0 && (
+        <div className="py-10 text-center text-slate-500 text-sm font-mono">No payments in this tab.</div>
+      )}
+
+      <div className="space-y-2">
+        {data.items.map((p) => {
+          const sm = statusMeta[p.status] || statusMeta.pending;
+          return (
+            <div key={p.id} className="grid grid-cols-12 gap-3 items-center p-3 rounded-lg border border-white/5 bg-black/20" data-testid={`mp-row-${p.id}`}>
+              <div className="col-span-12 sm:col-span-3">
+                <div className="font-medium">@{p.username}</div>
+                <div className="text-[10px] font-mono text-slate-500">{p.channel_name} · {new Date(p.created_at).toLocaleString()}</div>
+              </div>
+              <div className="col-span-6 sm:col-span-2 font-mono text-xl text-yellow-300">₹{p.amount.toLocaleString()}</div>
+              <div className="col-span-6 sm:col-span-3 text-xs">
+                <div className="text-[10px] uppercase text-slate-500">UTR</div>
+                <div className="font-mono break-all">{p.utr}</div>
+                {p.note && <div className="text-[10px] text-slate-500 mt-1">note: {p.note}</div>}
+              </div>
+              <div className="col-span-6 sm:col-span-1">
+                {p.screenshot_url && (
+                  <a href={p.screenshot_url} target="_blank" rel="noreferrer" className="text-xs text-sky-300 inline-flex items-center gap-1 hover:underline">
+                    <ImageIcon className="w-3.5 h-3.5" /> Proof
+                  </a>
+                )}
+              </div>
+              <div className="col-span-6 sm:col-span-1">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-mono uppercase ${sm.color}`}>{sm.icon} {p.status}</span>
+              </div>
+              <div className="col-span-12 sm:col-span-2 text-right">
+                {p.status === "pending" ? (
+                  <div className="inline-flex gap-2">
+                    <button onClick={() => approve(p.id)} disabled={busy === p.id} data-testid={`mp-approve-${p.id}`}
+                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button onClick={() => reject(p.id)} disabled={busy === p.id} data-testid={`mp-reject-${p.id}`}
+                            className="px-3 py-1.5 rounded-md text-xs bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 inline-flex items-center gap-1.5">
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  </div>
+                ) : p.review_note ? (
+                  <div className="text-[10px] font-mono text-slate-500">"{p.review_note}"</div>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
