@@ -103,14 +103,33 @@
   - Optional `ADMIN_ALLOWED_IPS` env var blocks `/api/admin/*` from any IP not in the comma-separated allow-list (FastAPI middleware). When deploying admin to a subdomain, set this env var to your office/VPN IPs.
 - **Claymorphism UI** for the UPI payment section: soft 3D pillowy cards (`.clay`, `.clay-gold`, `.clay-chip` utilities) replace the flat bordered look. UPI ID card has dark amber gradient with inset gold highlight.
 
+### Iteration 11 additions (Feb 2026)
+- **Lottery timer stuck-at-0s — fixed**: Color & Number lottery pages now run a safety-net polling effect. When the period's `ends_at` passes and the SSE event is delayed/missed, the client polls `/lottery/current` every 800ms (up to 16s) until the period_id changes. Verified zero stuck samples in 50s of capture.
+- **Live picks ticker alignment**: changed from `flex justify-between` to `grid grid-cols-[1fr_1fr_auto]` so username / pick / stake align vertically across all rows. Numbers use `tabular-nums`.
+- **VIP tier multipliers wired in**:
+  - Daily bonus payout now multiplies by `vip.daily_bonus_multiplier` (Bronze 1.0× → Silver 1.1× → Gold 1.25× → Platinum 1.5× → Diamond 2.0×). `/daily-bonus/status` returns both `ladder` (boosted) and `base_ladder` (raw).
+  - Free daily spins = `1 + vip.spin_extra_per_day` (Bronze 1, Silver 2, Gold 3, Platinum 4, Diamond 6).
+  - DailyBonusCard shows a "Bronze · 1.0× VIP" chip only when multiplier > 1.
+- **Tier-up celebration**:
+  - Backend `_record_wager` credits a one-time **scaling reward** (₹50 / ₹200 / ₹500 / ₹1000 / ₹2500) per tier crossed, persisted via `vip_tier_rewards_claimed` so the same level can never double-credit. Loops across all levels jumped if a user advances multiple tiers in one bet.
+  - Broadcasts SSE `vip_tier_up` event with `{user_id, tier_name, tier_level, badge_color, reward, perks}`.
+  - Global `<TierUpCelebration />` mounted in `Layout.jsx` listens for that event scoped to the current user; renders a full-screen confetti modal with canvas-confetti (triple-cannon bursts), tier name, reward chip, perks summary, and auto-dismiss after 6s.
+- **Admin: All users + high winner flag**:
+  - New `GET /api/admin/users/all` aggregates each user's approved deposits + withdrawals + balance + wagered + W/L + VIP tier and computes `net_profit = (coins + withdrawn) - deposited`. Users above the configurable `HIGH_WINNER_THRESHOLD` (default ₹1000 net) are auto-flagged.
+  - Returns platform-wide summary (`total_deposited`, `total_withdrawn`, `total_balances`, `house_net`, `high_winner_count`).
+  - Supports sort (`net_profit | coins | total_wagered | deposited | withdrawn | wins`), order, pagination, search (`q`), and `high_winners_only` filter.
+  - `POST /api/admin/users/{user_id}/flag` lets admins manually mark a user as high winner. Audit-logged.
+  - Admin UI panel `AllUsersAdmin` with sortable columns, search box, "High winners only" toggle, manual flag button per row (Auto / Flagged / Flag).
+  - Existing `/admin/users/{user_id}` detail endpoint also now returns deposited / withdrawn / net_profit / high_winner fields.
+
 ## Backlog (P1)
+- **USDT TRC-20 auto-deposits** via TronScan polling (api.trongrid.io) — requires user-provided TRC-20 receiving address.
+- Razorpay full SDK charge + webhook integration (admin DB schema exists).
 - Realtime updates (websocket / SSE) for new bets in lobby
-- Coin flip animation (3D framer-motion) and number count-up
-- Notifications when invited / when your bet completes
-- Match rematch button
 
 ## Backlog (P2)
 - More games (Rock-Paper-Scissors, dice)
 - Friend list
 - Daily bonus / streak rewards
 - Anti-cheat lockouts
+- Refactor `server.py` (3400+ lines) into routers (`lottery.py`, `bets.py`, `payments.py`, `admin.py`)
