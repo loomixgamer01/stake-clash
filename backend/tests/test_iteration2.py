@@ -172,7 +172,7 @@ class TestSSE:
                             events.append(json.loads(raw[6:]))
                         except Exception:
                             pass
-                        if len(events) >= 2:
+                        if len(events) >= 5:
                             break
 
         t = threading.Thread(target=reader, daemon=True)

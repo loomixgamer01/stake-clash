@@ -51,6 +51,8 @@ api = APIRouter(prefix="/api")
 
 # In-memory pub/sub for SSE
 event_subscribers: "set[asyncio.Queue]" = set()
+# Presence: user_id -> {"count": int, "username": str}
+presence: "dict[str, dict]" = {}
 
 
 def broadcast(event_type: str, payload: dict) -> None:
@@ -61,6 +63,27 @@ def broadcast(event_type: str, payload: dict) -> None:
             q.put_nowait(msg)
         except asyncio.QueueFull:
             pass
+
+
+def presence_add(user: dict) -> None:
+    uid = str(user["_id"])
+    entry = presence.get(uid)
+    if entry:
+        entry["count"] += 1
+    else:
+        presence[uid] = {"count": 1, "username": user["username"]}
+        broadcast("presence_join", {"user_id": uid, "username": user["username"]})
+
+
+def presence_remove(uid: str) -> None:
+    entry = presence.get(uid)
+    if not entry:
+        return
+    entry["count"] -= 1
+    if entry["count"] <= 0:
+        username = entry["username"]
+        del presence[uid]
+        broadcast("presence_leave", {"user_id": uid, "username": username})
 
 
 async def create_notification(recipient_id: str, type_: str, message: str, payload: dict | None = None) -> dict:
@@ -369,7 +392,9 @@ async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
 
 
 @api.get("/bets")
-async def list_bets(scope: str = "open", user=Depends(get_current_user)):
+async def list_bets(scope: str = "open", skip: int = 0, limit: int = 30, user=Depends(get_current_user)):
+    limit = max(1, min(100, limit))
+    skip = max(0, skip)
     uid = str(user["_id"])
     if scope == "open":
         # open public bets (no invitation) + bets where I'm invited
@@ -390,10 +415,12 @@ async def list_bets(scope: str = "open", user=Depends(get_current_user)):
     else:
         raise HTTPException(status_code=400, detail="Invalid scope")
 
-    cursor = db.bets.find(query).sort("created_at", -1).limit(100)
+    cursor = db.bets.find(query).sort("created_at", -1).skip(skip).limit(limit)
     docs = [d async for d in cursor]
     cache = await _resolve_username_cache(docs)
-    return {"bets": [public_bet(d, cache) for d in docs]}
+    total = await db.bets.count_documents(query)
+    bets = [public_bet(d, cache) for d in docs]
+    return {"bets": bets, "total": total, "has_more": skip + len(bets) < total}
 
 
 @api.get("/bets/{bet_id}")
@@ -644,8 +671,10 @@ async def stripe_webhook(request: Request):
 # Notifications + SSE
 # ---------------------------------------------------------------------------
 @api.get("/notifications")
-async def list_notifications(user=Depends(get_current_user)):
-    cursor = db.notifications.find({"recipient_id": str(user["_id"])}).sort("created_at", -1).limit(30)
+async def list_notifications(skip: int = 0, limit: int = 20, user=Depends(get_current_user)):
+    limit = max(1, min(100, limit))
+    skip = max(0, skip)
+    cursor = db.notifications.find({"recipient_id": str(user["_id"])}).sort("created_at", -1).skip(skip).limit(limit)
     out = []
     async for n in cursor:
         out.append({
@@ -656,8 +685,9 @@ async def list_notifications(user=Depends(get_current_user)):
             "read": n.get("read", False),
             "created_at": n["created_at"].isoformat() if isinstance(n.get("created_at"), datetime) else n.get("created_at"),
         })
+    total = await db.notifications.count_documents({"recipient_id": str(user["_id"])})
     unread = await db.notifications.count_documents({"recipient_id": str(user["_id"]), "read": False})
-    return {"notifications": out, "unread": unread}
+    return {"notifications": out, "unread": unread, "total": total, "has_more": skip + len(out) < total}
 
 
 @api.post("/notifications/{nid}/read")
@@ -683,10 +713,13 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
     queue: asyncio.Queue = asyncio.Queue(maxsize=100)
     event_subscribers.add(queue)
     user_id = str(user["_id"])
+    presence_add(user)
 
     async def gen():
         try:
-            yield f"data: {json.dumps({'type': 'hello'})}\n\n"
+            # Initial snapshot of presence
+            snapshot = [{"user_id": uid, "username": v["username"]} for uid, v in presence.items()]
+            yield f"data: {json.dumps({'type': 'hello', 'payload': {'online': snapshot}})}\n\n"
             while True:
                 if await request.is_disconnected():
                     break
@@ -701,6 +734,7 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
                 yield f"data: {json.dumps(ev)}\n\n"
         finally:
             event_subscribers.discard(queue)
+            presence_remove(user_id)
 
     return StreamingResponse(
         gen(),
@@ -711,6 +745,13 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
             "Connection": "keep-alive",
         },
     )
+
+
+@api.get("/presence")
+async def get_presence(user=Depends(get_current_user)):
+    return {
+        "online": [{"user_id": uid, "username": v["username"]} for uid, v in presence.items()]
+    }
 
 
 # ---------------------------------------------------------------------------

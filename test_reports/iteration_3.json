@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 3 testing complete. All 34/34 backend tests pass (17 iter1 regression + 9 iter2 + 8 new iter3 covering presence + pagination). Frontend dual-browser E2E verified: header online count + pulse, sound toggle persistence across reload via localStorage, host-online indicator on lobby cards, optimistic lobby insertion via SSE with ZERO extra GET /api/bets calls, real-time cancellation removal, settle removal, presence decrement after logout, notifications Load more (15 -> 18 -> button disappears), history Load more (15 -> 16 -> button disappears), and /bet/{id}?reveal=1 renders reveal-win/loss/draw with no sound-related console errors when sound is ON or OFF.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_iteration2.py",
+    "/app/backend/tests/test_iteration3.py",
+    "/app/test_reports/pytest/iter3_full_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "presence_remove only fires when SSE generator's finally block runs. If the SSE wait_for queue.get is blocked, server only detects client disconnect after the 20s timeout cycle (or next broadcast). In low-traffic apps this means a user can appear 'online' for up to 20s after closing the tab. Acceptable for MVP; documented in test (test_sse_hello_snapshot_and_join_leave triggers a broadcast to flush). Consider lowering keepalive timeout to 5-10s for tighter UX.",
+    "broadcast() iterates list(event_subscribers) with put_nowait -- if queue full (maxsize=100) events drop silently. With many subscribers and high-frequency bet_created events, this could cause missed presence_join/leave. Add a logger.warning on QueueFull at least.",
+    "/api/bets list now returns total + has_more but iter1 backend_test.py tests still pass as additive fields. Good non-breaking change.",
+    "The shared LiveEventsContext singleton EventSource is correct -- verified that one tab = one presence connection. Logout+login cleanly cycles SSE.",
+    "Existing iter1/iter2 review items still stand (deprecated FastAPI on_event, non-transactional join_bet, random vs SystemRandom)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration3.py (new)",
+    "/app/backend/tests/test_iteration2.py (raised event-collection cap from 2 to 5 since presence_join is now emitted before bet_created)"
+  ],
+  "success_rate": {"backend": "100% (34/34)", "frontend": "100% (all iter3 flows verified across 2 browser contexts)"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Tests register fresh TEST_pg_* / TEST_fe_* users per run.",
+  "seed_data_creation": "Per-test: 2-3 fresh registered users; 18 invite-notifications (B); 16 completed bets (A,B) for history pagination; bets are not cleaned up post-run.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run all tests with: REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL /app/frontend/.env | cut -d= -f2) python -m pytest /app/backend/tests/ -v. Iter3 testids confirmed: header-online, header-online-count, sound-toggle, host-online-{betId}, host-offline-{betId}, notifications-load-more, history-load-more. SSE keepalive is 20s -- presence leave detection requires either waiting >20s OR triggering a broadcast (any POST /api/bets works) to flush the wait_for cycle. The frontend now uses a SINGLE shared EventSource per tab via LiveEventsContext, so 1 tab == 1 presence entry per user. Logout properly closes the SSE and (after the keepalive cycle) removes presence.",
+  "rca of the issue": "N/A -- all features working as designed."
+}

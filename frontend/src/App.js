@@ -2,6 +2,8 @@ import "@/App.css";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { LiveEventsProvider } from "@/contexts/LiveEventsContext";
+import { PresenceProvider } from "@/contexts/PresenceContext";
 import Layout from "@/components/Layout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Landing from "@/pages/Landing";
@@ -26,21 +28,25 @@ function Protected({ children }) {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/lobby" element={<Protected><Lobby /></Protected>} />
-          <Route path="/create" element={<Protected><CreateBet /></Protected>} />
-          <Route path="/bet/:id" element={<Protected><BetDetail /></Protected>} />
-          <Route path="/wallet" element={<Protected><Wallet /></Protected>} />
-          <Route path="/history" element={<Protected><History /></Protected>} />
-          <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
-          <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
-        </Routes>
-      </BrowserRouter>
-      <Toaster theme="dark" position="top-right" richColors />
+      <LiveEventsProvider>
+        <PresenceProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/lobby" element={<Protected><Lobby /></Protected>} />
+              <Route path="/create" element={<Protected><CreateBet /></Protected>} />
+              <Route path="/bet/:id" element={<Protected><BetDetail /></Protected>} />
+              <Route path="/wallet" element={<Protected><Wallet /></Protected>} />
+              <Route path="/history" element={<Protected><History /></Protected>} />
+              <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
+              <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
+            </Routes>
+          </BrowserRouter>
+          <Toaster theme="dark" position="top-right" richColors />
+        </PresenceProvider>
+      </LiveEventsProvider>
     </AuthProvider>
   );
 }

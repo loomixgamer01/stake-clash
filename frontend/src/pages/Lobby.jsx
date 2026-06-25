@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { usePresence } from "../contexts/PresenceContext";
 import useLiveEvents from "../hooks/useLiveEvents";
 import { Coins, Dices, Plus, Lock, Loader2, Radio } from "lucide-react";
 import { toast } from "sonner";
@@ -12,14 +13,32 @@ const TABS = [
   { id: "mine", label: "Mine" },
 ];
 
+function betMatchesScope(bet, scope, user) {
+  const uid = user.id;
+  const uname = user.username.toLowerCase();
+  if (scope === "open") {
+    if (bet.status !== "open") return false;
+    if (bet.creator_id === uid) return false;
+    const invited = (bet.invited_username || "").toLowerCase();
+    return !invited || invited === uname;
+  }
+  if (scope === "mine") {
+    return bet.creator_id === uid || bet.opponent_id === uid;
+  }
+  if (scope === "invites") {
+    return bet.status === "open" && (bet.invited_username || "").toLowerCase() === uname;
+  }
+  return false;
+}
+
 export default function Lobby() {
   const { user, refresh } = useAuth();
+  const { onlineIds } = usePresence();
   const navigate = useNavigate();
   const [tab, setTab] = useState("open");
   const [bets, setBets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(null);
-  const [liveTick, setLiveTick] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,12 +54,28 @@ export default function Lobby() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Optimistic updates from SSE — no full refetch flash
   useLiveEvents(useCallback((ev) => {
-    if (["bet_created", "bet_settled", "bet_cancelled"].includes(ev.type)) {
-      setLiveTick((t) => t + 1);
-      load();
+    if (ev.type === "bet_created") {
+      const bet = ev.payload;
+      if (betMatchesScope(bet, tab, user)) {
+        setBets((prev) => prev.some((b) => b.id === bet.id) ? prev : [bet, ...prev]);
+      }
+    } else if (ev.type === "bet_settled") {
+      const bet = ev.payload;
+      setBets((prev) => {
+        const exists = prev.some((b) => b.id === bet.id);
+        if (tab === "open" || tab === "invites") {
+          // open bets that settled should disappear
+          return prev.filter((b) => b.id !== bet.id);
+        }
+        if (!exists && betMatchesScope(bet, tab, user)) return [bet, ...prev];
+        return prev.map((b) => (b.id === bet.id ? bet : b));
+      });
+    } else if (ev.type === "bet_cancelled") {
+      setBets((prev) => prev.filter((b) => b.id !== ev.payload.id));
     }
-  }, [load]));
+  }, [tab, user]));
 
   const joinBet = async (bet) => {
     let opponent_choice;
@@ -63,7 +98,6 @@ export default function Lobby() {
     try {
       await api.post(`/bets/${bet.id}/cancel`);
       await refresh();
-      load();
       toast.success("Bet cancelled, stake refunded");
     } catch (e) { toast.error(errorText(e)); }
   };
@@ -101,7 +135,7 @@ export default function Lobby() {
         ))}
       </div>
 
-      {loading ? (
+      {loading && bets.length === 0 ? (
         <div className="text-slate-400 font-mono text-sm py-12 text-center">Loading…</div>
       ) : bets.length === 0 ? (
         <div className="card-surface rounded-2xl p-12 text-center" data-testid="lobby-empty">
@@ -115,6 +149,7 @@ export default function Lobby() {
             const isMine = bet.creator_id === user.id;
             const canCancel = isMine && bet.status === "open";
             const canJoin = !isMine && bet.status === "open";
+            const hostOnline = onlineIds.has(bet.creator_id);
             return (
               <div key={bet.id} className="card-surface rounded-xl p-6 group hover:border-yellow-500/30 transition-colors" data-testid={`bet-card-${bet.id}`}>
                 <div className="flex items-center justify-between mb-4">
@@ -134,7 +169,15 @@ export default function Lobby() {
                   </div>
                 </div>
                 <div className="text-sm text-slate-400 space-y-1">
-                  <div><span className="text-slate-500">Host:</span> <span className="text-slate-200 font-medium">@{bet.creator_username}</span></div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500">Host:</span>
+                    <span className="text-slate-200 font-medium">@{bet.creator_username}</span>
+                    <span
+                      data-testid={hostOnline ? `host-online-${bet.id}` : `host-offline-${bet.id}`}
+                      className={`w-1.5 h-1.5 rounded-full ${hostOnline ? "bg-emerald-400" : "bg-slate-600"}`}
+                      title={hostOnline ? "Online now" : "Offline"}
+                    />
+                  </div>
                   {bet.invited_username && (
                     <div className="flex items-center gap-1.5">
                       <Lock className="w-3 h-3 text-slate-500" />

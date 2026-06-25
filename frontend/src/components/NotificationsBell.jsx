@@ -2,30 +2,52 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import useLiveEvents from "../hooks/useLiveEvents";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { sounds } from "../lib/sound";
+
+const PAGE_SIZE = 15;
 
 export default function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const ref = useRef(null);
   const navigate = useNavigate();
 
-  const load = async () => {
+  const refreshHead = async () => {
     try {
-      const { data } = await api.get("/notifications");
+      const { data } = await api.get(`/notifications?skip=0&limit=${PAGE_SIZE}`);
       setItems(data.notifications);
       setUnread(data.unread);
+      setHasMore(data.has_more);
     } catch (e) { /* ignore */ }
   };
 
-  useEffect(() => { load(); }, []);
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get(`/notifications?skip=${items.length}&limit=${PAGE_SIZE}`);
+      // de-dupe by id
+      setItems((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        return [...prev, ...data.notifications.filter((n) => !seen.has(n.id))];
+      });
+      setHasMore(data.has_more);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally { setLoadingMore(false); }
+  };
+
+  useEffect(() => { refreshHead(); }, []);
 
   useLiveEvents((ev) => {
     if (ev.type === "notification") {
       toast(ev.payload.message);
-      load();
+      sounds.notify();
+      refreshHead();
     }
   });
 
@@ -39,21 +61,22 @@ export default function NotificationsBell() {
 
   const openNotif = async (n) => {
     if (!n.read) {
+      // optimistic
+      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      setUnread((u) => Math.max(0, u - 1));
       try { await api.post(`/notifications/${n.id}/read`); } catch { /* ignore */ }
     }
     setOpen(false);
     const betId = n.payload?.bet_id;
     if (betId) navigate(`/bet/${betId}`);
-    load();
   };
 
   const markAll = async () => {
-    // Optimistic update to avoid race with SSE-triggered reloads
+    // optimistic update to avoid races with concurrent SSE-triggered reloads
     setUnread(0);
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await api.post("/notifications/read-all");
-      load();
     } catch (e) { toast.error(errorText(e)); }
   };
 
@@ -99,6 +122,17 @@ export default function NotificationsBell() {
                 </div>
               </button>
             ))}
+            {hasMore && (
+              <button
+                onClick={loadMore}
+                disabled={loadingMore}
+                data-testid="notifications-load-more"
+                className="w-full px-4 py-3 text-xs font-mono uppercase tracking-widest text-slate-400 hover:text-yellow-400 hover:bg-white/[0.03] transition-colors border-t border-white/5 inline-flex items-center justify-center gap-2"
+              >
+                {loadingMore ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                Load more
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1,7 +1,9 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords } from "lucide-react";
+import { usePresence } from "../contexts/PresenceContext";
+import { Coins, Trophy, History, Wallet as WalletIcon, LogOut, Plus, Swords, Users } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
+import SoundToggle from "./SoundToggle";
 
 const NavItem = ({ to, children, testid }) => (
   <NavLink
@@ -21,6 +23,7 @@ const NavItem = ({ to, children, testid }) => (
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
+  const { count: onlineCount } = usePresence();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -48,11 +51,16 @@ export default function Layout({ children }) {
           <div className="flex items-center gap-3">
             {user && (
               <>
+                <div data-testid="header-online" className="hidden md:inline-flex items-center gap-2 text-xs font-mono text-slate-400 px-3 py-1.5 rounded-full bg-black/40 border border-white/10">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span data-testid="header-online-count">{onlineCount}</span> online
+                </div>
                 <div data-testid="header-balance" className="hidden sm:flex items-center gap-2 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
                   <Coins className="w-4 h-4 text-yellow-400" />
                   <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{user.coins.toLocaleString()}</span>
                 </div>
                 <div className="text-sm hidden sm:block" data-testid="header-username">@{user.username}</div>
+                <SoundToggle />
                 <NotificationsBell />
                 <button
                   onClick={handleLogout}

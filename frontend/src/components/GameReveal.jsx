@@ -1,39 +1,70 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Coins, Trophy } from "lucide-react";
+import { sounds } from "../lib/sound";
 
 /**
- * Animated reveal of bet result.
+ * Animated reveal of bet result with synthesized sound effects.
  * - coinflip: 3D coin flip then lands on secret side
  * - numberguess: tension count-up to the secret number
  */
 export default function GameReveal({ bet, currentUserId }) {
   const [phase, setPhase] = useState("intro"); // intro -> flipping -> result
   const [displayNum, setDisplayNum] = useState(1);
+  const playedRef = useRef({ outcome: false });
 
   useEffect(() => {
+    playedRef.current = { outcome: false };
     setPhase("intro");
     const t1 = setTimeout(() => setPhase("flipping"), 350);
     const t2 = setTimeout(() => setPhase("result"), bet.game === "coinflip" ? 2400 : 2600);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [bet.id, bet.game]);
 
-  // number count-up
+  // Outcome sound — fires once when result phase begins
+  useEffect(() => {
+    if (phase !== "result" || playedRef.current.outcome) return;
+    playedRef.current.outcome = true;
+    if (bet.game === "coinflip") sounds.coinLand();
+    else sounds.numberReveal();
+    const delay = bet.game === "coinflip" ? 320 : 380;
+    if (bet.is_draw) setTimeout(sounds.draw, delay);
+    else if (bet.winner_id === currentUserId) setTimeout(sounds.win, delay);
+    else setTimeout(sounds.loss, delay);
+  }, [phase, bet, currentUserId]);
+
+  // coin flip tick sounds during flipping
+  useEffect(() => {
+    if (bet.game !== "coinflip" || phase !== "flipping") return;
+    const intervals = [];
+    // 8 ticks over ~1.8s
+    [120, 260, 420, 600, 800, 1020, 1260, 1520].forEach((ms) => {
+      intervals.push(setTimeout(sounds.coinTick, ms));
+    });
+    return () => intervals.forEach(clearTimeout);
+  }, [phase, bet.game]);
+
+  // number count-up + tick sounds
   useEffect(() => {
     if (bet.game !== "numberguess" || phase !== "flipping") return;
     const target = parseInt(bet.secret, 10);
     if (Number.isNaN(target)) return;
     let raf;
     let start;
+    let lastTick = 0;
     const duration = 1800;
     const tick = (ts) => {
       if (!start) start = ts;
       const t = Math.min(1, (ts - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
       const v = Math.round(1 + (target - 1) * eased);
-      // jitter near end for tension
       const jitter = t > 0.7 && t < 0.95 ? Math.floor(Math.random() * 6) - 3 : 0;
-      setDisplayNum(Math.max(1, Math.min(100, v + jitter)));
+      const next = Math.max(1, Math.min(100, v + jitter));
+      setDisplayNum(next);
+      if (ts - lastTick > 80) {
+        sounds.numberTick();
+        lastTick = ts;
+      }
       if (t < 1) raf = requestAnimationFrame(tick);
       else setDisplayNum(target);
     };
@@ -89,7 +120,6 @@ export default function GameReveal({ bet, currentUserId }) {
 }
 
 function CoinAnimation({ phase, secret }) {
-  // Land on secret. Spin many half-turns, end at 0 (heads) or 180 (tails).
   const flips = 8;
   const endDeg = secret === "tails" ? 180 : 0;
   const totalDeg = 360 * flips + endDeg;
