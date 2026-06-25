@@ -2004,14 +2004,24 @@ async def daily_bonus_status(user=Depends(get_current_user)):
             streak = 0  # reset due to miss
     claimable = last_day != today
     next_day = (streak % 7) + 1  # day position in current cycle
-    next_amount = DAILY_BONUS_LADDER[(next_day - 1) % 7]
+    base_amount = DAILY_BONUS_LADDER[(next_day - 1) % 7]
+    # VIP multiplier applied to the daily bonus
+    tier = _compute_vip_tier(int(user.get("total_wagered", 0)))
+    vip_mult = float(tier["perks"]["daily_bonus_multiplier"])
+    next_amount = int(round(base_amount * vip_mult))
+    # Apply VIP boost to the visible ladder too
+    boosted_ladder = [int(round(amt * vip_mult)) for amt in DAILY_BONUS_LADDER]
     return {
         "streak": streak,
         "last_claim_date": last_day,
         "claimable": claimable,
         "next_day": next_day,
         "next_amount": next_amount,
-        "ladder": DAILY_BONUS_LADDER,
+        "base_amount": base_amount,
+        "vip_multiplier": vip_mult,
+        "vip_tier_name": tier["name"],
+        "ladder": boosted_ladder,
+        "base_ladder": DAILY_BONUS_LADDER,
     }
 
 
@@ -2027,7 +2037,10 @@ async def daily_bonus_claim(user=Depends(get_current_user)):
     last_day = rec.get("last_claim_date") if rec else None
     new_streak = prev_streak + 1 if last_day == yesterday else 1
     day_pos = ((new_streak - 1) % 7) + 1
-    amount = DAILY_BONUS_LADDER[day_pos - 1]
+    base_amount = DAILY_BONUS_LADDER[day_pos - 1]
+    tier = _compute_vip_tier(int(user.get("total_wagered", 0)))
+    vip_mult = float(tier["perks"]["daily_bonus_multiplier"])
+    amount = int(round(base_amount * vip_mult))
     await db.daily_bonus.update_one(
         {"user_id": uid},
         {"$set": {
@@ -2037,7 +2050,11 @@ async def daily_bonus_claim(user=Depends(get_current_user)):
         upsert=True,
     )
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": amount}})
-    return {"ok": True, "amount": amount, "streak": new_streak, "day": day_pos}
+    return {
+        "ok": True, "amount": amount, "base_amount": base_amount,
+        "vip_multiplier": vip_mult, "vip_tier_name": tier["name"],
+        "streak": new_streak, "day": day_pos,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -2808,11 +2825,14 @@ async def _ensure_spin_state(user: dict) -> dict:
     today = _date_key()
     last = user.get("spin_last_day")
     if last != today:
+        # 1 free spin per day + extra spins from VIP tier
+        tier = _compute_vip_tier(int(user.get("total_wagered", 0)))
+        free_today = 1 + int(tier["perks"].get("spin_extra_per_day", 0))
         await db.users.update_one({"_id": user["_id"]}, {"$set": {
-            "spin_free_remaining_today": 1,
+            "spin_free_remaining_today": free_today,
             "spin_last_day": today,
         }})
-        user["spin_free_remaining_today"] = 1
+        user["spin_free_remaining_today"] = free_today
         user["spin_last_day"] = today
     return user
 
@@ -2994,6 +3014,11 @@ async def vip_tiers_public():
 
 
 # Hook VIP into lottery wager tracking (quickplay already updates total_wagered)
+# Scaling tier-up rewards: Bronze stays 0, Silver ₹50, Gold ₹200, Platinum ₹500,
+# Diamond ₹1000, plus ₹2500 if ever a 5th tier is added.
+TIER_UP_REWARDS = {0: 0, 1: 50, 2: 200, 3: 500, 4: 1000, 5: 2500}
+
+
 async def _record_wager(user_id: str, amount: int) -> None:
     try:
         uid = ObjectId(user_id) if isinstance(user_id, str) else user_id
@@ -3008,21 +3033,52 @@ async def _record_wager(user_id: str, amount: int) -> None:
     new_tier = _compute_vip_tier(new_total)
     await db.users.update_one({"_id": uid}, {"$inc": {"bets_played": 1, "total_wagered": int(amount)}})
     if new_tier["level"] > prev_tier["level"]:
+        # Credit one-time scaling tier-up reward (idempotent via vip_tier_rewards_claimed list)
+        already = set(before.get("vip_tier_rewards_claimed") or [])
+        reward = 0
+        # Award every level the user jumped across (covers big balance changes too)
+        for lvl in range(prev_tier["level"] + 1, new_tier["level"] + 1):
+            if lvl in already:
+                continue
+            reward += int(TIER_UP_REWARDS.get(lvl, 0))
+            already.add(lvl)
+        if reward > 0:
+            await db.users.update_one(
+                {"_id": uid},
+                {"$inc": {"coins": reward},
+                 "$set": {"vip_tier_rewards_claimed": sorted(already)}},
+            )
+        else:
+            await db.users.update_one(
+                {"_id": uid},
+                {"$set": {"vip_tier_rewards_claimed": sorted(already)}},
+            )
         # Tier upgrade notification + email
+        msg_suffix = f" + ₹{reward} reward credited!" if reward > 0 else ""
         await create_notification(
             str(uid), "vip_tier_upgrade",
-            f"🎉 Tier up! You're now {new_tier['name']} VIP. New perks unlocked.",
-            {"new_tier": new_tier["name"], "level": new_tier["level"]},
+            f"🎉 Tier up! You're now {new_tier['name']} VIP. New perks unlocked.{msg_suffix}",
+            {"new_tier": new_tier["name"], "level": new_tier["level"], "reward": reward},
         )
+        # Broadcast SSE so the user's open tabs can show full-screen confetti
+        broadcast("vip_tier_up", {
+            "user_id": str(uid),
+            "tier_name": new_tier["name"],
+            "tier_level": new_tier["level"],
+            "badge_color": new_tier["perks"]["badge_color"],
+            "reward": reward,
+            "perks": new_tier["perks"],
+        })
         if before.get("email"):
             asyncio.create_task(send_email(
                 before["email"],
                 f"Welcome to {new_tier['name']} VIP",
-                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_total:,} total wagered. New perks are now active.",
+                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_total:,} total wagered. New perks are now active." + (f" Bonus reward of ₹{reward} credited." if reward else ""),
                 _email_html(
                     f"You're {new_tier['name']} VIP 👑",
                     f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_total:,} total wagered.<br/><br/>"
-                    f"<b>Your new perks:</b><br/>"
+                    + (f"<b>Reward credited: ₹{reward}</b><br/><br/>" if reward else "")
+                    + f"<b>Your new perks:</b><br/>"
                     f"• Daily bonus multiplier: <b>{new_tier['perks']['daily_bonus_multiplier']}×</b><br/>"
                     f"• Extra spins per day: <b>+{new_tier['perks']['spin_extra_per_day']}</b><br/>"
                     f"• Withdraw priority: <b>{'Yes' if new_tier['perks']['withdraw_priority'] else 'Standard'}</b><br/>"
@@ -3124,6 +3180,154 @@ async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
 # ---------------------------------------------------------------------------
 # Admin: per-user editor
 # ---------------------------------------------------------------------------
+HIGH_WINNER_PROFIT_THRESHOLD = int(os.environ.get("HIGH_WINNER_THRESHOLD", "1000"))
+
+
+async def _user_money_stats(uid: str) -> dict:
+    """Aggregate approved deposits + withdrawals per user — used for high-winner detection."""
+    dep = await db.manual_payments.aggregate([
+        {"$match": {"user_id": uid, "status": "approved"}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]).to_list(length=1)
+    wd = await db.withdrawals.aggregate([
+        {"$match": {"user_id": uid, "status": "approved"}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]).to_list(length=1)
+    return {
+        "deposited": int(dep[0]["total"]) if dep else 0,
+        "withdrawn": int(wd[0]["total"]) if wd else 0,
+    }
+
+
+@api.get("/admin/users/all")
+async def admin_users_all(
+    admin=Depends(get_admin_user),
+    sort: str = "net_profit",
+    order: str = "desc",
+    page: int = 1,
+    limit: int = 25,
+    q: str = "",
+    high_winners_only: bool = False,
+):
+    """Full user listing with high-winner flags. Sort by:
+    net_profit | coins | total_wagered | wins | losses | created_at
+    """
+    page = max(1, page)
+    limit = max(1, min(200, limit))
+    skip = (page - 1) * limit
+
+    flt: dict = {"role": {"$ne": "bot"}}
+    if q.strip():
+        ql = q.strip().lower()
+        flt["$or"] = [
+            {"username_lower": {"$regex": ql}},
+            {"email": {"$regex": ql}},
+            {"referral_code": ql.upper()},
+        ]
+
+    total_users = await db.users.count_documents(flt)
+    # We compute net_profit per-user (deposited/withdrawn aggregated), so we have to
+    # fetch the whole filtered set, enrich, then sort+paginate in memory.
+    cursor = db.users.find(flt)
+    rows = []
+    async for u in cursor:
+        uid = str(u["_id"])
+        money = await _user_money_stats(uid)
+        coins = int(u.get("coins", 0))
+        deposited = money["deposited"]
+        withdrawn = money["withdrawn"]
+        # Net profit = (current balance + already-withdrawn) - deposited
+        # If positive, user has taken more out than they put in (a "high winner").
+        net_profit = (coins + withdrawn) - deposited
+        wins = int(u.get("wins", 0))
+        losses = int(u.get("losses", 0))
+        wagered = int(u.get("total_wagered", 0))
+        flagged = bool(u.get("high_winner_flag")) or net_profit >= HIGH_WINNER_PROFIT_THRESHOLD
+        tier = _compute_vip_tier(wagered)
+        rows.append({
+            "id": uid,
+            "username": u.get("username"),
+            "email": u.get("email"),
+            "role": u.get("role", "user"),
+            "banned": bool(u.get("banned")),
+            "coins": coins,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": round(wins / max(1, wins + losses) * 100, 1),
+            "total_wagered": wagered,
+            "bets_played": int(u.get("bets_played", 0)),
+            "deposited": deposited,
+            "withdrawn": withdrawn,
+            "net_profit": net_profit,
+            "vip_tier": tier["name"],
+            "vip_level": tier["level"],
+            "referral_code": u.get("referral_code"),
+            "qualified_referrals_count": int(u.get("qualified_referrals_count", 0)),
+            "commission_earned_total": int(u.get("commission_earned_total", 0)),
+            "high_winner": flagged,
+            "high_winner_manual": bool(u.get("high_winner_flag")),
+            "created_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
+            "last_active": (u.get("last_seen_at").isoformat() if isinstance(u.get("last_seen_at"), datetime) else u.get("last_seen_at")),
+        })
+
+    if high_winners_only:
+        rows = [r for r in rows if r["high_winner"]]
+
+    reverse = (order == "desc")
+    key_fn_map = {
+        "net_profit": lambda r: r["net_profit"],
+        "coins": lambda r: r["coins"],
+        "total_wagered": lambda r: r["total_wagered"],
+        "wins": lambda r: r["wins"],
+        "losses": lambda r: r["losses"],
+        "deposited": lambda r: r["deposited"],
+        "withdrawn": lambda r: r["withdrawn"],
+        "created_at": lambda r: r["created_at"] or "",
+    }
+    rows.sort(key=key_fn_map.get(sort, key_fn_map["net_profit"]), reverse=reverse)
+
+    paginated = rows[skip: skip + limit]
+
+    # Platform-wide P/L summary (house perspective).
+    total_deposited = sum(r["deposited"] for r in rows)
+    total_withdrawn = sum(r["withdrawn"] for r in rows)
+    total_balances = sum(r["coins"] for r in rows)
+    high_winner_count = sum(1 for r in rows if r["high_winner"])
+
+    return {
+        "items": paginated,
+        "total": total_users,
+        "filtered": len(rows),
+        "page": page,
+        "limit": limit,
+        "high_winner_threshold": HIGH_WINNER_PROFIT_THRESHOLD,
+        "summary": {
+            "total_deposited": total_deposited,
+            "total_withdrawn": total_withdrawn,
+            "total_balances": total_balances,
+            # House profit = deposits collected - withdrawals paid - active balances owed to users
+            "house_net": total_deposited - total_withdrawn - total_balances,
+            "high_winner_count": high_winner_count,
+        },
+    }
+
+
+@api.post("/admin/users/{user_id}/flag")
+async def admin_flag_user(user_id: str, payload: dict, admin=Depends(get_admin_user), request: Request = None):
+    """Manually flag/unflag a user as high winner for monitoring."""
+    flagged = bool(payload.get("flagged"))
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    await db.users.update_one({"_id": u["_id"]}, {"$set": {"high_winner_flag": flagged}})
+    await _audit_log(admin, "user_flag", {"user_id": user_id, "flagged": flagged},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True, "flagged": flagged}
+
+
 @api.get("/admin/users/{user_id}")
 async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
     try:
@@ -3137,6 +3341,9 @@ async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
     lottery_count = await db.lottery_bets.count_documents({"user_id": str(u["_id"])})
     recharges = await db.manual_payments.count_documents({"user_id": str(u["_id"]), "status": "approved"})
     withdrawals = await db.withdrawals.count_documents({"user_id": str(u["_id"]), "status": "approved"})
+    money = await _user_money_stats(str(u["_id"]))
+    net_profit = (int(u.get("coins", 0)) + money["withdrawn"]) - money["deposited"]
+    tier = _compute_vip_tier(int(u.get("total_wagered", 0)))
     return {
         "id": str(u["_id"]),
         "email": u["email"],
@@ -3151,6 +3358,13 @@ async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
         "pvp_bets": bets_count,
         "recharges_count": recharges,
         "withdrawals_count": withdrawals,
+        "deposited": money["deposited"],
+        "withdrawn": money["withdrawn"],
+        "net_profit": net_profit,
+        "high_winner": bool(u.get("high_winner_flag")) or net_profit >= HIGH_WINNER_PROFIT_THRESHOLD,
+        "high_winner_manual": bool(u.get("high_winner_flag")),
+        "vip_tier": tier["name"],
+        "vip_level": tier["level"],
         "referral_code": u.get("referral_code"),
         "referred_by": u.get("referred_by_username"),
         "qualified_referrals_count": u.get("qualified_referrals_count", 0),

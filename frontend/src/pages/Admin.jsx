@@ -182,6 +182,7 @@ export default function Admin() {
       </div>
 
       <InviteTreeBrowser />
+      <AllUsersAdmin />
       <PaymentChannelsAdmin />
       <ManualPaymentsAdmin />
       <FirstDepositBonusAdmin />
@@ -1006,6 +1007,184 @@ function Stat({ label, value, accent }) {
     <div className="p-3 rounded-lg bg-black/30 border border-white/5">
       <div className="text-[9px] uppercase tracking-widest text-slate-500">{label}</div>
       <div className={`text-sm font-bold mt-0.5 ${accent || "text-slate-100"}`}>{value}</div>
+    </div>
+  );
+}
+
+
+function AllUsersAdmin() {
+  const [data, setData] = useState(null);
+  const [page, setPage] = useState(1);
+  const [limit] = useState(25);
+  const [sort, setSort] = useState("net_profit");
+  const [order, setOrder] = useState("desc");
+  const [q, setQ] = useState("");
+  const [highOnly, setHighOnly] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [flagBusy, setFlagBusy] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r = await api.get(`/admin/users/all`, {
+        params: { sort, order, page, limit, q, high_winners_only: highOnly },
+      });
+      setData(r.data);
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => {
+    const t = setTimeout(load, q ? 350 : 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [sort, order, page, highOnly, q]);
+
+  const toggleSort = (key) => {
+    if (sort === key) setOrder(order === "desc" ? "asc" : "desc");
+    else { setSort(key); setOrder("desc"); }
+    setPage(1);
+  };
+
+  const flag = async (uid, flagged) => {
+    setFlagBusy(uid);
+    try {
+      await api.post(`/admin/users/${uid}/flag`, { flagged });
+      toast.success(flagged ? "User flagged" : "Flag removed");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setFlagBusy(null); }
+  };
+
+  const sortIcon = (key) => sort === key ? (order === "desc" ? " ↓" : " ↑") : "";
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.filtered / limit)) : 1;
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-all-users">
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
+        <Users className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">All users · high winners</h2>
+        {data?.summary && (
+          <span className="ml-auto text-xs font-mono text-slate-500">
+            {data.total} users · {data.summary.high_winner_count} flagged · house net{" "}
+            <span className={data.summary.house_net >= 0 ? "text-emerald-300" : "text-red-300"}>
+              {formatINR(data.summary.house_net)}
+            </span>
+          </span>
+        )}
+      </div>
+
+      {data?.summary && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+          <SmallStat label="Total deposited" value={formatINR(data.summary.total_deposited)} accent="text-emerald-300" />
+          <SmallStat label="Total withdrawn" value={formatINR(data.summary.total_withdrawn)} accent="text-amber-300" />
+          <SmallStat label="Active balances" value={formatINR(data.summary.total_balances)} accent="text-slate-200" />
+          <SmallStat label="High winners" value={data.summary.high_winner_count} accent="text-red-300" />
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
+        <input
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setPage(1); }}
+          placeholder="search username / email / referral code"
+          data-testid="au-search"
+          className="flex-1 min-w-[200px] bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-yellow-500"
+        />
+        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input type="checkbox" checked={highOnly} onChange={(e) => { setHighOnly(e.target.checked); setPage(1); }}
+                 data-testid="au-high-only" className="w-4 h-4" />
+          <span>High winners only</span>
+        </label>
+        <span className="text-[10px] font-mono text-slate-500">
+          threshold ₹{data?.high_winner_threshold?.toLocaleString() || "—"}
+        </span>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs" data-testid="au-table">
+          <thead className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">
+            <tr className="border-b border-white/5">
+              <th className="text-left py-2 px-2">User</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("coins")}>Balance{sortIcon("coins")}</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("deposited")}>Deposit{sortIcon("deposited")}</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("withdrawn")}>Withdraw{sortIcon("withdrawn")}</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("net_profit")}>Net P/L{sortIcon("net_profit")}</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("total_wagered")}>Wagered{sortIcon("total_wagered")}</th>
+              <th className="text-right py-2 px-2 cursor-pointer hover:text-yellow-300" onClick={() => toggleSort("wins")}>W/L{sortIcon("wins")}</th>
+              <th className="text-center py-2 px-2">VIP</th>
+              <th className="text-center py-2 px-2">Flag</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && (!data || data.items.length === 0) && (
+              <tr><td colSpan={9} className="py-8 text-center text-slate-500 font-mono">Loading…</td></tr>
+            )}
+            {data?.items?.length === 0 && !loading && (
+              <tr><td colSpan={9} className="py-8 text-center text-slate-500 font-mono">No users match this filter.</td></tr>
+            )}
+            {data?.items?.map((u) => (
+              <tr key={u.id} className="border-b border-white/5 hover:bg-white/[0.02]" data-testid={`au-row-${u.id}`}>
+                <td className="py-2 px-2">
+                  <div className="flex items-center gap-2">
+                    {u.high_winner && <span title="High winner" className="inline-block w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />}
+                    <div>
+                      <div className="font-medium">@{u.username}</div>
+                      <div className="text-[10px] text-slate-500 font-mono">{u.email}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="py-2 px-2 text-right font-mono text-yellow-300">{formatINR(u.coins)}</td>
+                <td className="py-2 px-2 text-right font-mono text-emerald-300">{formatINR(u.deposited)}</td>
+                <td className="py-2 px-2 text-right font-mono text-amber-300">{formatINR(u.withdrawn)}</td>
+                <td className={`py-2 px-2 text-right font-mono font-bold ${u.net_profit > 0 ? "text-red-300" : u.net_profit < 0 ? "text-emerald-400" : "text-slate-300"}`}>
+                  {u.net_profit > 0 ? "+" : ""}{formatINR(u.net_profit)}
+                </td>
+                <td className="py-2 px-2 text-right font-mono text-slate-300">{formatINR(u.total_wagered)}</td>
+                <td className="py-2 px-2 text-right font-mono text-slate-400 whitespace-nowrap">{u.wins}/{u.losses}</td>
+                <td className="py-2 px-2 text-center">
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded border border-white/10 font-mono">{u.vip_tier}</span>
+                </td>
+                <td className="py-2 px-2 text-center">
+                  <button
+                    onClick={() => flag(u.id, !u.high_winner_manual)}
+                    disabled={flagBusy === u.id}
+                    data-testid={`au-flag-${u.id}`}
+                    className={`text-[10px] uppercase px-2 py-1 rounded border ${u.high_winner_manual
+                      ? "border-red-500/50 bg-red-500/15 text-red-300"
+                      : u.high_winner
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                        : "border-white/10 text-slate-400 hover:text-yellow-300 hover:border-yellow-500/40"
+                    }`}
+                  >
+                    {u.high_winner_manual ? "Flagged" : (u.high_winner ? "Auto" : "Flag")}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex items-center justify-between mt-4 text-xs text-slate-400 font-mono">
+        <div>Page {page} of {totalPages} · {data?.filtered || 0} match</div>
+        <div className="inline-flex gap-2">
+          <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}
+                  className="px-3 py-1 rounded border border-white/10 hover:bg-white/5 disabled:opacity-50" data-testid="au-prev">Prev</button>
+          <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages}
+                  className="px-3 py-1 rounded border border-white/10 hover:bg-white/5 disabled:opacity-50" data-testid="au-next">Next</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SmallStat({ label, value, accent }) {
+  return (
+    <div className="p-3 rounded-lg bg-black/30 border border-white/5">
+      <div className="text-[9px] uppercase tracking-widest text-slate-500">{label}</div>
+      <div className={`text-base font-bold mt-0.5 ${accent || "text-slate-100"}`}>{value}</div>
     </div>
   );
 }

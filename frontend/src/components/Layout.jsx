@@ -6,6 +6,7 @@ import { LogOut, Plus, Swords } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 import MobileBottomNav from "./MobileBottomNav";
+import TierUpCelebration from "./TierUpCelebration";
 
 const NavItem = ({ to, children, testid }) => (
   <NavLink
@@ -91,6 +92,7 @@ export default function Layout({ children }) {
       </footer>
 
       <MobileBottomNav />
+      <TierUpCelebration />
     </div>
   );
 }

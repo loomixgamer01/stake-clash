@@ -82,6 +82,31 @@ export default function ColorLottery() {
     return () => clearInterval(t);
   }, []);
 
+  // Safety-net: if the period's end-time passes and no SSE event arrives within
+  // 200ms, poll /lottery/current every 800ms until the period_id changes.
+  // Prevents the timer from getting stuck at 0s if a single SSE event is missed.
+  useEffect(() => {
+    if (!data?.period) return;
+    const endsMs = new Date(data.period.ends_at).getTime();
+    const delay = Math.max(0, endsMs - Date.now() + 200);
+    let pollId = null;
+    const timeoutId = setTimeout(() => {
+      let count = 0;
+      pollId = setInterval(() => {
+        count += 1;
+        load();
+        if (count >= 20) {
+          clearInterval(pollId);
+          pollId = null;
+        }
+      }, 800);
+    }, delay);
+    return () => {
+      clearTimeout(timeoutId);
+      if (pollId) clearInterval(pollId);
+    };
+  }, [data?.period?.period_id, load]);
+
   useLiveEvents((ev) => {
     if (ev.payload?.game && ev.payload.game !== "color") return;
     if (["period_open", "period_locked", "lottery_bet_placed"].includes(ev.type)) load();
@@ -282,17 +307,19 @@ export default function ColorLottery() {
           <span>Live picks</span>
           <span className="text-slate-600">others are betting…</span>
         </div>
-        <div className="max-h-48 overflow-y-auto space-y-1" data-testid="color-live-feed">
+        <div className="max-h-48 overflow-y-auto" data-testid="color-live-feed">
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
-          {data.live_bets.map((b, i) => (
-            <div key={i} className="flex items-center justify-between text-xs font-mono py-1.5 border-b border-white/5">
-              <span className="text-slate-400">@{b.username}</span>
-              <span className="uppercase font-bold" style={{ color: ["red", "green", "violet"].includes(b.pick) ? COLOR_HEX[b.pick] : (b.pick === "big" ? "#fbbf24" : b.pick === "small" ? "#7dd3fc" : "#fde047") }}>
-                {PICK_LABEL[b.pick] || b.pick}
-              </span>
-              <span className="text-slate-300">{formatINR(b.stake)}</span>
-            </div>
-          ))}
+          <div className="space-y-1">
+            {data.live_bets.map((b, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-4 text-xs font-mono py-1.5 border-b border-white/5">
+                <span className="text-slate-400 truncate">@{b.username}</span>
+                <span className="uppercase font-bold text-center truncate" style={{ color: ["red", "green", "violet"].includes(b.pick) ? COLOR_HEX[b.pick] : (b.pick === "big" ? "#fbbf24" : b.pick === "small" ? "#7dd3fc" : "#fde047") }}>
+                  {PICK_LABEL[b.pick] || b.pick}
+                </span>
+                <span className="text-slate-300 text-right tabular-nums">{formatINR(b.stake)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

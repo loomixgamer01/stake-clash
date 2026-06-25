@@ -37,6 +37,30 @@ export default function NumberLottery() {
     return () => clearInterval(t);
   }, []);
 
+  // Safety-net: if the period's end-time passes and no SSE event arrives within
+  // 200ms, poll /lottery/current every 800ms until the period_id changes.
+  useEffect(() => {
+    if (!data?.period) return;
+    const endsMs = new Date(data.period.ends_at).getTime();
+    const delay = Math.max(0, endsMs - Date.now() + 200);
+    let pollId = null;
+    const timeoutId = setTimeout(() => {
+      let count = 0;
+      pollId = setInterval(() => {
+        count += 1;
+        load();
+        if (count >= 20) {
+          clearInterval(pollId);
+          pollId = null;
+        }
+      }, 800);
+    }, delay);
+    return () => {
+      clearTimeout(timeoutId);
+      if (pollId) clearInterval(pollId);
+    };
+  }, [data?.period?.period_id, load]);
+
   useLiveEvents((ev) => {
     if (ev.payload?.game && ev.payload.game !== "number") return;
     if (["period_open", "period_locked", "lottery_bet_placed"].includes(ev.type)) load();
@@ -213,15 +237,17 @@ export default function NumberLottery() {
       {/* Live picks */}
       <div className="card-surface rounded-2xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3">Live picks</div>
-        <div className="max-h-44 overflow-y-auto space-y-1" data-testid="number-live-feed">
+        <div className="max-h-44 overflow-y-auto" data-testid="number-live-feed">
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
-          {data.live_bets.map((b, i) => (
-            <div key={i} className="flex items-center justify-between text-xs font-mono py-1.5 border-b border-white/5">
-              <span className="text-slate-400">@{b.username}</span>
-              <span className="font-bold text-sky-300">picked {b.pick}</span>
-              <span className="text-slate-300">{formatINR(b.stake)}</span>
-            </div>
-          ))}
+          <div className="space-y-1">
+            {data.live_bets.map((b, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-4 text-xs font-mono py-1.5 border-b border-white/5">
+                <span className="text-slate-400 truncate">@{b.username}</span>
+                <span className="font-bold text-sky-300 text-center">picked {b.pick}</span>
+                <span className="text-slate-300 text-right tabular-nums">{formatINR(b.stake)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -44,6 +44,11 @@ export default function DailyBonusCard() {
           <div>
             <div className="text-xs uppercase tracking-widest text-yellow-400 font-bold font-mono inline-flex items-center gap-2">
               <Gift className="w-3.5 h-3.5" /> Daily login bonus
+              {status.vip_multiplier > 1 && (
+                <span className="ml-1 px-1.5 py-0.5 rounded-full text-[9px] bg-yellow-500/15 text-yellow-300 border border-yellow-500/40 normal-case">
+                  {status.vip_tier_name} · {status.vip_multiplier}× VIP
+                </span>
+              )}
             </div>
             <div className="font-heading text-2xl font-black mt-1">
               {status.claimable ? <>Day {day} · <span className="text-yellow-300">+{formatINR(status.next_amount)}</span></> : "Come back tomorrow"}

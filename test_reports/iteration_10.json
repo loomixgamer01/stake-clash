@@ -1,0 +1,32 @@
+{
+  "summary": "Iter 10 testing of CoinClash P0 fixes complete. 13/13 backend tests pass (admin /users/all listing+sort+search+high_winners_only, /users/{id}/flag toggle, daily-bonus VIP multiplier, spin/status free spins (Bronze=1, Silver=2), VIP tier-up reward crediting via _record_wager with idempotency, admin user detail new fields, lottery period engine). Frontend: ColorLottery timer transitioned cleanly (PID C202606260253→C202606260254) with zero stuck-at-0 samples in 50s window; NumberLottery had 2 transitions in 25s with zero stuck-at-0. Live picks render as 3-col grid (x=469/950/1430) on both pages. Admin AllUsersAdmin panel found via data-testid='admin-all-users' with summary card, au-search box, au-high-only toggle, sortable Balance/Deposit/Withdraw/Net P/L/Wagered/W/L columns, 36 user rows, working flag toggle (Auto→Flagged→Auto persisted, USER_FLAG audit logged). DailyBonusCard VIP chip correctly hidden for Bronze (1.0×). TierUpCelebration mounted as global listener in Layout (modal only renders on actual SSE event — backend broadcast verified).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter10.py",
+    "/app/test_reports/pytest/iter10_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "_record_wager correctly awards every tier crossed in a single jump (loop range prev+1..new+1) and persists vip_tier_rewards_claimed list — idempotent on subsequent bets ✓.",
+    "/admin/users/all does in-memory enrichment (per-user money_stats + net_profit + tier) for the entire filtered set before sort+paginate. For O(users) → 10k+ this will become slow. Action: move deposited/withdrawn aggregation into a single $facet pipeline and sort/paginate via Mongo.",
+    "Daily bonus claim uses date_key (IST midnight) for dedup and recomputes vip_multiplier on each claim — correct.",
+    "_ensure_spin_state resets daily counter on new IST day and respects spin_extra_per_day. Tested Bronze=1, Silver=2 ✓.",
+    "ColorLottery / NumberLottery safety-net polling (setTimeout to fire at endsMs+200ms then 800ms poll loop, max 20 polls) is a solid belt-and-braces fix for the stuck-timer bug — verified in 50s capture.",
+    "TierUpCelebration end-to-end UI flow not exercised in this run (would require an actual SSE event for the logged-in user). Code path appears correct: Layout.jsx mounts the listener globally; backend broadcasts 'vip_tier_up' with user_id+tier_name+reward+perks. Suggest a follow-up smoke test by logging in as a fresh user with total_wagered set to 9999 (via admin tool) and placing 1 lottery bet."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter10.py (new)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% on all observed flows"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123",
+  "seed_data_creation": "Module-scoped fresh test user 'TEST_iter10_<hex>' created via /api/auth/register, total_wagered/coins manipulated directly via PyMongo for tier-up + spin tests, then user document + lottery_bets + daily_bonus rows deleted in fixture teardown.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend test file /app/backend/tests/test_iter10.py is the canonical regression suite for the high_winners/VIP/daily-bonus/spin features. Run with: REACT_APP_BACKEND_URL=https://stake-clash-2.preview.emergentagent.com MONGO_URL=mongodb://localhost:27017 DB_NAME=test_database pytest backend/tests/test_iter10.py -v. The fresh_user fixture wraps user under reg.user.id (auth/register returns {user, token}). All previous iter7-9 issues (font-mono, period_id format, mobile bnav) appear resolved or untouched.",
+  "rca_of_the_issue": "Timer-stuck-at-0s bug RCA (already fixed by main agent): The original implementation only refreshed period state when an SSE 'period_open' event arrived. If the WebSocket-style /api/events stream missed a single event (network blip, browser tab throttle), the client never knew the next round had started — secondsLeft stayed at 0. Fix in ColorLottery.jsx & NumberLottery.jsx: a useEffect computes endsMs and schedules a setTimeout to fire at (endsMs - now + 200ms), after which it begins polling /lottery/current every 800ms up to 20 times (16s window) until the period_id changes. This guarantees the UI eventually catches up. Verified: PID transition observed at t=27.4s (color) and t=2.1/17s (number), no '00:00' digit captures across the entire sampling window."
+}
