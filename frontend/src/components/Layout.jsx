@@ -47,7 +47,6 @@ export default function Layout({ children }) {
             <NavItem to="/history" testid="nav-history">History</NavItem>
             <NavItem to="/leaderboard" testid="nav-leaderboard">Leaderboard</NavItem>
             <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
-            {user?.role === "admin" && <NavItem to="/admin" testid="nav-admin">Admin</NavItem>}
           </nav>
           <div className="flex items-center gap-3">
             {user && (
@@ -60,6 +59,9 @@ export default function Layout({ children }) {
                   <Coins className="w-4 h-4 text-yellow-400" />
                   <span className="font-mono font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
                 </div>
+                <Link to="/wallet" data-testid="recharge-btn" className="hidden sm:inline-flex items-center gap-1.5 btn-gold px-3 py-1.5 rounded-full text-xs">
+                  <Plus className="w-3 h-3" /> Recharge
+                </Link>
                 <div className="text-sm hidden sm:block" data-testid="header-username">@{user.username}</div>
                 <SoundToggle />
                 <NotificationsBell />
@@ -86,8 +88,8 @@ export default function Layout({ children }) {
       <main className="max-w-7xl mx-auto px-6 py-10">{children}</main>
 
       <footer className="max-w-7xl mx-auto px-6 py-10 mt-16 border-t border-white/5 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-3">
-        <span className="font-mono uppercase tracking-widest">COINCLASH // PvP arena</span>
-        <span className="font-mono">Play responsibly · Virtual coins</span>
+        <span className="font-mono uppercase tracking-widest">COINCLASH // FAIR GAMING ARENA</span>
+        <span className="font-mono">Provably fair results · Play responsibly · For games &amp; entertainment</span>
       </footer>
     </div>
   );

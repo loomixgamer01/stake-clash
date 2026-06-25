@@ -20,6 +20,7 @@ import Admin from "@/pages/Admin";
 import PlayArena from "@/pages/PlayArena";
 import GamesHub from "@/pages/GamesHub";
 import GamePlay from "@/pages/GamePlay";
+import Lottery from "@/pages/Lottery";
 
 function Protected({ children }) {
   return (
@@ -40,6 +41,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/games" element={<Protected><GamesHub /></Protected>} />
+              <Route path="/games/lottery" element={<Protected><Lottery /></Protected>} />
               <Route path="/games/:gameId" element={<Protected><GamePlay /></Protected>} />
               <Route path="/lobby" element={<Protected><Lobby /></Protected>} />
               <Route path="/create" element={<Protected><CreateBet /></Protected>} />

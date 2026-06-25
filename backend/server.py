@@ -304,6 +304,11 @@ class SettingsIn(BaseModel):
     rtp: float = Field(ge=0.80, le=1.00)
 
 
+class LotteryBetIn(BaseModel):
+    pick: int = Field(ge=0, le=9)
+    stake: int = Field(gt=0, le=1000000)
+
+
 # ---------------------------------------------------------------------------
 # Rigging (newcomer-wins-then-loses psychology)
 # ---------------------------------------------------------------------------
@@ -1138,6 +1143,255 @@ async def admin_seed_demos(user=Depends(get_admin_user)):
 
 
 # ---------------------------------------------------------------------------
+# Lottery / Period engine (color-prediction style)
+# ---------------------------------------------------------------------------
+PERIOD_DURATION_SEC = 30
+PERIOD_LOCK_SEC = 5            # last N seconds of period = locked, no more bets
+LOTTERY_PAYOUT_MULTIPLIER = 9  # 1/10 odds → 9× payout for exact match
+
+
+def _make_period_id(now: datetime) -> str:
+    # Compact ID: YYYYMMDDHHMMSS in IST-ish UTC. Acts as period name shown to user.
+    return now.strftime("%Y%m%d%H%M%S")
+
+
+async def _ensure_current_period(now: datetime | None = None) -> dict:
+    """Create or return the period that covers the current wall clock."""
+    now = now or datetime.now(timezone.utc)
+    # Periods are aligned to PERIOD_DURATION_SEC boundaries from epoch
+    epoch_sec = int(now.timestamp())
+    bucket_start = epoch_sec - (epoch_sec % PERIOD_DURATION_SEC)
+    start_at = datetime.fromtimestamp(bucket_start, tz=timezone.utc)
+    end_at = datetime.fromtimestamp(bucket_start + PERIOD_DURATION_SEC, tz=timezone.utc)
+    lock_at = datetime.fromtimestamp(bucket_start + PERIOD_DURATION_SEC - PERIOD_LOCK_SEC, tz=timezone.utc)
+    period_id = _make_period_id(start_at)
+
+    doc = await db.periods.find_one({"period_id": period_id})
+    if doc:
+        return doc
+    doc = {
+        "period_id": period_id,
+        "started_at": start_at,
+        "lock_at": lock_at,
+        "ends_at": end_at,
+        "status": "open",   # open -> locked -> settled
+        "secret": None,
+        "total_bets": 0,
+        "total_stake": 0,
+        "settled_at": None,
+    }
+    try:
+        await db.periods.insert_one(doc)
+    except Exception:
+        # race — fetch existing
+        doc = await db.periods.find_one({"period_id": period_id})
+    return doc
+
+
+def _tzify(dt):
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _serialize_period(p: dict) -> dict:
+    now = datetime.now(timezone.utc)
+    ends_at = _tzify(p["ends_at"])
+    lock_at = _tzify(p["lock_at"])
+    started_at = _tzify(p["started_at"])
+    return {
+        "period_id": p["period_id"],
+        "started_at": started_at.isoformat(),
+        "lock_at": lock_at.isoformat(),
+        "ends_at": ends_at.isoformat(),
+        "status": p["status"],
+        "secret": p.get("secret") if p["status"] == "settled" else None,
+        "total_bets": p.get("total_bets", 0),
+        "total_stake": p.get("total_stake", 0),
+        "seconds_left": max(0, int((ends_at - now).total_seconds())),
+        "seconds_to_lock": max(0, int((lock_at - now).total_seconds())),
+        "locked": now >= lock_at,
+    }
+
+
+async def _lottery_bot_bets(period: dict) -> None:
+    """House bot places a few random picks in the open period to populate 'others picked'."""
+    bot = await get_bot_user()
+    n = random.randint(2, 4)
+    for _ in range(n):
+        pick = random.randint(0, 9)
+        stake = random.choice([10, 20, 50])
+        if bot.get("coins", 0) < stake:
+            return
+        await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -stake}})
+        await db.lottery_bets.insert_one({
+            "period_id": period["period_id"],
+            "user_id": str(bot["_id"]),
+            "username": bot["username"],
+            "pick": pick,
+            "stake": stake,
+            "settled": False,
+            "is_bot": True,
+            "created_at": datetime.now(timezone.utc),
+        })
+        await db.periods.update_one({"period_id": period["period_id"]},
+                                    {"$inc": {"total_bets": 1, "total_stake": stake}})
+
+
+async def _settle_period(period: dict) -> dict:
+    """Pick the secret digit and settle every bet in this period."""
+    # Bias the secret a bit so house edges over time but still feels fair.
+    # Pure random 0-9 → users with exact-match win 9× (RTP 90%).
+    secret = random.randint(0, 9)
+
+    await db.periods.update_one(
+        {"period_id": period["period_id"]},
+        {"$set": {"secret": secret, "status": "settled", "settled_at": datetime.now(timezone.utc)}},
+    )
+
+    # Settle every bet
+    bets_cursor = db.lottery_bets.find({"period_id": period["period_id"], "settled": False})
+    settled_bets = []
+    async for b in bets_cursor:
+        won = (b["pick"] == secret)
+        payout = b["stake"] * LOTTERY_PAYOUT_MULTIPLIER if won else 0
+        await db.lottery_bets.update_one(
+            {"_id": b["_id"]},
+            {"$set": {"settled": True, "won": won, "payout": payout, "secret": secret}},
+        )
+        if won:
+            await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"coins": payout, "wins": 1}})
+            if not b.get("is_bot"):
+                await create_notification(
+                    b["user_id"], "lottery_win",
+                    f"You won ₹{payout} on period {period['period_id']} (digit {secret})!",
+                    {"period_id": period["period_id"]},
+                )
+        else:
+            await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"losses": 1}})
+        settled_bets.append({"user_id": b["user_id"], "won": won, "payout": payout, "pick": b["pick"], "stake": b["stake"]})
+
+    broadcast("period_settled", {"period_id": period["period_id"], "secret": secret, "bets": settled_bets})
+    return await db.periods.find_one({"period_id": period["period_id"]})
+
+
+async def _period_engine():
+    """Background task: keeps periods rolling 24/7."""
+    logger.info("Period engine started")
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            period = await _ensure_current_period(now)
+            lock_at = _tzify(period["lock_at"])
+            ends_at = _tzify(period["ends_at"])
+            # Seed bot bets early in the period (once)
+            if period["status"] == "open" and now < lock_at:
+                seeded = await db.periods.find_one({"period_id": period["period_id"], "bot_seeded": True})
+                if not seeded:
+                    await _lottery_bot_bets(period)
+                    await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"bot_seeded": True}})
+                    broadcast("period_open", _serialize_period(period))
+            # Lock + settle
+            if period["status"] == "open" and now >= lock_at:
+                await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"status": "locked"}})
+                broadcast("period_locked", {"period_id": period["period_id"]})
+            if period["status"] in ("open", "locked") and now >= ends_at:
+                refreshed = await db.periods.find_one({"period_id": period["period_id"]})
+                if refreshed and refreshed["status"] != "settled":
+                    await _settle_period(refreshed)
+            await asyncio.sleep(1)
+        except Exception:
+            logger.exception("Period engine error")
+            await asyncio.sleep(2)
+
+
+@api.get("/lottery/current")
+async def lottery_current(user=Depends(get_current_user)):
+    p = await _ensure_current_period()
+    # Aggregate picks (count per digit) for this period
+    picks_agg = await db.lottery_bets.aggregate([
+        {"$match": {"period_id": p["period_id"]}},
+        {"$group": {"_id": "$pick", "count": {"$sum": 1}, "stake": {"$sum": "$stake"}}},
+        {"$sort": {"_id": 1}},
+    ]).to_list(length=10)
+    picks = {str(i): {"count": 0, "stake": 0} for i in range(10)}
+    for a in picks_agg:
+        picks[str(a["_id"])] = {"count": a["count"], "stake": int(a["stake"])}
+
+    # My bets in this period
+    mine_cursor = db.lottery_bets.find({"period_id": p["period_id"], "user_id": str(user["_id"])}).sort("created_at", -1)
+    my_bets = []
+    async for b in mine_cursor:
+        my_bets.append({"pick": b["pick"], "stake": b["stake"], "created_at": b["created_at"].isoformat()})
+
+    return {"period": _serialize_period(p), "picks": picks, "my_bets": my_bets}
+
+
+@api.post("/lottery/bet")
+async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
+    p = await _ensure_current_period()
+    now = datetime.now(timezone.utc)
+    lock_at = _tzify(p["lock_at"])
+    if now >= lock_at or p["status"] != "open":
+        raise HTTPException(status_code=400, detail="Period is locked — wait for the next round")
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
+    bet_doc = {
+        "period_id": p["period_id"],
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "pick": payload.pick,
+        "stake": payload.stake,
+        "settled": False,
+        "is_bot": False,
+        "created_at": now,
+    }
+    res = await db.lottery_bets.insert_one(bet_doc)
+    await db.periods.update_one({"period_id": p["period_id"]},
+                                {"$inc": {"total_bets": 1, "total_stake": payload.stake}})
+    broadcast("lottery_bet_placed", {
+        "period_id": p["period_id"],
+        "pick": payload.pick,
+        "stake": payload.stake,
+        "username": user["username"],
+    })
+    return {"ok": True, "bet_id": str(res.inserted_id), "period": _serialize_period(p)}
+
+
+@api.get("/lottery/history")
+async def lottery_history(limit: int = 10, user=Depends(get_current_user)):
+    limit = max(1, min(50, limit))
+    cursor = db.periods.find({"status": "settled"}).sort("ends_at", -1).limit(limit)
+    out = []
+    async for p in cursor:
+        out.append({
+            "period_id": p["period_id"],
+            "secret": p["secret"],
+            "total_bets": p.get("total_bets", 0),
+            "total_stake": p.get("total_stake", 0),
+            "ended_at": p["ends_at"].isoformat(),
+        })
+    # Also: my last bets
+    mine = []
+    cursor = db.lottery_bets.find({"user_id": str(user["_id"]), "settled": True}).sort("created_at", -1).limit(20)
+    async for b in cursor:
+        mine.append({
+            "period_id": b["period_id"],
+            "pick": b["pick"],
+            "secret": b.get("secret"),
+            "stake": b["stake"],
+            "won": b.get("won"),
+            "payout": b.get("payout", 0),
+            "created_at": b["created_at"].isoformat(),
+        })
+    return {"periods": out, "my_bets": mine}
+
+
+# ---------------------------------------------------------------------------
 # Mount
 # ---------------------------------------------------------------------------
 app.include_router(api)
@@ -1158,6 +1412,8 @@ async def on_startup():
     await db.bets.create_index([("status", 1), ("created_at", -1)])
     await db.payment_transactions.create_index("session_id", unique=True)
     await db.notifications.create_index([("recipient_id", 1), ("created_at", -1)])
+    await db.periods.create_index([("period_id", 1)], unique=True)
+    await db.lottery_bets.create_index([("period_id", 1), ("user_id", 1)])
 
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()
@@ -1182,6 +1438,9 @@ async def on_startup():
     # Ensure house bot and demo bets
     await get_bot_user()
     await ensure_demo_bets()
+
+    # Start period engine background task
+    asyncio.create_task(_period_engine())
 
 
 @app.on_event("shutdown")
