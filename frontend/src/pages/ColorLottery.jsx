@@ -88,7 +88,7 @@ export default function ColorLottery() {
     if (ev.type === "period_settled" && ev.payload.game === "color") {
       setRecentResult({ period_id: ev.payload.period_id, secret: ev.payload.secret });
       load(); loadHistory(); refresh();
-      setTimeout(() => setRecentResult(null), 4500);
+      setTimeout(() => setRecentResult(null), 2000);
     }
   });
 
@@ -143,6 +143,36 @@ export default function ColorLottery() {
       {/* Period header */}
       <div className="card-surface rounded-2xl p-6 mb-6 relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-44 h-44 bg-violet-500/15 blur-3xl rounded-full" />
+
+        {/* Inline result splash inside the prediction box */}
+        <AnimatePresence>
+          {recentResult && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.25 }}
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm rounded-2xl"
+              data-testid="color-result-splash"
+            >
+              <div className="text-[10px] uppercase tracking-[0.4em] text-slate-400 mb-2">{recentResult.period_id}</div>
+              <div
+                className="font-heading font-black text-6xl sm:text-7xl w-24 h-24 rounded-full flex items-center justify-center"
+                style={{
+                  background: DIGIT_COLOR(recentResult.secret) === "violet"
+                    ? `linear-gradient(135deg, ${COLOR_HEX.red}, ${COLOR_HEX.violet})`
+                    : COLOR_HEX[DIGIT_COLOR(recentResult.secret)],
+                  color: "white",
+                  boxShadow: "0 18px 50px rgba(0,0,0,0.55)",
+                }}
+              >
+                {recentResult.secret}
+              </div>
+              <div className="text-slate-300 mt-2 text-xs uppercase tracking-widest">winning number</div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
           <div>
             <div className="text-xs uppercase tracking-widest text-slate-500">Period</div>
@@ -363,35 +393,7 @@ export default function ColorLottery() {
         )}
       </AnimatePresence>
 
-      {/* Result splash */}
-      <AnimatePresence>
-        {recentResult && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur"
-            data-testid="color-result-splash"
-          >
-            <div className="text-center">
-              <div className="text-xs uppercase tracking-[0.4em] text-slate-400 font-mono mb-3">{recentResult.period_id}</div>
-              <div
-                className="font-heading font-black text-9xl mx-auto w-44 h-44 rounded-full flex items-center justify-center"
-                style={{
-                  background: DIGIT_COLOR(recentResult.secret) === "violet"
-                    ? `linear-gradient(135deg, ${COLOR_HEX.red}, ${COLOR_HEX.violet})`
-                    : COLOR_HEX[DIGIT_COLOR(recentResult.secret)],
-                  color: "white",
-                  boxShadow: "0 30px 80px rgba(0,0,0,0.6)",
-                }}
-              >
-                {recentResult.secret}
-              </div>
-              <div className="text-slate-300 mt-4 text-sm uppercase tracking-widest">winning number</div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Result splash is shown inline inside the period card above */}
     </div>
   );
 }

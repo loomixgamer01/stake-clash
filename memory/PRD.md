@@ -77,6 +77,24 @@
 - **Removed `rtp` leak** from `/api/bets/quickplay` and bet payloads — UI scrubbed of all RTP / rigging vocabulary. Admin panel renamed "RTP" → "Payout factor". Admin link no longer in public nav.
 - All endpoints accept `game=color|number` query param: `GET /api/lottery/current`, `POST /api/lottery/bet`, `GET /api/lottery/history`.
 
+### Iteration 8–9 additions (Feb 2026)
+- **Referral system (3 levels)**: every user gets an 8-hex referral code. Register accepts `referral_code`, auto-resolves L1/L2/L3 chain. URL prefill via `/register?ref=CODE`.
+- **Commission ledger**: every bet (quickplay + lottery) generates 3 upline ledger entries at 0.6% / 0.2% / 0.08%. Stored with `amount_float` for sub-rupee accuracy.
+- **Midnight scheduler** (00:00 IST): aggregates each user's pending ledger entries, credits `coins`, marks credited. Admin "Credit pending now" endpoint for manual trigger.
+- **Promotions tab** `/promotions`: hero with code/share link, 4 stat cards, 3 tabs (Recent / Team / Daily earnings).
+- **Daily bonus** (7-day ladder ₹5→500): `/games` shows card with ladder + claim. Streak resets to 1 if a day is missed.
+- **Friends + private 1v1 challenges**: `/friends` page with add-by-username, accept/reject, online indicator, and challenge modal (game + stake) that creates a private bet and notifies the friend.
+- **Admin invite tree browser**: search any user → see their L1/L2/L3 members with bets / wagered. Plus manual "credit pending commissions now".
+- **Manual payment gateway (multi-channel)**:
+  - Admin creates payment channels (Manual UPI / Razorpay placeholder / Stripe / Custom). Each channel has QR URL, UPI ID, account name, min/max, fixed-amount chips, instructions, enabled toggle.
+  - User Wallet → "Manual Recharge" tab → pick channel → see QR + UPI + copy → enter amount → submit UTR → status pending.
+  - Admin "Manual recharge approvals" panel with tabs (pending/approved/rejected/all) and one-click Approve / Reject (with reason). Approve credits `coins` instantly and notifies the user.
+  - Default "Manual Recharge" channel auto-seeded on first boot.
+- **UI/UX polish (Iter 9)**:
+  - Period ID redesigned: `C202606250001` style with 4-digit sequence resetting at 00:00 IST every day.
+  - Winning result no longer takes over the whole screen — shows inline inside the period card for 2 seconds, then auto-clears.
+  - Removed monospace font globally — `.font-mono` now uses Inter with tabular numerals, matching the modern Wingo-style look.
+
 ## Backlog (P1)
 - Realtime updates (websocket / SSE) for new bets in lobby
 - Coin flip animation (3D framer-motion) and number count-up

@@ -1267,6 +1267,9 @@ LOTTERY_GAMES = {
     "number": {"duration": 15, "lock": 5},
 }
 
+# IST (UTC+5:30) — period IDs reset at 00:00 IST every day
+IST = timezone(timedelta(hours=5, minutes=30))
+
 # Color groupings (classic Wingo-style)
 COLOR_RED    = {2, 4, 6, 8}
 COLOR_GREEN  = {1, 3, 7, 9}
@@ -1322,9 +1325,19 @@ def _validate_pick(game: str, pick: str) -> str:
     raise HTTPException(status_code=400, detail="Unknown game")
 
 
-def _make_period_id(now: datetime, game: str) -> str:
+def _make_period_id(start_at: datetime, game: str) -> str:
+    """
+    Period ID = <prefix><YYYYMMDD><4-digit sequence>.
+    Sequence resets to 0001 at 00:00:00 IST every day.
+    Color (30s) goes 0001..2880 across a day; Number (15s) goes 0001..5760.
+    """
     prefix = "C" if game == "color" else "N"
-    return prefix + now.strftime("%Y%m%d%H%M%S")
+    cfg = LOTTERY_GAMES[game]
+    start_ist = start_at.astimezone(IST)
+    midnight_ist = start_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+    seconds_into_day = int((start_ist - midnight_ist).total_seconds())
+    seq = (seconds_into_day // cfg["duration"]) + 1
+    return f"{prefix}{start_ist.strftime('%Y%m%d')}{seq:04d}"
 
 
 async def _ensure_current_period(game: str, now: datetime | None = None) -> dict:
@@ -1631,7 +1644,6 @@ async def lottery_history(game: str = "color", limit: int = 20, user=Depends(get
 # Referral & Commission system (3-level: 0.6% / 0.2% / 0.08%)
 # ---------------------------------------------------------------------------
 COMMISSION_RATES = {1: 0.006, 2: 0.002, 3: 0.0008}
-IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _date_key(dt: datetime | None = None) -> str:
