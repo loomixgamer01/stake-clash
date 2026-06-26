@@ -35,9 +35,9 @@ export default function FloatingSupport() {
   const hours = cfg.support_hours || "24/7";
 
   return (
-    <div className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-[55] flex flex-col items-end gap-3" data-testid="floating-support">
+    <div className="fixed bottom-28 right-3 sm:bottom-6 sm:right-6 z-[45] flex flex-col items-end gap-3" data-testid="floating-support">
       {open && (
-        <div className="card-surface rounded-2xl p-4 w-72 shadow-2xl border border-yellow-500/30 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="floating-support-panel">
+        <div className="card-surface rounded-2xl p-4 w-[260px] sm:w-72 shadow-2xl border border-yellow-500/30 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="floating-support-panel">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-400 font-bold">// support</div>

@@ -21,9 +21,9 @@ function CopyField({ value, testid }) {
   };
   return (
     <button onClick={copy} data-testid={testid}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-black/40 border border-yellow-500/30 font-mono text-sm hover:bg-black/60 transition-colors">
-      <span className="text-yellow-300">{value}</span>
-      {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-slate-400" />}
+            className="flex items-center gap-2 px-3 py-2 rounded-md bg-black/40 border border-yellow-500/30 font-mono text-xs sm:text-sm hover:bg-black/60 transition-colors w-full sm:w-auto sm:max-w-[260px] min-w-0 overflow-hidden">
+      <span className="text-yellow-300 truncate flex-1 text-left">{value}</span>
+      {copied ? <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" /> : <Copy className="w-4 h-4 text-slate-400 flex-shrink-0" />}
     </button>
   );
 }
@@ -89,10 +89,10 @@ export default function Promotions() {
         className="card-surface rounded-2xl p-6 md:p-8 mb-6 relative overflow-hidden">
         <div className="absolute -top-20 -right-20 w-72 h-72 bg-yellow-500/20 blur-3xl rounded-full" />
         <div className="relative z-10 grid md:grid-cols-2 gap-6 items-center">
-          <div>
+          <div className="min-w-0">
             <div className="text-xs uppercase tracking-widest text-slate-400">Your referral code</div>
-            <div className="font-heading text-5xl font-black mt-1 text-yellow-300 tracking-widest" data-testid="my-referral-code">{code}</div>
-            <div className="flex flex-wrap gap-2 mt-4">
+            <div className="font-heading text-3xl sm:text-5xl font-black mt-1 text-yellow-300 tracking-wider sm:tracking-widest break-all" data-testid="my-referral-code">{code}</div>
+            <div className="flex flex-wrap gap-2 mt-4 max-w-full">
               <CopyField value={code} testid="copy-code-btn" />
               <CopyField value={shareUrl} testid="copy-link-btn" />
               <button onClick={shareNative} data-testid="share-btn" className="inline-flex items-center gap-2 px-3 py-2 rounded-md btn-gold text-xs">
@@ -100,10 +100,10 @@ export default function Promotions() {
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <RateCard label="Direct (L1)" rate="0.6%" hint="A→B plays" />
-            <RateCard label="Sub-team (L2)" rate="0.2%" hint="B→C plays" />
-            <RateCard label="L3" rate="0.08%" hint="C→D plays" />
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
+            <RateCard label="L1 · Direct" rate="0.6%" hint="A→B" />
+            <RateCard label="L2 · Sub" rate="0.2%" hint="B→C" />
+            <RateCard label="L3 · Tail" rate="0.08%" hint="C→D" />
           </div>
         </div>
       </motion.div>
@@ -227,10 +227,10 @@ export default function Promotions() {
 
 function RateCard({ label, rate, hint }) {
   return (
-    <div className="rounded-xl border border-white/10 p-4 text-center bg-black/30">
-      <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">{label}</div>
-      <div className="font-heading text-3xl font-black text-yellow-300 mt-1">{rate}</div>
-      <div className="text-[10px] font-mono text-slate-500 mt-1">{hint}</div>
+    <div className="rounded-xl border border-white/10 p-2 sm:p-4 text-center bg-black/30 min-w-0 overflow-hidden">
+      <div className="text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest text-slate-500 font-mono truncate">{label}</div>
+      <div className="font-heading text-xl sm:text-3xl font-black text-yellow-300 mt-1">{rate}</div>
+      <div className="text-[9px] sm:text-[10px] font-mono text-slate-500 mt-1 truncate">{hint}</div>
     </div>
   );
 }

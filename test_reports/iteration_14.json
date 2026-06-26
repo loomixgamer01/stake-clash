@@ -1,0 +1,41 @@
+{
+  "summary": "Iter 14 — Tested all backend endpoints (Email Settings with Resend/SMTP, Manager Commission, Manager flows, Forgot Password) + frontend mobile overflow on Color/Number/Promotions + Admin Settings page on desktop. 16/16 backend pytest pass (test_iter14.py). End-to-end manager commission flow verified: registered TEST manager under root ref 000000009, admin promoted to manager, downline registered with manager's referral code, downline submitted ₹200 manual recharge, manager approved via /api/manager/recharges/{id}/approve → manager wallet credited +₹7 (3.5% of 200), db.manager_earnings entry created, /manager/earnings shows the row. EmailSettingsIn correctly persists provider='resend' + resend_api_key, GET blanks it but sets resend_api_key_set=true. SMTP missing host/user returns 400. ManagerCommission validation: percent>20 or <0 → 422; valid 3.5 persists; disabled=false persists. /manager/earnings unauth → 401; admin sees all rows. Admin approving via /manager/recharges does NOT credit commission (commission_credited=0) — only non-root managers earn. Forgot-password unknown email → 200 ok (no enumeration). Mobile (390x844): documentElement.scrollWidth == clientWidth on /games/color, /games/number, /promotions — NO horizontal overflow. Visual screenshots confirm 'Color Prediction' / 'Lucky Number' titles fit, the small label '// 30 SECOND ROUND · PROVABLY FAIR' fits cleanly, referral code displays at proper size (~text-3xl), URL CopyField truncates with truncate class, rate cards (L1·DIRECT/L2·SUB/L3·TAIL) render in a row. Floating support widget (headset) bottom-right and SPIN button center-bottom do NOT overlap visually. Desktop admin /admin Settings tab shows all 3 cards (Email notifications with Resend(HTTP) toggled by default + SMTP tab toggle, Customer support contacts, Manager commission with percent number input + Enabled checkbox + Save). Resend tab shows 'RESEND API KEY · stored' badge (key persisted from backend test), from_addr=test@coinclash.io, from_name=CoinClash Test. NOTE on Number Lottery: in the rendered page the small label reads '// VS HOUSE' rather than '// 15 SECOND ROUND · 9× PAYOUT' as the spec mentions — main agent should verify if this is intentional or a missed copy update in NumberLottery.jsx.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/games/number (mobile 390x844)", "issues": ["Header small label renders as '// VS HOUSE' instead of '// 15 SECOND ROUND · 9× PAYOUT' as described in the test spec — confirm whether NumberLottery.jsx should match the spec text or whether 'VS HOUSE' is the desired label."]},
+      {"screen": "/promotions (mobile 390x844)", "issues": ["The 3 rate cards (L1·DIRECT, L2·SUB, L3·TAIL) sit in a horizontal row inside a container; in the screenshot the right edge of the L3·TAIL card visibly clips at the viewport right edge (text '0.08%' is partially visible). The page itself does NOT horizontal-scroll (scrollWidth==clientWidth) so it's a child-overflow clipped by parent — consider flex-wrap on mobile or reducing inner padding so L3 fits fully."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter14.py",
+    "/app/test_reports/pytest/iter14_results.xml"
+  ],
+  "action_items": [
+    "Verify /games/number header label copy in NumberLottery.jsx (spec said '15 SECOND ROUND · 9× PAYOUT', rendered shows '// VS HOUSE'). Either update the spec line in the testing brief or update the component.",
+    "On /promotions mobile, consider flex-wrap or smaller padding so the 3rd rate card (L3·TAIL) fully fits within viewport — currently visually clipped at right edge though no horizontal page scroll.",
+    "MOCKED: Resend email delivery is wired but cannot actually send unless admin enters a real re_... API key (frontend UI/API both working; just no live key)."
+  ],
+  "critical_code_review_comments": [
+    "_credit_recharge_approval correctly guards manager commission with reviewer.role=='manager' AND not is_root_manager AND referral_code != '000000009' — verified via end-to-end test that admin reviewer earns 0 commission.",
+    "EmailSettingsIn.put preserves existing resend_api_key when submitted blank (verified) — UX-friendly, won't wipe key on partial form save.",
+    "ManagerCommissionIn Field(ge=0.0, le=20.0) gives proper 422 — backend boundary validation correct.",
+    "/manager/earnings respects role: manager-scoped query, admin-wide query — verified.",
+    "/manager/recharges/{id}/approve uses _ensure_manager_can_decide which checks _team_user_ids_of with max_depth=5 — out-of-team users correctly raise 403.",
+    "Forgot-password IP throttle now uses db.password_reset_ip_log on EVERY request (existent or not) — fixes the iter13 enumeration concern. Verified unknown email returns 200 and is counted in the IP log."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter14.py (new)"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "95% — 2 minor design observations on mobile copy/layout, no functional bugs"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123 (verified). Created TEST_dl_*, TEST_mgr_*, TEST_team_* users + 2 TEST manual_payments + 1 manager_earnings entry during pytest run.",
+  "seed_data_creation": "Test data prefixed with TEST_; settings.manager_commission left at {enabled:true, percent:2.0} (restored at end of test_put_disabled_persists); email_settings ends with provider='resend' + stored API key 're_test_iter14_dummykey' (NOT a real Resend key — admin must replace before email actually sends).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_iter14.py covers Email Settings (Resend+SMTP validation), Manager Commission CRUD + boundary 422, Manager Earnings auth/scope, Manager Recharge flow (admin path + role guard + end-to-end commission credit). Run with REACT_APP_BACKEND_URL set. The e2e manager commission test (TestManagerCommissionEarning) registers fresh users each run so it's idempotent. Backend session left email_settings.provider='resend' with dummy key 're_test_iter14_dummykey' — main agent / next test may want to reset to real key or back to smtp via the admin UI."
+}

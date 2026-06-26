@@ -519,16 +519,21 @@ class StripeKeyIn(BaseModel):
     stripe_api_key: str = Field(min_length=8, max_length=400)
 
 
-# Email settings
+# Email settings — supports two providers: SMTP and Resend (HTTP API)
 class EmailSettingsIn(BaseModel):
     enabled: bool = True
-    smtp_host: str = Field(min_length=1, max_length=200)
+    provider: Literal["smtp", "resend"] = "smtp"
+    # SMTP fields (used when provider == "smtp")
+    smtp_host: str = Field(default="", max_length=200)
     smtp_port: int = Field(default=587, ge=1, le=65535)
-    smtp_user: str = Field(min_length=1, max_length=200)
-    smtp_pass: str = Field(min_length=1, max_length=300)
+    smtp_user: str = Field(default="", max_length=200)
+    smtp_pass: str = Field(default="", max_length=300)
+    use_tls: bool = True
+    # Resend fields (used when provider == "resend")
+    resend_api_key: str = Field(default="", max_length=200)
+    # Shared
     from_addr: str = Field(min_length=3, max_length=200)
     from_name: str = Field(default="CoinClash", max_length=80)
-    use_tls: bool = True
 
 
 class EmailTestIn(BaseModel):
@@ -3324,10 +3329,12 @@ async def admin_list_manual_payments(status: str = "pending", limit: int = 100, 
     return {"items": items, "counts": counts}
 
 
-@api.post("/admin/payments/manual/{payment_id}/approve")
-async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
-                                       request: Request = None,
-                                       admin=Depends(get_admin_user)):
+async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str | None, ip: str | None) -> dict:
+    """Shared logic for approving a manual recharge. Used by both admin and manager
+    endpoints. If reviewer is a manager, the configured commission percent is
+    credited to the manager's wallet as a separate ledger entry.
+    Returns: {"ok": True, "bonus_credited": int, "commission_credited": int}
+    """
     try:
         oid = ObjectId(payment_id)
     except Exception:
@@ -3337,7 +3344,6 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
         raise HTTPException(status_code=404, detail="Payment not found")
     if p["status"] != "pending":
         raise HTTPException(status_code=400, detail=f"Already {p['status']}")
-    # Credit user
     try:
         uid = ObjectId(p["user_id"])
     except Exception:
@@ -3350,13 +3356,12 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
     if (deposited_user
             and not deposited_user.get("first_deposit_bonus_received")
             and not deposited_user.get("first_deposit_bonus_expired")):
-        # check expiry timestamp too
         exp = deposited_user.get("first_deposit_bonus_expires_at")
         if exp and isinstance(exp, datetime):
             exp = exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)
             if datetime.now(timezone.utc) >= exp:
                 await db.users.update_one({"_id": uid}, {"$set": {"first_deposit_bonus_expired": True}})
-                exp = None  # mark as expired for this run
+                exp = None
         if exp:
             cfg = await get_first_deposit_bonus()
             if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
@@ -3372,20 +3377,51 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
                         {"amount": bonus_credited, "percent": cfg["percent"]},
                     )
 
+    # Manager commission (only if reviewer is a non-root manager)
+    commission_credited = 0
+    if (reviewer.get("role") == "manager"
+            and not reviewer.get("is_root_manager")
+            and reviewer.get("referral_code") != "000000009"):
+        try:
+            mc_cfg = await get_manager_commission()
+            if mc_cfg.get("enabled") and mc_cfg.get("percent", 0) > 0:
+                commission_credited = int(round(int(p["amount"]) * float(mc_cfg["percent"]) / 100.0))
+                if commission_credited > 0:
+                    await db.users.update_one({"_id": reviewer["_id"]}, {"$inc": {"coins": commission_credited}})
+                    await db.manager_earnings.insert_one({
+                        "manager_id": str(reviewer["_id"]),
+                        "manager_username": reviewer.get("username"),
+                        "payment_id": str(oid),
+                        "team_user_id": p["user_id"],
+                        "team_username": p.get("username"),
+                        "recharge_amount": int(p["amount"]),
+                        "percent": float(mc_cfg["percent"]),
+                        "commission": commission_credited,
+                        "created_at": datetime.now(timezone.utc),
+                    })
+                    await create_notification(
+                        str(reviewer["_id"]), "manager_commission",
+                        f"💼 Manager commission: +₹{commission_credited} ({mc_cfg['percent']}% on ₹{p['amount']} from @{p.get('username')})",
+                        {"amount": commission_credited, "from_user": p.get("username"), "percent": mc_cfg["percent"]},
+                    )
+        except Exception:
+            logger.exception("manager commission failed")
+
     await db.manual_payments.update_one({"_id": oid}, {"$set": {
         "status": "approved",
-        "reviewer_id": str(admin["_id"]),
-        "reviewer_username": admin["username"],
+        "reviewer_id": str(reviewer["_id"]),
+        "reviewer_username": reviewer["username"],
+        "reviewer_role": reviewer.get("role", "admin"),
         "reviewed_at": datetime.now(timezone.utc),
-        "review_note": (payload.note if payload else None),
+        "review_note": note,
         "first_deposit_bonus_credited": bonus_credited,
+        "manager_commission_credited": commission_credited,
     }})
     await create_notification(
         p["user_id"], "recharge_approved",
         f"Your ₹{p['amount']} recharge was approved!" + (f" Plus ₹{bonus_credited} first-deposit bonus 🎁" if bonus_credited else ""),
         {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "bonus": bonus_credited},
     )
-    # Email
     if deposited_user and deposited_user.get("email"):
         asyncio.create_task(send_email(
             deposited_user["email"],
@@ -3399,15 +3435,25 @@ async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDe
                 "/games",
             ),
         ))
-    # Qualified referral reward for inviter
     if deposited_user:
         try:
             await _award_qualified_referral(deposited_user, int(p["amount"]))
         except Exception:
             logger.exception("award qualified referral failed")
-    await _audit_log(admin, "recharge_approve", {"payment_id": payment_id, "amount": p["amount"], "user_id": p["user_id"], "bonus": bonus_credited},
-                     ip=(request.client.host if request and request.client else None))
-    return {"ok": True, "bonus_credited": bonus_credited}
+    await _audit_log(reviewer, "recharge_approve", {
+        "payment_id": payment_id, "amount": p["amount"], "user_id": p["user_id"],
+        "bonus": bonus_credited, "manager_commission": commission_credited,
+    }, ip=ip)
+    return {"ok": True, "bonus_credited": bonus_credited, "commission_credited": commission_credited}
+
+
+@api.post("/admin/payments/manual/{payment_id}/approve")
+async def admin_approve_manual_payment(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                       request: Request = None,
+                                       admin=Depends(get_admin_user)):
+    note = payload.note if payload else None
+    ip = request.client.host if request and request.client else None
+    return await _credit_recharge_approval(admin, payment_id, note, ip)
 
 
 @api.post("/admin/payments/manual/{payment_id}/reject")
@@ -4368,9 +4414,10 @@ async def _record_wager(user_id: str, amount: int, *, game: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
-# Email notifications (SMTP)
+# Email notifications (SMTP + Resend)
 # ---------------------------------------------------------------------------
 import aiosmtplib
+import resend as _resend
 from email.message import EmailMessage
 
 
@@ -4385,10 +4432,31 @@ async def set_email_settings(v: dict) -> None:
     await db.settings.update_one({"_id": "email"}, {"$set": {"value": v}}, upsert=True)
 
 
-async def send_email(to: str, subject: str, body_text: str, body_html: str | None = None) -> bool:
-    cfg = await get_email_settings()
-    if not cfg or not cfg.get("enabled"):
+async def _send_via_resend(cfg: dict, to: str, subject: str, body_text: str, body_html: str | None) -> bool:
+    api_key = (cfg.get("resend_api_key") or "").strip()
+    if not api_key:
+        logger.warning("resend: api_key not configured")
         return False
+    _resend.api_key = api_key
+    params: dict = {
+        "from": f"{cfg.get('from_name', 'CoinClash')} <{cfg['from_addr']}>",
+        "to": [to],
+        "subject": subject,
+        "text": body_text,
+    }
+    if body_html:
+        params["html"] = body_html
+    try:
+        # Resend SDK is sync — run in thread to keep event loop free
+        res = await asyncio.to_thread(_resend.Emails.send, params)
+        logger.info("resend email sent to=%s id=%s", to, (res or {}).get("id"))
+        return True
+    except Exception:
+        logger.exception("Resend send failed to %s", to)
+        return False
+
+
+async def _send_via_smtp(cfg: dict, to: str, subject: str, body_text: str, body_html: str | None) -> bool:
     msg = EmailMessage()
     msg["From"] = f"{cfg.get('from_name', 'CoinClash')} <{cfg['from_addr']}>"
     msg["To"] = to
@@ -4408,8 +4476,18 @@ async def send_email(to: str, subject: str, body_text: str, body_html: str | Non
         )
         return True
     except Exception:
-        logger.exception("Email send failed to %s", to)
+        logger.exception("SMTP send failed to %s", to)
         return False
+
+
+async def send_email(to: str, subject: str, body_text: str, body_html: str | None = None) -> bool:
+    cfg = await get_email_settings()
+    if not cfg or not cfg.get("enabled"):
+        return False
+    provider = (cfg.get("provider") or "smtp").lower()
+    if provider == "resend":
+        return await _send_via_resend(cfg, to, subject, body_text, body_html)
+    return await _send_via_smtp(cfg, to, subject, body_text, body_html)
 
 
 def _email_html(title: str, body: str, cta_text: str | None = None, cta_url: str | None = None) -> str:
@@ -4430,19 +4508,42 @@ def _email_html(title: str, body: str, cta_text: str | None = None, cta_url: str
 async def admin_get_email_settings(admin=Depends(get_admin_user)):
     cfg = await get_email_settings()
     if not cfg:
-        return {"enabled": False, "smtp_host": "", "smtp_port": 587, "smtp_user": "", "smtp_pass_set": False, "from_addr": "", "from_name": "CoinClash", "use_tls": True}
-    return {**cfg, "smtp_pass_set": bool(cfg.get("smtp_pass")), "smtp_pass": ""}
+        return {
+            "enabled": False, "provider": "smtp",
+            "smtp_host": "", "smtp_port": 587, "smtp_user": "",
+            "smtp_pass_set": False, "use_tls": True,
+            "resend_api_key_set": False,
+            "from_addr": "", "from_name": "CoinClash",
+        }
+    return {
+        **cfg,
+        "smtp_pass_set": bool(cfg.get("smtp_pass")),
+        "smtp_pass": "",
+        "resend_api_key_set": bool(cfg.get("resend_api_key")),
+        "resend_api_key": "",
+    }
 
 
 @api.put("/admin/email-settings")
 async def admin_set_email_settings(payload: EmailSettingsIn, admin=Depends(get_admin_user)):
-    # Preserve existing password if user submits blank
+    # Preserve existing secrets if user submits blank (so they don't get wiped on partial saves)
     current = await get_email_settings() or {}
+    provider = (payload.provider or "smtp").lower()
     new_pass = payload.smtp_pass.strip() or current.get("smtp_pass", "")
-    if not new_pass:
-        raise HTTPException(status_code=400, detail="SMTP password required")
+    new_key = payload.resend_api_key.strip() or current.get("resend_api_key", "")
+    if provider == "smtp":
+        if not payload.smtp_host.strip():
+            raise HTTPException(status_code=400, detail="SMTP host required")
+        if not payload.smtp_user.strip():
+            raise HTTPException(status_code=400, detail="SMTP user required")
+        if not new_pass:
+            raise HTTPException(status_code=400, detail="SMTP password required")
+    else:  # resend
+        if not new_key:
+            raise HTTPException(status_code=400, detail="Resend API key required")
     cfg = payload.model_dump()
     cfg["smtp_pass"] = new_pass
+    cfg["resend_api_key"] = new_key
     await set_email_settings(cfg)
     return {"ok": True}
 
@@ -4450,10 +4551,10 @@ async def admin_set_email_settings(payload: EmailSettingsIn, admin=Depends(get_a
 @api.post("/admin/email-test")
 async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
     ok = await send_email(payload.to, "CoinClash test email",
-                          "If you received this, SMTP is configured correctly.",
-                          _email_html("SMTP works ✅", "If you received this, your SMTP settings are configured correctly."))
+                          "If you received this, your email provider is configured correctly.",
+                          _email_html("Email works", "If you received this, your email provider is configured correctly."))
     if not ok:
-        raise HTTPException(status_code=400, detail="Send failed — check SMTP settings and logs")
+        raise HTTPException(status_code=400, detail="Send failed — check provider settings and server logs")
     return {"ok": True}
 
 
@@ -4980,6 +5081,200 @@ async def manager_withdrawals(status: Optional[str] = None, user=Depends(get_man
             "submitted_at": (w.get("submitted_at").isoformat() if isinstance(w.get("submitted_at"), datetime) else w.get("submitted_at")),
         })
     return {"rows": rows, "count": len(rows)}
+
+
+# Manager commission settings & approve/reject endpoints
+async def get_manager_commission() -> dict:
+    """Returns: {enabled: bool, percent: float}. Defaults: enabled=True, percent=2.0."""
+    doc = await db.settings.find_one({"_id": "manager_commission"})
+    if not doc or not doc.get("value"):
+        return {"enabled": True, "percent": 2.0}
+    v = doc["value"]
+    return {
+        "enabled": bool(v.get("enabled", True)),
+        "percent": float(v.get("percent", 2.0)),
+    }
+
+
+class ManagerCommissionIn(BaseModel):
+    enabled: bool = True
+    percent: float = Field(ge=0.0, le=20.0)
+
+
+@api.get("/admin/manager-commission")
+async def admin_get_manager_commission(admin=Depends(get_admin_user)):
+    return await get_manager_commission()
+
+
+@api.put("/admin/manager-commission")
+async def admin_set_manager_commission(payload: ManagerCommissionIn, admin=Depends(get_admin_user)):
+    await db.settings.update_one(
+        {"_id": "manager_commission"},
+        {"$set": {"value": {"enabled": payload.enabled, "percent": float(payload.percent)}}},
+        upsert=True,
+    )
+    return {"ok": True}
+
+
+async def _ensure_manager_can_decide(reviewer: dict, target_user_id: str) -> None:
+    """Manager may only act on team members. Admin always allowed."""
+    if reviewer.get("role") == "admin":
+        return
+    team = await _team_user_ids_of(str(reviewer["_id"]))
+    if target_user_id not in team:
+        raise HTTPException(status_code=403, detail="This user is not in your team")
+
+
+@api.post("/manager/recharges/{payment_id}/approve")
+async def manager_approve_recharge(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                   request: Request = None,
+                                   user=Depends(get_manager_or_admin)):
+    try:
+        oid = ObjectId(payment_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    p = await db.manual_payments.find_one({"_id": oid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    await _ensure_manager_can_decide(user, p.get("user_id", ""))
+    note = payload.note if payload else None
+    ip = request.client.host if request and request.client else None
+    return await _credit_recharge_approval(user, payment_id, note, ip)
+
+
+@api.post("/manager/recharges/{payment_id}/reject")
+async def manager_reject_recharge(payment_id: str, payload: ManualPaymentDecisionIn | None = None,
+                                  user=Depends(get_manager_or_admin)):
+    try:
+        oid = ObjectId(payment_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    p = await db.manual_payments.find_one({"_id": oid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if p["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {p['status']}")
+    await _ensure_manager_can_decide(user, p.get("user_id", ""))
+    note = payload.note if payload else None
+    await db.manual_payments.update_one({"_id": oid}, {"$set": {
+        "status": "rejected",
+        "reviewer_id": str(user["_id"]),
+        "reviewer_username": user["username"],
+        "reviewer_role": user.get("role", "admin"),
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": note,
+    }})
+    await create_notification(
+        p["user_id"], "recharge_rejected",
+        f"Your ₹{p['amount']} recharge was rejected. Reason: {note or 'check UTR'}",
+        {"amount": p["amount"], "reason": note},
+    )
+    return {"ok": True}
+
+
+@api.post("/manager/withdrawals/{withdrawal_id}/approve")
+async def manager_approve_withdrawal(withdrawal_id: str, payload: WithdrawalDecisionIn | None = None,
+                                     request: Request = None,
+                                     user=Depends(get_manager_or_admin)):
+    try:
+        oid = ObjectId(withdrawal_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Not found")
+    w = await db.withdrawals.find_one({"_id": oid})
+    if not w:
+        raise HTTPException(status_code=404, detail="Not found")
+    if w["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {w['status']}")
+    await _ensure_manager_can_decide(user, w.get("user_id", ""))
+    await db.withdrawals.update_one({"_id": oid}, {"$set": {
+        "status": "approved",
+        "reviewer_id": str(user["_id"]),
+        "reviewer_username": user["username"],
+        "reviewer_role": user.get("role", "admin"),
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": (payload.note if payload else None),
+        "paid_utr": (payload.paid_utr if payload else None),
+    }})
+    await create_notification(
+        w["user_id"], "withdrawal_approved",
+        f"Your ₹{w['amount']} withdrawal was paid! UTR: {(payload.paid_utr if payload else '—')}",
+        {"amount": w["amount"], "upi_id": w["upi_id"]},
+    )
+    try:
+        target_user = await db.users.find_one({"_id": ObjectId(w["user_id"])})
+        if target_user and target_user.get("email"):
+            utr = (payload.paid_utr if payload else None) or "—"
+            asyncio.create_task(send_email(
+                target_user["email"],
+                "Your withdrawal was paid 💸",
+                f"Your ₹{w['amount']} withdrawal to {w['upi_id']} has been paid. UTR: {utr}",
+                _email_html(
+                    "Withdrawal paid 💸",
+                    f"Hey @{target_user.get('username')}, your <b>₹{w['amount']:,}</b> withdrawal has been paid.<br/><br/>UTR: <b>{utr}</b>",
+                ),
+            ))
+    except Exception:
+        logger.exception("withdrawal email failed")
+    ip = request.client.host if request and request.client else None
+    await _audit_log(user, "withdrawal_approve", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]}, ip=ip)
+    return {"ok": True}
+
+
+@api.post("/manager/withdrawals/{withdrawal_id}/reject")
+async def manager_reject_withdrawal(withdrawal_id: str, payload: WithdrawalDecisionIn | None = None,
+                                    user=Depends(get_manager_or_admin)):
+    try:
+        oid = ObjectId(withdrawal_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Not found")
+    w = await db.withdrawals.find_one({"_id": oid})
+    if not w:
+        raise HTTPException(status_code=404, detail="Not found")
+    if w["status"] != "pending":
+        raise HTTPException(status_code=400, detail=f"Already {w['status']}")
+    await _ensure_manager_can_decide(user, w.get("user_id", ""))
+    # Refund the locked amount back to user balance
+    try:
+        await db.users.update_one({"_id": ObjectId(w["user_id"])}, {"$inc": {"coins": int(w["amount"])}})
+    except Exception:
+        logger.exception("withdraw reject refund failed")
+    note = payload.note if payload else None
+    await db.withdrawals.update_one({"_id": oid}, {"$set": {
+        "status": "rejected",
+        "reviewer_id": str(user["_id"]),
+        "reviewer_username": user["username"],
+        "reviewer_role": user.get("role", "admin"),
+        "reviewed_at": datetime.now(timezone.utc),
+        "review_note": note,
+    }})
+    await create_notification(
+        w["user_id"], "withdrawal_rejected",
+        f"Your ₹{w['amount']} withdrawal was rejected. Reason: {note or 'contact support'}. Amount refunded to your balance.",
+        {"amount": w["amount"], "reason": note},
+    )
+    return {"ok": True}
+
+
+@api.get("/manager/earnings")
+async def manager_earnings(user=Depends(get_manager_or_admin)):
+    """List a manager's commission earnings (admin sees everyone's)."""
+    query: Dict[str, Any] = {}
+    if user.get("role") == "manager":
+        query["manager_id"] = str(user["_id"])
+    rows = []
+    total = 0
+    async for e in db.manager_earnings.find(query).sort([("_id", -1)]).limit(200):
+        amt = int(e.get("commission", 0))
+        total += amt
+        rows.append({
+            "id": str(e["_id"]),
+            "team_username": e.get("team_username"),
+            "recharge_amount": e.get("recharge_amount"),
+            "percent": e.get("percent"),
+            "commission": amt,
+            "created_at": (e["created_at"].isoformat() if isinstance(e.get("created_at"), datetime) else None),
+        })
+    return {"rows": rows, "total": total, "count": len(rows)}
 
 
 # ---------------------------------------------------------------------------

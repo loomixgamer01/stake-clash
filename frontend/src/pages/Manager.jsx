@@ -18,9 +18,11 @@ export default function Manager() {
   const [scope, setScope] = useState(null);
   const [recharges, setRecharges] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
+  const [earnings, setEarnings] = useState({ total: 0, count: 0 });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { api.get("/manager/scope").then((r) => setScope(r.data)).catch(() => {}); }, []);
+  useEffect(() => { api.get("/manager/earnings").then((r) => setEarnings({ total: r.data.total, count: r.data.count })).catch(() => {}); }, []);
 
   const loadRecharges = async () => {
     setBusy(true);
@@ -41,14 +43,14 @@ export default function Manager() {
 
   const decideRecharge = async (id, action, reason = "") => {
     try {
-      await api.post(`/admin/manual-payments/${id}/decision`, { action, reason });
+      await api.post(`/manager/recharges/${id}/${action}`, { note: reason });
       toast.success(action === "approve" ? "Recharge approved" : "Recharge rejected");
       loadRecharges();
     } catch (e) { toast.error(errorText(e)); }
   };
   const decideWithdrawal = async (id, action, reason = "") => {
     try {
-      await api.post(`/admin/withdrawals/${id}/decide`, { action, reason });
+      await api.post(`/manager/withdrawals/${id}/${action}`, { note: reason });
       toast.success(action === "approve" ? "Withdrawal approved" : "Withdrawal rejected");
       loadWithdrawals();
     } catch (e) { toast.error(errorText(e)); }
@@ -93,6 +95,19 @@ export default function Manager() {
             ? "Admin · seeing all recharges & withdrawals across all users."
             : `Manager · seeing only recharges & withdrawals from your ${scope?.team_count || 0}-user team.`}
         </p>
+
+        {user.role === "manager" && (
+          <div className="mt-4 inline-flex items-center gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3" data-testid="manager-earnings-pill">
+            <div className="w-8 h-8 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center font-bold">₹</div>
+            <div className="leading-tight">
+              <div className="text-[10px] uppercase tracking-[0.2em] text-slate-500 font-bold">Commission earned</div>
+              <div className="text-sm">
+                <b className="text-slate-900">₹{(earnings.total || 0).toLocaleString("en-IN")}</b>
+                <span className="text-slate-500"> · {earnings.count} approvals</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-6 flex items-center gap-2">
           <button onClick={() => setTab("recharges")} data-testid="manager-tab-recharges"
