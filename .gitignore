@@ -96,3 +96,7 @@ frontend/.env.*
 *.log
 *.sqlite
 /tmp/
+*.env
+credentials.json
+*.key
+.credentials
