@@ -80,3 +80,19 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
+# ----------------------------------------------------------------------------
+# Environment / secrets — NEVER commit these to GitHub
+# ----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+
+# Backups / dumps
+*.bak
+*.log
+*.sqlite
+/tmp/
