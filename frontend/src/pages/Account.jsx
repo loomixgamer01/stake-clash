@@ -9,6 +9,7 @@ import {
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import api from "../lib/api";
+import { safeCopy } from "../lib/clipboard";
 import VipCard from "../components/VipCard";
 
 function Row({ to, onClick, icon: Icon, label, hint, danger, testid, accent }) {
@@ -67,11 +68,9 @@ export default function Account() {
   };
 
   const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(user.referral_code || "");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch { toast.error("Copy failed"); }
+    const ok = await safeCopy(user.referral_code || "");
+    if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    else toast.error("Copy failed — long-press to copy");
   };
 
   const doLogout = async () => {

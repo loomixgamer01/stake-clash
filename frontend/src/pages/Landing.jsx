@@ -161,31 +161,45 @@ function Feature({ icon, title, desc }) {
 }
 
 /* ────────────────────────────────────────────────────────────
-   LIVE TICKER (fake recent wins marquee)
+   LIVE TICKER (real wins + fake bots, capped at 500)
    ──────────────────────────────────────────────────────────── */
 function LiveTicker() {
-  const wins = [
-    { user: "rohit_*92", amount: "₹4,500", game: "Color · Green" },
-    { user: "shreya.k", amount: "₹2,250", game: "Number · 7" },
-    { user: "alex_btc", amount: "$48 USDT", game: "Coin · Heads" },
-    { user: "priya____", amount: "₹9,800", game: "Color · Violet 4.5×" },
-    { user: "vk_18", amount: "₹1,600", game: "Number · 3" },
-    { user: "noobking", amount: "₹3,420", game: "Color · Red" },
-    { user: "luna.btc", amount: "$32 USDT", game: "Number · 9" },
-    { user: "rk_007", amount: "₹6,200", game: "Color · Green" },
-  ];
-  const doubled = [...wins, ...wins];
+  const [wins, setWins] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    const fetchTicker = async () => {
+      try {
+        const r = await api.get("/live-ticker");
+        if (alive) setWins(r.data.items || []);
+      } catch { /* keep last state */ }
+    };
+    fetchTicker();
+    const t = setInterval(fetchTicker, 25_000);  // refresh every 25 sec
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  if (!wins.length) return null;
+  // For the marquee we only animate the FIRST 60 entries (the rest are buffer
+  // shown progressively as the user scrolls / time passes via re-renders).
+  const visible = wins.slice(0, 60);
+  const doubled = [...visible, ...visible];
   return (
     <div className="border-y border-white/5 bg-black/40 backdrop-blur-sm overflow-hidden py-3 relative">
       <div className="flex gap-8 animate-marquee whitespace-nowrap">
         {doubled.map((w, i) => (
           <div key={i} className="inline-flex items-center gap-2 text-xs sm:text-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="font-mono text-slate-400">@{w.user}</span>
+            <span className={`w-1.5 h-1.5 rounded-full ${w.real ? "bg-emerald-400 animate-pulse" : "bg-emerald-400/70"}`} />
+            <span className="font-mono text-slate-400">{w.user}</span>
             <span className="text-slate-500">won</span>
-            <span className="text-yellow-300 font-bold">{w.amount}</span>
+            <span className="text-yellow-300 font-bold">
+              {w.currency === "usdt" && w.amount_usdt
+                ? `$${w.amount_usdt} USDT`
+                : `₹${(w.amount_inr || 0).toLocaleString()}`}
+            </span>
             <span className="text-slate-500">on</span>
             <span className="text-white">{w.game}</span>
+            {w.real && <span className="text-[9px] text-emerald-400 ml-1">LIVE</span>}
             <span className="text-slate-700 mx-3">•</span>
           </div>
         ))}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Network, Send, Copy } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "@/lib/api";
+import { safeCopy } from "@/lib/clipboard";
 
 export default function ReferralTreeAdmin() {
   const [tab, setTab] = useState("top");
@@ -38,8 +39,9 @@ export default function ReferralTreeAdmin() {
   }, [tab]);
 
   const copy = async (text, label = "Copied") => {
-    try { await navigator.clipboard.writeText(text); toast.success(label); }
-    catch { toast.error("Copy failed"); }
+    const ok = await safeCopy(text);
+    if (ok) toast.success(label);
+    else toast.error("Copy failed — long-press to copy manually");
   };
 
   // Flatten tree to list with depth, respecting expansion state

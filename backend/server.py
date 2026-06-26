@@ -4438,6 +4438,81 @@ async def admin_set_support_config(payload: SupportConfigIn, admin=Depends(get_a
 
 
 # ---------------------------------------------------------------------------
+# Live winners ticker (public · landing page marquee)
+# ---------------------------------------------------------------------------
+_FAKE_TICKER_WINS = [
+    {"user": "rohit_x92",   "amount_inr": 4500, "game": "Color · Green"},
+    {"user": "shreya.k",    "amount_inr": 2250, "game": "Number · 7"},
+    {"user": "alex_btc",    "amount_inr": 3960, "game": "Coin · Heads", "currency": "usdt", "amount_usdt": 48},
+    {"user": "priya.pop",   "amount_inr": 9800, "game": "Color · Violet 4.5×"},
+    {"user": "vk_18",       "amount_inr": 1600, "game": "Number · 3"},
+    {"user": "noobking",    "amount_inr": 3420, "game": "Color · Red"},
+    {"user": "luna_btc",    "amount_inr": 2640, "game": "Number · 9",   "currency": "usdt", "amount_usdt": 32},
+    {"user": "rk_007",      "amount_inr": 6200, "game": "Color · Green"},
+    {"user": "deep_singh",  "amount_inr": 4150, "game": "Number · 5"},
+    {"user": "asha_99",     "amount_inr": 2700, "game": "Color · Red"},
+    {"user": "manish.dev",  "amount_inr": 5800, "game": "Number · 0 · 9×"},
+    {"user": "kiran_77",    "amount_inr": 3300, "game": "Color · Violet 4.5×"},
+    {"user": "abhi_x",      "amount_inr": 1750, "game": "Coin · Tails"},
+    {"user": "sara.p",      "amount_inr": 8400, "game": "Number · 4"},
+    {"user": "ananya",      "amount_inr": 2100, "game": "Color · Green"},
+]
+
+
+def _mask_username(name: Optional[str]) -> str:
+    if not name:
+        return "player"
+    n = str(name)
+    if len(n) <= 3:
+        return n[0] + "**"
+    return n[:3] + "*" * max(2, len(n) - 5) + n[-2:]
+
+
+@api.get("/live-ticker")
+async def public_live_ticker():
+    """Live winners marquee on the landing page.
+    Combines REAL recent wins from `lottery_bets` (most recent first, masked usernames)
+    with fake bot entries so the ticker always looks busy. Total capped at 500.
+    """
+    real = []
+    cursor = db.lottery_bets.find(
+        {"won": True, "payout": {"$gt": 0}, "is_bot": {"$ne": True}, "settled": True}
+    ).sort([("_id", -1)]).limit(120)
+    async for b in cursor:
+        pick = str(b.get("pick"))
+        game_label = (
+            f"Color · {pick.capitalize()}" if b.get("game") == "color"
+            else f"Number · {pick}"
+        )
+        real.append({
+            "user": "@" + _mask_username(b.get("username")),
+            "amount_inr": int(b.get("payout", 0)),
+            "game": game_label,
+            "real": True,
+        })
+
+    pool = list(_FAKE_TICKER_WINS)
+    rng = secrets.SystemRandom()
+    rng.shuffle(pool)
+    fakes = []
+    target_total = 500
+    while len(real) + len(fakes) < target_total:
+        for f in pool:
+            if len(real) + len(fakes) >= target_total:
+                break
+            fakes.append({
+                "user": "@" + f["user"],
+                "amount_inr": f["amount_inr"],
+                "amount_usdt": f.get("amount_usdt"),
+                "currency": f.get("currency", "inr"),
+                "game": f["game"],
+                "real": False,
+            })
+    out = real[:60] + fakes[: max(0, target_total - len(real[:60]))]
+    return {"items": out, "real_count": len(real), "total": len(out)}
+
+
+# ---------------------------------------------------------------------------
 # Admin: per-user editor
 # ---------------------------------------------------------------------------
 HIGH_WINNER_PROFIT_THRESHOLD = int(os.environ.get("HIGH_WINNER_THRESHOLD", "1000"))
