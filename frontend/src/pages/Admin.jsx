@@ -933,6 +933,38 @@ function UserEditorModal({ user, onClose, onSaved }) {
   const [banned, setBanned] = useState(user.banned);
   const [notes, setNotes] = useState(user.notes || "");
   const [busy, setBusy] = useState(false);
+  const [pwModal, setPwModal] = useState(false);
+  const [pwInput, setPwInput] = useState("");
+  const [pwReason, setPwReason] = useState("");
+  const [pwResult, setPwResult] = useState(null);
+  const [pwBusy, setPwBusy] = useState(false);
+
+  const resetPassword = async () => {
+    setPwBusy(true);
+    try {
+      const r = await api.post(`/admin/users/${user.id}/reset-password`, {
+        new_password: pwInput || null,
+        reason: pwReason || null,
+      });
+      setPwResult(r.data);
+      toast.success("Password reset · share with user securely");
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setPwBusy(false); }
+  };
+
+  const copyPw = async () => {
+    try {
+      await navigator.clipboard.writeText(pwResult.new_password);
+      toast.success("Copied to clipboard");
+    } catch { toast.error("Copy failed"); }
+  };
+
+  const closePwModal = () => {
+    setPwModal(false);
+    setPwInput("");
+    setPwReason("");
+    setPwResult(null);
+  };
 
   const save = async () => {
     setBusy(true);
@@ -997,11 +1029,63 @@ function UserEditorModal({ user, onClose, onSaved }) {
                     className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-yellow-500" />
         </div>
 
-        <div className="flex gap-2 mt-5">
+        <div className="flex gap-2 mt-5 flex-wrap">
           <button onClick={save} disabled={busy} data-testid="ue-save" className="btn-gold px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save changes"}</button>
+          <button onClick={() => setPwModal(true)} data-testid="ue-reset-pw-btn" className="px-6 py-2 rounded-md border border-red-500/40 text-sm text-red-200 hover:bg-red-500/10 inline-flex items-center gap-2">
+            <KeyRound className="w-3.5 h-3.5" /> Reset password
+          </button>
           <button onClick={onClose} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Cancel</button>
         </div>
       </div>
+      {pwModal && (
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur flex items-center justify-center p-4" onClick={closePwModal}>
+          <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-2xl p-6 w-full max-w-md" data-testid="ue-reset-pw-modal">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <div className="text-[10px] uppercase tracking-[0.3em] text-red-300">Force reset</div>
+                <h3 className="font-heading text-xl font-black mt-0.5">Reset @{user.username}'s password</h3>
+              </div>
+              <button onClick={closePwModal} className="text-slate-400 hover:text-white"><XCircle className="w-5 h-5" /></button>
+            </div>
+
+            {!pwResult ? (
+              <>
+                <div className="text-xs text-slate-400 mb-3">
+                  Passwords are bcrypt-hashed (one-way). The old password cannot be retrieved.
+                  Set a new one below — or leave blank to auto-generate. The new password
+                  will be shown <span className="text-yellow-300">ONCE</span>.
+                </div>
+                <Field label="New password (optional · leave blank = auto-generate 12 chars)"
+                       value={pwInput} onChange={setPwInput} testid="ue-pw-input" />
+                <div className="mt-3">
+                  <Field label="Reason (audit log)" value={pwReason} onChange={setPwReason} testid="ue-pw-reason" />
+                </div>
+                <div className="flex gap-2 mt-5">
+                  <button onClick={resetPassword} disabled={pwBusy} data-testid="ue-pw-confirm"
+                          className="px-6 py-2 rounded-md text-sm bg-red-500/90 hover:bg-red-500 text-white font-bold">
+                    {pwBusy ? "Resetting…" : "Confirm reset"}
+                  </button>
+                  <button onClick={closePwModal} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Cancel</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="p-4 rounded-lg bg-yellow-500/10 border border-yellow-500/40 mb-3">
+                  <div className="text-[10px] uppercase tracking-widest text-yellow-300 font-bold mb-1">New password (shown once)</div>
+                  <div className="font-mono text-2xl text-yellow-200 break-all" data-testid="ue-pw-result">{pwResult.new_password}</div>
+                </div>
+                <div className="text-[11px] text-red-300 mb-4">
+                  ⚠ {pwResult.warning}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={copyPw} data-testid="ue-pw-copy" className="btn-gold px-6 py-2 rounded-md text-sm">Copy password</button>
+                  <button onClick={closePwModal} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Done</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

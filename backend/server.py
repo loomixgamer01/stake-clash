@@ -4187,6 +4187,60 @@ async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
     }
 
 
+class AdminResetPasswordIn(BaseModel):
+    new_password: Optional[str] = None  # if None/empty, server generates random
+    reason: Optional[str] = None
+
+
+@api.post("/admin/users/{user_id}/reset-password")
+async def admin_reset_user_password(user_id: str, payload: AdminResetPasswordIn, request: Request = None, admin=Depends(get_admin_user)):
+    """Admin force-resets a user's password.
+    Since bcrypt hashes are one-way, the old password cannot be recovered.
+    A new password is set (admin-provided or auto-generated) and returned ONCE
+    so the admin can share it with the user. Not stored in plaintext anywhere.
+    """
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    new_pw = (payload.new_password or "").strip()
+    if not new_pw:
+        # Generate readable random 12-char password
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+        new_pw = "".join(secrets.choice(alphabet) for _ in range(12))
+    if len(new_pw) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+
+    await db.users.update_one(
+        {"_id": u["_id"]},
+        {"$set": {
+            "password_hash": hash_password(new_pw),
+            "password_reset_by_admin_at": datetime.now(timezone.utc),
+        },
+         "$unset": {"login_failed_attempts": "", "login_locked_until": ""}},
+    )
+    await _audit_log(admin, "admin_password_reset", {
+        "user_id": user_id, "username": u.get("username"), "reason": payload.reason,
+    }, ip=(request.client.host if request and request.client else None))
+    try:
+        await create_notification(user_id, "admin_password_reset",
+            "An admin has reset your password. Please log in with the new password and change it.",
+            {"reason": payload.reason or "Security action"})
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "user_id": user_id,
+        "username": u.get("username"),
+        "email": u.get("email"),
+        "new_password": new_pw,
+        "warning": "This password is shown ONCE. Share securely with the user and do not record it.",
+    }
+
+
 @api.put("/admin/users/{user_id}")
 async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: Request = None, admin=Depends(get_admin_user)):
     try:
