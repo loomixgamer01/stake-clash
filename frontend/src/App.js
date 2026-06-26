@@ -1,7 +1,7 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LiveEventsProvider } from "@/contexts/LiveEventsContext";
 import { PresenceProvider } from "@/contexts/PresenceContext";
 import Layout from "@/components/Layout";
@@ -41,6 +41,16 @@ function Protected({ children }) {
   );
 }
 
+// Server-side admin endpoints already enforce role=admin (and optional ADMIN_ALLOWED_IPS),
+// but we also hide the route client-side so it isn't even rendered for non-admins.
+function AdminOnly({ children }) {
+  const { user } = useAuth();
+  if (user === undefined) return null;  // still loading
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== "admin") return <Navigate to="/games" replace />;
+  return <Layout>{children}</Layout>;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -73,7 +83,7 @@ export default function App() {
               <Route path="/how-to-play" element={<Protected><HowToPlay /></Protected>} />
               <Route path="/help" element={<Protected><Help /></Protected>} />
               <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
-              <Route path="/admin" element={<Protected><Admin /></Protected>} />
+              <Route path="/admin" element={<AdminOnly><Admin /></AdminOnly>} />
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
           </BrowserRouter>
