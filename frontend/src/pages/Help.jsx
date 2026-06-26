@@ -53,9 +53,9 @@ const SECTIONS = [
   {
     id: "recharge",
     icon: Smartphone,
-    title: "How to recharge (Manual UPI)",
+    title: "How to recharge (UPI)",
     body: [
-      "Go to **Wallet → Manual Recharge** and pick a channel.",
+      "Go to **Wallet → Recharge** and pick a channel.",
       "1. Scan the QR or pay to the UPI ID shown on the channel.",
       "2. Copy the **UTR (12-digit Unique Transaction Reference)** from your payment app.",
       "3. Enter the UTR + amount + optional screenshot URL and submit.",

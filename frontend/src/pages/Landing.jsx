@@ -45,7 +45,7 @@ export default function Landing() {
             <div className="relative z-10 space-y-6">
               <Feature icon={<Coins className="w-5 h-5" />} title="Coin Flip" desc="Pick heads or tails. Server flips. 2× the stake to the winner." />
               <Feature icon={<Dices className="w-5 h-5" />} title="Number Guess" desc="Both guess 1–100, closest to the secret takes the pot." />
-              <Feature icon={<Sparkles className="w-5 h-5" />} title="Top up via UPI / Card" desc="Instant deposits with Manual UPI or Stripe — first recharge bonus included." />
+              <Feature icon={<Sparkles className="w-5 h-5" />} title="Top up via UPI / Crypto" desc="Instant deposits with UPI or USDT (TRC-20) — get 2% extra on every crypto recharge." />
             </div>
           </div>
         </div>

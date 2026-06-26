@@ -65,8 +65,9 @@ export default function Account() {
   return (
     <div className="max-w-2xl mx-auto pb-8" data-testid="account-page">
       {/* Profile header */}
-      <div className="card-surface rounded-2xl p-6 mb-5 relative overflow-hidden">
-        <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-yellow-500/15 blur-3xl" />
+      <div className="aurora-stage py-1 mb-5">
+        <div className="aurora-card p-6 relative overflow-hidden">
+        <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-yellow-500/15 blur-3xl pointer-events-none" />
         <div className="relative z-10 flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-gradient-to-br from-yellow-400 to-amber-700 flex items-center justify-center font-heading font-black text-2xl text-[#1a1208]">
             {user.username.slice(0, 2).toUpperCase()}
@@ -91,6 +92,7 @@ export default function Account() {
             <div className="text-[10px] uppercase tracking-widest text-slate-500">Losses</div>
             <div className="font-heading text-xl text-red-300 font-black mt-1">{user.losses}</div>
           </div>
+        </div>
         </div>
       </div>
 

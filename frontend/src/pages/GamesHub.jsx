@@ -94,7 +94,7 @@ export default function GamesHub() {
         <DailyBonusCard />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 aurora-stage py-2">
         {GAMES.map((g) => {
           const Icon = g.icon;
           return (
@@ -102,9 +102,9 @@ export default function GamesHub() {
               key={g.id}
               to={g.to}
               data-testid={`game-tile-${g.id}`}
-              className="clay group relative p-7 overflow-hidden transition-transform hover:-translate-y-1 active:scale-95"
+              className="aurora-card aurora-ring press-haptic group relative p-7 overflow-hidden hover:-translate-y-1 transition-transform"
             >
-              <div className={`absolute -top-20 -right-20 w-56 h-56 rounded-full bg-gradient-to-br ${g.accent} blur-3xl opacity-60 group-hover:opacity-100 transition-opacity`} />
+              <div className={`absolute -top-20 -right-20 w-56 h-56 rounded-full bg-gradient-to-br ${g.accent} blur-3xl opacity-60 group-hover:opacity-100 transition-opacity pointer-events-none`} />
               <div className="relative z-10">
                 <div className="flex items-start justify-between">
                   <GamePoster game={g} />

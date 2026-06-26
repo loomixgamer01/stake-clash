@@ -2796,6 +2796,128 @@ async def my_manual_payments(user=Depends(get_current_user)):
     return {"items": items}
 
 
+# ---------------------------------------------------------------------------
+# NOWPayments — hosted crypto checkout integration
+# ---------------------------------------------------------------------------
+class NowPaymentsCreateIn(BaseModel):
+    channel_id: str
+    amount: int = Field(ge=1, le=10000000)
+    pay_currency: Optional[str] = Field(default="usdttrc20", max_length=20)
+
+
+@api.post("/payments/nowpayments/create")
+async def nowpayments_create(payload: NowPaymentsCreateIn, request: Request, user=Depends(get_current_user)):
+    try:
+        channel = await db.payment_channels.find_one({"_id": ObjectId(payload.channel_id)})
+    except Exception:
+        channel = None
+    if not channel or not channel.get("enabled"):
+        raise HTTPException(status_code=404, detail="Channel not available")
+    if channel.get("type") != "nowpayments":
+        raise HTTPException(status_code=400, detail="This channel is not a NOWPayments channel")
+    cfg = channel.get("gateway_config") or {}
+    api_key = cfg.get("api_key")
+    if not api_key:
+        raise HTTPException(status_code=400,
+                            detail="NOWPayments API key not configured by admin yet.")
+    if payload.amount < channel.get("min_amount", 1) or payload.amount > channel.get("max_amount", 100000):
+        raise HTTPException(status_code=400,
+                            detail=f"Amount must be between ${channel.get('min_amount')} and ${channel.get('max_amount')}")
+
+    doc = {
+        "user_id": str(user["_id"]), "username": user["username"],
+        "channel_id": str(channel["_id"]), "channel_name": channel["name"],
+        "amount": int(payload.amount), "currency": "usdt", "utr": None,
+        "note": "Created via NOWPayments", "screenshot_url": None,
+        "status": "pending", "reviewer_id": None, "reviewed_at": None, "review_note": None,
+        "gateway": "nowpayments", "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.manual_payments.insert_one(doc)
+    order_id = str(res.inserted_id)
+
+    base_url = str(request.base_url).rstrip("/")
+    body = {
+        "price_amount": float(payload.amount), "price_currency": "usd",
+        "pay_currency": payload.pay_currency, "order_id": order_id,
+        "order_description": f"CoinClash recharge for @{user['username']}",
+        "ipn_callback_url": f"{base_url}/api/payments/nowpayments/ipn",
+        "success_url": cfg.get("success_url") or f"{base_url}/wallet?tab=history",
+        "cancel_url": cfg.get("cancel_url") or f"{base_url}/wallet?tab=recharge",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0,
+                                     headers={"x-api-key": api_key, "Content-Type": "application/json"}) as cli:
+            r = await cli.post(f"{NOWPAYMENTS_BASE_URL}/invoice", json=body)
+            if r.status_code not in (200, 201):
+                await db.manual_payments.delete_one({"_id": res.inserted_id})
+                raise HTTPException(status_code=502, detail=f"NOWPayments: {r.text[:240]}")
+            data = r.json()
+    except httpx.RequestError as e:
+        await db.manual_payments.delete_one({"_id": res.inserted_id})
+        raise HTTPException(status_code=502, detail=f"NOWPayments unreachable: {e}")
+
+    invoice_url = data.get("invoice_url") or data.get("hosted_url")
+    await db.manual_payments.update_one(
+        {"_id": res.inserted_id},
+        {"$set": {"nowpayments_invoice_id": data.get("id"), "nowpayments_url": invoice_url}},
+    )
+    return {"ok": True, "id": order_id, "invoice_url": invoice_url}
+
+
+@api.post("/payments/nowpayments/ipn")
+async def nowpayments_ipn(request: Request):
+    """Webhook receiver for NOWPayments. Verifies HMAC-SHA512 against the IPN secret
+    stored on the channel and credits the user with 2% crypto bonus on finished state.
+    """
+    import hashlib
+    import hmac
+    raw = await request.body()
+    try:
+        payload = json.loads(raw.decode())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+
+    order_id = str(payload.get("order_id", ""))
+    payment_id_np = payload.get("payment_id")
+    payment_status = (payload.get("payment_status") or "").lower()
+
+    try:
+        pay = await db.manual_payments.find_one({"_id": ObjectId(order_id)})
+    except Exception:
+        pay = None
+    if not pay:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    channel = None
+    try:
+        channel = await db.payment_channels.find_one({"_id": ObjectId(pay["channel_id"])})
+    except Exception:
+        pass
+    ipn_secret = (channel or {}).get("gateway_config", {}).get("ipn_secret")
+    sig = request.headers.get("x-nowpayments-sig") or ""
+    if ipn_secret and sig:
+        sorted_body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        expected = hmac.new(ipn_secret.encode(), sorted_body, hashlib.sha512).hexdigest()
+        if not hmac.compare_digest(expected, sig):
+            logger.warning("NOWPayments IPN signature mismatch for order %s", order_id)
+            raise HTTPException(status_code=401, detail="Invalid signature")
+
+    await db.manual_payments.update_one(
+        {"_id": pay["_id"]},
+        {"$set": {"nowpayments_status": payment_status,
+                  "nowpayments_payment_id": payment_id_np,
+                  "nowpayments_raw": payload}},
+    )
+    if payment_status in ("finished", "confirmed", "complete"):
+        await _credit_approved_usdt(pay, {
+            "gateway": "nowpayments", "nowpayments_payment_id": payment_id_np,
+            "pay_currency": payload.get("pay_currency"),
+            "actually_paid": payload.get("actually_paid"),
+            "confirmed_at": datetime.now(timezone.utc).isoformat(),
+        })
+    return {"ok": True}
+
+
 # --- Admin: payment channels CRUD ---
 @api.get("/admin/payment-channels")
 async def admin_list_channels(admin=Depends(get_admin_user)):
@@ -4008,7 +4130,7 @@ async def on_startup():
     # Seed default manual recharge channel if none exists
     if await db.payment_channels.count_documents({}) == 0:
         await db.payment_channels.insert_one({
-            "name": "Manual Recharge",
+            "name": "UPI Recharge",
             "type": "manual_upi",
             "enabled": True,
             "display_order": 0,
@@ -4045,6 +4167,12 @@ TRONGRID_BASE_URL = os.environ.get("TRONGRID_BASE_URL", "https://api.trongrid.io
 TRONGRID_API_KEY = os.environ.get("TRONGRID_API_KEY", "")
 USDT_POLL_INTERVAL = int(os.environ.get("USDT_POLL_INTERVAL_SECONDS", "30"))
 USDT_INR_RATE = float(os.environ.get("USDT_INR_RATE", "83"))  # 1 USDT credit to balance, ₹ rate for display
+# Fixed bonus % for ALL crypto deposits (USDT TRC-20, NOWPayments). Stackable
+# rewards / pro promos can be added on top via separate settings if needed.
+CRYPTO_RECHARGE_BONUS_PERCENT = float(os.environ.get("CRYPTO_RECHARGE_BONUS_PERCENT", "2"))
+
+# NOWPayments — admin pastes the API key + IPN secret in payment_channels.gateway_config
+NOWPAYMENTS_BASE_URL = os.environ.get("NOWPAYMENTS_BASE_URL", "https://api.nowpayments.io/v1")
 
 
 async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
@@ -4056,7 +4184,9 @@ async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
     except Exception:
         return
     # Convert USDT amount → coins (₹). 1 USDT = USDT_INR_RATE coins.
-    coins_credit = int(round(int(payment.get("amount", 0)) * USDT_INR_RATE))
+    base_credit = int(round(int(payment.get("amount", 0)) * USDT_INR_RATE))
+    bonus_credit = int(round(base_credit * CRYPTO_RECHARGE_BONUS_PERCENT / 100))
+    coins_credit = base_credit + bonus_credit
     if coins_credit <= 0:
         return
     res = await db.manual_payments.update_one(
@@ -4066,23 +4196,27 @@ async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
             "reviewer_id": "system-tron-poller",
             "reviewer_username": "auto-tron-poller",
             "reviewed_at": datetime.now(timezone.utc),
-            "review_note": "Auto-approved via TronGrid TRC-20 confirmation",
+            "review_note": f"Auto-approved via TronGrid + {CRYPTO_RECHARGE_BONUS_PERCENT}% crypto bonus",
             "onchain": onchain,
             "first_deposit_bonus_credited": 0,
+            "crypto_bonus_credited": bonus_credit,
+            "crypto_bonus_percent": CRYPTO_RECHARGE_BONUS_PERCENT,
             "credited_coins": coins_credit,
         }},
     )
     if res.modified_count == 0:
         return  # already settled or vanished
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": coins_credit}})
+    bonus_msg = f" (incl. {CRYPTO_RECHARGE_BONUS_PERCENT}% crypto bonus +₹{bonus_credit:,})" if bonus_credit > 0 else ""
     await create_notification(
         payment["user_id"], "recharge_approved",
-        f"Your USDT recharge of ${payment['amount']} auto-credited as ₹{coins_credit:,} ✓",
+        f"Your USDT recharge of ${payment['amount']} auto-credited as ₹{coins_credit:,}{bonus_msg} ✓",
         {"amount": payment["amount"], "currency": "usdt", "coins": coins_credit,
+         "bonus": bonus_credit, "bonus_percent": CRYPTO_RECHARGE_BONUS_PERCENT,
          "channel": payment.get("channel_name"), "txid": payment.get("utr")},
     )
-    logger.info("USDT auto-credit: payment=%s user=%s coins=%s tx=%s",
-                payment["_id"], payment["user_id"], coins_credit, payment.get("utr"))
+    logger.info("USDT auto-credit: payment=%s user=%s coins=%s (incl. %s bonus) tx=%s",
+                payment["_id"], payment["user_id"], coins_credit, bonus_credit, payment.get("utr"))
 
 
 async def _fetch_tron_trc20_transfers(address: str, min_timestamp_ms: int | None = None) -> list[dict]:

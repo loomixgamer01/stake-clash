@@ -154,6 +154,23 @@
   - The TRC-20 receiving address is configured per channel via the existing Admin → Payment channels UI (`usdt_address` field).
   - First-deposit-bonus is intentionally NOT auto-credited for USDT deposits — admin can review high-value USDT deposits manually before bonus payout, if desired.
 
+### Iteration 14 additions (Feb 2026)
+- **Aurora Glassmorphism rollout** — applied to `/games/color` (full page), `/games` hub (every game card now has the aurora ring + ambient glow + press-haptic), and `/account` profile header. CSS in `index.css` exposes 4 reusable classes:
+  - `.aurora-stage` — full-page ambient light pool background
+  - `.aurora-card` — glass blur card (22 px backdrop-blur + saturate)
+  - `.aurora-ring` — animated conic-gradient border using `@property --angle`
+  - `.press-haptic` — scale-down + brightness pulse on tap
+- **Labels cleaned up** — "Manual Recharge" → "Recharge" everywhere (default seeded UPI channel renamed to "UPI Recharge"). Admin payment-channel type picker now lists `UPI / Bank`, `USDT TRC-20 (manual)`, `NOWPayments (crypto auto)`, Razorpay, Stripe, Custom.
+- **2% crypto bonus** — `CRYPTO_RECHARGE_BONUS_PERCENT=2` env var (default 2). Applied automatically inside `_credit_approved_usdt` for both the TronGrid TRC-20 auto-poller AND NOWPayments IPN webhook. User notification message now shows the bonus amount inline.
+- **NOWPayments integration** (NEW):
+  - New channel type `nowpayments`. Admin pastes `api_key` + `ipn_secret` into `gateway_config` via the existing Admin → Payment channels UI.
+  - User-facing flow: `/wallet?tab=recharge` → USDT tab now lists both `manual_usdt` AND `nowpayments` channels. Clicking a NOWPayments channel renders a hosted-checkout form (amount in USD + pay-currency picker: USDT TRC-20 / ERC-20, BTC, ETH, LTC, BNB, TRX).
+  - Backend creates an invoice via `POST https://api.nowpayments.io/v1/invoice` with `ipn_callback_url=/api/payments/nowpayments/ipn` + `order_id={manual_payment._id}`. User is redirected to the hosted checkout.
+  - IPN webhook (`POST /api/payments/nowpayments/ipn`) verifies HMAC-SHA512 with the channel's IPN secret and credits the user with `amount × USDT_INR_RATE + 2% bonus` when `payment_status=finished|confirmed|complete`.
+  - **Required env (already optional)**: none needed — keys live per-channel in MongoDB. Admin just needs to:
+    1. Go to Admin → Payment channels → New channel → type `NOWPayments` → enter `gateway_config = {api_key: "...", ipn_secret: "..."}`
+    2. Save & enable. Users will see it in their USDT tab immediately.
+
 ## Backlog (P1)
 - **USDT TRC-20 auto-deposits** via TronScan polling (api.trongrid.io) — requires user-provided TRC-20 receiving address.
 - Razorpay full SDK charge + webhook integration (admin DB schema exists).

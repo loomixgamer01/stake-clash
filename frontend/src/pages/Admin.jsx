@@ -424,7 +424,7 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="ch-name" />
           <SelectField label="Type" value={form.type} onChange={(v) => setForm({ ...form, type: v })}
-                      options={[["manual_upi", "Manual UPI"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
+                      options={[["manual_upi", "UPI / Bank"], ["manual_usdt", "USDT TRC-20 (manual)"], ["nowpayments", "NOWPayments (crypto auto)"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
           <Field label="UPI ID" value={form.upi_id} onChange={(v) => setForm({ ...form, upi_id: v })} testid="ch-upi" />
           <Field label="Account name" value={form.account_name} onChange={(v) => setForm({ ...form, account_name: v })} testid="ch-account" />
           <Field label="QR image URL" value={form.qr_image_url} onChange={(v) => setForm({ ...form, qr_image_url: v })} className="sm:col-span-2" testid="ch-qr" />
@@ -515,7 +515,7 @@ function ManualPaymentsAdmin() {
     <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-manual-payments">
       <div className="flex items-center gap-2 mb-4">
         <WalletIcon className="w-4 h-4 text-yellow-400" />
-        <h2 className="font-heading font-bold text-lg">Manual recharge approvals</h2>
+        <h2 className="font-heading font-bold text-lg">Recharge approvals</h2>
         <span className="ml-auto text-xs font-mono text-slate-500">
           pending {data.counts.pending} · approved {data.counts.approved} · rejected {data.counts.rejected}
         </span>

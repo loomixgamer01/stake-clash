@@ -112,13 +112,15 @@ export default function Wallet() {
                       className={`px-4 py-1.5 rounded-md text-xs uppercase tracking-widest ${currency === "usdt" ? "bg-emerald-500/15 text-emerald-300" : "text-slate-400"}`}>USDT</button>
             </div>
             <ChannelGrid
-              channels={channels.filter((c) => (currency === "usdt" ? c.type === "manual_usdt" : c.type !== "manual_usdt"))}
+              channels={channels.filter((c) => (currency === "usdt" ? (c.type === "manual_usdt" || c.type === "nowpayments") : c.type === "manual_upi"))}
               onPick={setActiveChannel}
               currency={currency}
             />
             {currency === "usdt" && (
               <div className="mt-5 p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs text-emerald-200/90">
-                <b>Tip:</b> after at least one USDT recharge is approved, USDT withdrawals will unlock automatically.
+                <b>+2% bonus on every crypto recharge.</b> Auto-credited the moment your transaction confirms on chain.
+                <br />
+                After at least one USDT recharge is approved, USDT withdrawals will unlock automatically.
               </div>
             )}
           </>
@@ -193,7 +195,7 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
   const idLabel = isUsdt ? "USDT address" : "UPI ID";
   const idValue = isUsdt ? channel.usdt_address : channel.upi_id;
 
-  if (!(channel.type === "manual_upi" || channel.type === "manual_usdt")) {
+  if (!(channel.type === "manual_upi" || channel.type === "manual_usdt" || channel.type === "nowpayments")) {
     return (
       <div className="card-surface rounded-2xl p-8 text-center">
         <button onClick={onBack} className="inline-flex items-center gap-2 text-xs text-slate-400 mb-6"><ArrowLeft className="w-4 h-4" /> back</button>
@@ -203,6 +205,10 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
         </p>
       </div>
     );
+  }
+
+  if (channel.type === "nowpayments") {
+    return <NowPaymentsForm channel={channel} onBack={onBack} onSubmitted={onSubmitted} />;
   }
 
   const copyId = async () => {
@@ -640,4 +646,91 @@ function FirstDepositBonusBanner() {
     </div>
   );
 }
+
+function NowPaymentsForm({ channel, onBack }) {
+  const [amount, setAmount] = useState(channel.fixed_amounts?.[0] || channel.min_amount);
+  const [payCurrency, setPayCurrency] = useState("usdttrc20");
+  const [busy, setBusy] = useState(false);
+
+  const start = async () => {
+    if (amount < channel.min_amount || amount > channel.max_amount) {
+      return toast.error(`Amount must be between $${channel.min_amount} and $${channel.max_amount}`);
+    }
+    setBusy(true);
+    try {
+      const r = await api.post("/payments/nowpayments/create", {
+        channel_id: channel.id,
+        amount: Number(amount),
+        pay_currency: payCurrency,
+      });
+      const url = r.data.invoice_url;
+      if (url) {
+        window.location.href = url;
+      } else {
+        toast.success("Invoice created — check your wallet history shortly.");
+      }
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto">
+      <button onClick={onBack} data-testid="nowp-back"
+              className="inline-flex items-center gap-2 text-xs text-slate-400 mb-5">
+        <ArrowLeft className="w-4 h-4" /> all channels
+      </button>
+      <div className="aurora-card p-7" data-testid="nowp-form">
+        <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
+        <h2 className="font-heading text-3xl font-black mt-1">{channel.name}</h2>
+        <p className="text-slate-400 text-sm mt-2">
+          Hosted crypto checkout powered by NOWPayments. <b className="text-emerald-300">+2% bonus</b> auto-applied when your payment confirms.
+        </p>
+
+        <div className="mt-5">
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (USD)</label>
+          <input type="number" min={channel.min_amount} max={channel.max_amount} value={amount}
+                 onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
+                 data-testid="nowp-amount"
+                 className={`mt-2 ${STAKE_INPUT_CLASS}`} />
+          <div className="flex flex-wrap gap-2 mt-2">
+            {(channel.fixed_amounts || []).map((amt) => (
+              <button key={amt} type="button" onClick={() => setAmount(amt)}
+                      className="text-xs font-mono px-3 py-1.5 rounded border border-white/10 text-slate-300 hover:bg-white/5">
+                ${amt.toLocaleString()}
+              </button>
+            ))}
+          </div>
+          <div className="text-[10px] text-slate-500 font-mono mt-2">
+            min ${channel.min_amount.toLocaleString()} · max ${channel.max_amount.toLocaleString()}
+          </div>
+        </div>
+
+        <div className="mt-5">
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Pay with</label>
+          <select value={payCurrency} onChange={(e) => setPayCurrency(e.target.value)}
+                  data-testid="nowp-currency"
+                  className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 outline-none focus:border-yellow-500">
+            <option value="usdttrc20">USDT (TRC-20) · low fees</option>
+            <option value="usdterc20">USDT (ERC-20)</option>
+            <option value="btc">Bitcoin</option>
+            <option value="eth">Ethereum</option>
+            <option value="ltc">Litecoin</option>
+            <option value="bnbbsc">BNB (BSC)</option>
+            <option value="trx">Tron (TRX)</option>
+          </select>
+        </div>
+
+        <button onClick={start} disabled={busy} data-testid="nowp-pay"
+                className="btn-gold w-full mt-6 py-3 rounded-md text-sm inline-flex items-center justify-center gap-2">
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bitcoin className="w-4 h-4" />}
+          Continue to NOWPayments
+        </button>
+        <p className="text-[10px] text-slate-500 mt-3 text-center">
+          You will be redirected to NOWPayments&apos; secure checkout. Your balance auto-credits when the transaction confirms.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 
