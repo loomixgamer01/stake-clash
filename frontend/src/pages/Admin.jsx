@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -192,6 +192,7 @@ export default function Admin() {
       <FirstDepositBonusAdmin />
       <EmailSettingsAdmin />
       <SupportConfigAdmin />
+      <WagerPointsAdmin />
       <UserEditorAdmin />
       <WithdrawalsAdmin />
       <AuditLogsAdmin />
@@ -957,6 +958,156 @@ function SupportConfigAdmin() {
     </div>
   );
 }
+
+function WagerPointsAdmin() {
+  const [rows, setRows] = useState([]);
+  const [sort, setSort] = useState("daily");
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [todayIST, setTodayIST] = useState("");
+  const [tiers, setTiers] = useState([]);
+
+  const load = async () => {
+    setBusy(true);
+    try {
+      const r = await api.get(`/admin/wager-points?sort=${sort}&limit=200${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      setRows(r.data.rows || []);
+      setTodayIST(r.data.today_ist || "");
+      setTiers(r.data.vip_tiers || []);
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [sort]);
+
+  const override = async (uid, body) => {
+    try {
+      await api.post(`/admin/wager-points/${uid}/override`, body);
+      toast.success("Override applied");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+  };
+
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-wager-points">
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
+        <Award className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">User Wager Points</h2>
+        <span className="text-xs text-slate-500 ml-auto">{todayIST && <>Daily reset · today IST: <span className="font-mono">{todayIST}</span></>}</span>
+      </div>
+      <p className="text-xs text-slate-400 mb-4">
+        Daily wager resets at midnight IST. VIP win-bonus tier is calculated from <b>today&apos;s</b> wager.
+        <span className="text-yellow-300"> Hedge bets</span> (Red+Green / Big+Small / Heads+Tails in same period) do <b>NOT</b> count toward withdrawal turnover.
+        Signup bonus must be wagered <b>2× (₹2000)</b> before withdrawals are allowed.
+      </p>
+
+      {/* VIP tier ladder reminder */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {tiers.map((t) => (
+          <div key={t.level} className="px-3 py-1.5 rounded-md bg-black/40 border border-white/10 text-[11px] flex items-center gap-2">
+            <span className="font-mono text-yellow-300">{t.name}</span>
+            <span className="text-slate-500">₹{t.min_wagered.toLocaleString()}+ today</span>
+            <span className="text-emerald-300 font-bold">+{t.perks?.win_bonus_pct || 0}%</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <input value={q} onChange={(e) => setQ(e.target.value)}
+               onKeyDown={(e) => { if (e.key === "Enter") load(); }}
+               placeholder="search by username or email…"
+               data-testid="wp-search"
+               className="bg-black/40 border border-white/10 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px]" />
+        <select value={sort} onChange={(e) => setSort(e.target.value)} data-testid="wp-sort"
+                className="bg-black/40 border border-white/10 rounded px-3 py-1.5 text-xs">
+          <option value="daily">Sort · daily wager</option>
+          <option value="lifetime">Sort · lifetime wager</option>
+          <option value="hedge">Sort · hedge bets</option>
+          <option value="progress">Sort · wager progress</option>
+        </select>
+        <button onClick={load} disabled={busy} className="btn-gold px-4 py-1.5 rounded text-xs" data-testid="wp-refresh">
+          {busy ? "…" : "Refresh"}
+        </button>
+      </div>
+
+      <div className="overflow-x-auto -mx-2">
+        <table className="w-full text-xs" data-testid="wp-table">
+          <thead>
+            <tr className="text-slate-500 text-[10px] uppercase tracking-widest border-b border-white/10">
+              <th className="text-left p-2">User</th>
+              <th className="text-right p-2">Today</th>
+              <th className="text-right p-2">Lifetime</th>
+              <th className="text-right p-2">Hedge</th>
+              <th className="text-right p-2">Lock progress</th>
+              <th className="text-center p-2">VIP</th>
+              <th className="text-center p-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const pct = r.withdraw_unlock_required > 0
+                ? Math.min(100, Math.round((r.wager_progress / r.withdraw_unlock_required) * 100))
+                : 100;
+              return (
+                <tr key={r.user_id} className="border-b border-white/5 hover:bg-white/5" data-testid={`wp-row-${r.user_id}`}>
+                  <td className="p-2">
+                    <div className="font-semibold">@{r.username}</div>
+                    <div className="text-[10px] text-slate-500 truncate max-w-[200px]">{r.email}</div>
+                  </td>
+                  <td className="p-2 text-right font-mono text-yellow-300">₹{r.daily_wagered.toLocaleString()}</td>
+                  <td className="p-2 text-right font-mono text-slate-300">₹{r.lifetime_wagered.toLocaleString()}</td>
+                  <td className="p-2 text-right">
+                    {r.hedge_bet_count > 0 ? (
+                      <span className="text-red-300" title={`₹${r.hedge_wager_total} hedged`}>
+                        {r.hedge_bet_count} · <span className="text-[10px]">₹{r.hedge_wager_total}</span>
+                      </span>
+                    ) : <span className="text-slate-600">—</span>}
+                  </td>
+                  <td className="p-2 text-right">
+                    <div className="font-mono text-[11px]">
+                      ₹{r.wager_progress.toLocaleString()} / ₹{r.withdraw_unlock_required.toLocaleString()}
+                    </div>
+                    <div className="w-24 h-1 bg-black/40 rounded ml-auto mt-1">
+                      <div className={`h-full rounded ${r.withdraw_unlocked ? "bg-emerald-400" : "bg-yellow-500"}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </td>
+                  <td className="p-2 text-center">
+                    <span className="font-mono text-[11px] text-yellow-300">{r.vip_tier}</span>
+                    {r.vip_win_bonus_pct > 0 && (
+                      <div className="text-[10px] text-emerald-300">+{r.vip_win_bonus_pct}%</div>
+                    )}
+                  </td>
+                  <td className="p-2 text-center whitespace-nowrap">
+                    <button
+                      onClick={() => {
+                        const v = prompt(`Set wager_progress for @${r.username}`, String(r.wager_progress));
+                        if (v !== null) override(r.user_id, { set_progress: Number(v) });
+                      }}
+                      data-testid={`wp-set-progress-${r.user_id}`}
+                      className="px-2 py-1 rounded bg-yellow-500/10 border border-yellow-500/30 text-yellow-200 text-[10px] mr-1">
+                      Set prog
+                    </button>
+                    {r.hedge_bet_count > 0 && (
+                      <button
+                        onClick={() => override(r.user_id, { reset_hedge: true })}
+                        data-testid={`wp-reset-hedge-${r.user_id}`}
+                        className="px-2 py-1 rounded bg-red-500/10 border border-red-500/30 text-red-200 text-[10px]">
+                        Clear hedge
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {!rows.length && (
+              <tr><td colSpan={7} className="text-center text-slate-500 py-6 text-sm">No users found</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 
 function UserEditorAdmin() {
   const [q, setQ] = useState("");

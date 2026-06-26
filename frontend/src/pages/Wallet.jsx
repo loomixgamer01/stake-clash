@@ -499,6 +499,7 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         </div>
       )}
 
+      <WagerLockBanner wager={limits.wager} />
       <div>
         <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (₹)</label>
         <input type="number" min={limits.min} max={limits.max} value={amount}
@@ -729,6 +730,56 @@ function NowPaymentsForm({ channel, onBack }) {
           You will be redirected to NOWPayments&apos; secure checkout. Your balance auto-credits when the transaction confirms.
         </p>
       </div>
+    </div>
+  );
+}
+
+
+function WagerLockBanner({ wager }) {
+  if (!wager) return null;
+  const progress = wager.progress || 0;
+  const required = wager.required || 0;
+  if (required <= 0) return null;
+  const pct = Math.min(100, Math.round((progress / required) * 100));
+  const remaining = wager.remaining || 0;
+  const hedgeCount = wager.hedge_bet_count || 0;
+  return (
+    <div
+      className={`p-4 rounded-lg border text-xs space-y-2 ${
+        wager.unlocked
+          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+          : "bg-yellow-500/10 border-yellow-500/30 text-yellow-200"
+      }`}
+      data-testid="wager-lock-banner"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="font-bold">
+          {wager.unlocked ? "✅ Withdrawal unlocked" : "🔒 Withdrawal locked · wager more to unlock"}
+        </div>
+        <div className="font-mono text-sm" data-testid="wager-progress-text">
+          ₹{progress.toLocaleString()} / ₹{required.toLocaleString()}
+        </div>
+      </div>
+      {!wager.unlocked && (
+        <>
+          <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-yellow-400 to-amber-500 transition-all"
+              style={{ width: `${pct}%` }}
+              data-testid="wager-progress-bar"
+            />
+          </div>
+          <div className="text-[11px] opacity-90">
+            Wager <b>₹{remaining.toLocaleString()}</b> more on lottery/dice/flip to unlock withdrawals.
+            Signup bonus must be wagered <b>2×</b> before any payout.
+          </div>
+        </>
+      )}
+      {hedgeCount > 0 && wager.hedge_notice && (
+        <div className="mt-2 p-2.5 rounded bg-red-500/10 border border-red-500/30 text-red-200 text-[11px] leading-relaxed" data-testid="hedge-notice">
+          {wager.hedge_notice}
+        </div>
+      )}
     </div>
   );
 }

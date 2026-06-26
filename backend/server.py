@@ -13,7 +13,7 @@ import logging
 import secrets
 import random
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Literal
+from typing import Optional, List, Literal, Dict, Any
 
 import bcrypt
 import jwt
@@ -656,6 +656,13 @@ async def register(payload: RegisterIn, response: Response):
         "upline_l3_user_id": upline_l3,
         "created_at": datetime.now(timezone.utc),
         "first_deposit_bonus_expires_at": datetime.now(timezone.utc) + timedelta(days=30),
+        # Wager-progress lock: must wager STARTER_COINS × 2 before withdrawing
+        "wager_progress": 0,
+        "withdraw_unlock_required": SIGNUP_BONUS_TURNOVER_REQUIRED,
+        "hedge_bet_count": 0,
+        "hedge_wager_total": 0,
+        "daily_wagered": 0,
+        "daily_wagered_date": _today_ist_str(),
     }
     result = await db.users.insert_one(doc)
     doc["_id"] = result.inserted_id
@@ -2126,18 +2133,32 @@ async def _settle_period(period: dict) -> dict:
         pick = str(b["pick"])
         mult = _color_payout(pick, secret) if game == "color" else _digit_payout(pick, secret)
         won = mult > 0
-        payout = int(b["stake"] * mult) if won else 0
+        base_payout = int(b["stake"] * mult) if won else 0
+        payout = base_payout
+        vip_bonus = 0
+        # VIP daily-tier win bonus — adds %% on top of the base payout (real users only)
+        if won and not b.get("is_bot"):
+            winner = await db.users.find_one({"_id": ObjectId(b["user_id"])})
+            if winner:
+                daily = _daily_wagered_of(winner)
+                tier = _compute_vip_tier(daily)
+                pct = int(tier["perks"].get("win_bonus_pct", 0))
+                if pct > 0:
+                    vip_bonus = int(base_payout * pct / 100)
+                    payout = base_payout + vip_bonus
         await db.lottery_bets.update_one(
             {"_id": b["_id"]},
-            {"$set": {"settled": True, "won": won, "payout": payout, "secret": secret}},
+            {"$set": {"settled": True, "won": won, "payout": payout, "base_payout": base_payout,
+                      "vip_bonus": vip_bonus, "secret": secret}},
         )
         if won:
             await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"coins": payout, "wins": 1}})
             if not b.get("is_bot"):
+                vip_suffix = f" (incl. +₹{vip_bonus} VIP bonus)" if vip_bonus > 0 else ""
                 await create_notification(
                     b["user_id"], "lottery_win",
-                    f"You won ₹{payout} on period {period['period_id']} (result {secret})!",
-                    {"period_id": period["period_id"]},
+                    f"You won ₹{payout}{vip_suffix} on period {period['period_id']} (result {secret})!",
+                    {"period_id": period["period_id"], "vip_bonus": vip_bonus},
                 )
         else:
             await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"losses": 1}})
@@ -2253,8 +2274,9 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
                                 {"$inc": {"total_bets": 1, "total_stake": payload.stake}})
     # 3-level commission accrual
     await _record_commission(user, payload.stake, f"lottery:{payload.game}")
-    # VIP wager tracking
-    await _record_wager(str(user["_id"]), payload.stake)
+    # VIP wager tracking + hedge-bet detection
+    await _record_wager(str(user["_id"]), payload.stake,
+                        game=payload.game, pick=pick, period_id=p["period_id"])
     broadcast("lottery_bet_placed", {
         "period_id": p["period_id"],
         "game": payload.game,
@@ -3333,11 +3355,30 @@ async def withdrawal_limits(user=Depends(get_current_user)):
         "status": "approved",
         "currency": "usdt",
     })
+    progress = int(user.get("wager_progress", 0))
+    required = int(user.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED))
+    hedge_count = int(user.get("hedge_bet_count", 0))
+    hedge_total = int(user.get("hedge_wager_total", 0))
+    unlocked = progress >= required
     return {
         "min": WITHDRAW_MIN,
         "max": WITHDRAW_MAX,
         "usdt_enabled": usdt_paid > 0,
         "bank_accounts": user.get("bank_accounts") or [],
+        # Wager turnover lock
+        "wager": {
+            "progress": progress,
+            "required": required,
+            "remaining": max(0, required - progress),
+            "unlocked": unlocked,
+            "hedge_bet_count": hedge_count,
+            "hedge_wager_total": hedge_total,
+            "hedge_notice": (
+                f"⚠️ Hedge bets detected: {hedge_count} bets totalling ₹{hedge_total}. "
+                "Betting both sides in the same period (e.g. Red+Green or Big+Small) does NOT count "
+                "toward your withdrawal turnover — only single-side wagers count."
+            ) if hedge_count > 0 else None,
+        },
     }
 
 
@@ -3429,6 +3470,24 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
         raise HTTPException(status_code=400, detail=f"Amount must be between ₹{WITHDRAW_MIN} and ₹{WITHDRAW_MAX}")
     if user.get("coins", 0) < payload.amount:
         raise HTTPException(status_code=400, detail="Not enough coins")
+
+    # Wager turnover lock — signup bonus must be wagered 2× before any withdrawal.
+    # Hedge bets (Red+Green / Big+Small / Heads+Tails in same period) do NOT count.
+    progress = int(user.get("wager_progress", 0))
+    required = int(user.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED))
+    if required > 0 and progress < required:
+        remaining = required - progress
+        hedge_count = int(user.get("hedge_bet_count", 0))
+        suffix = ""
+        if hedge_count > 0:
+            suffix = (
+                f" Note: you placed {hedge_count} hedge bet(s) (both sides of the same period) — "
+                "those bets don't count toward turnover. Bet only one side per period."
+            )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Wager turnover incomplete. Wagered ₹{progress} of ₹{required} required (₹{remaining} to go).{suffix}",
+        )
 
     # USDT withdrawal gate: user must have ever made an approved USDT deposit
     if currency == "usdt":
@@ -3772,16 +3831,32 @@ async def _expire_unused_first_deposit_bonuses():
 # Tiers triggered by total_wagered (sum across quickplay + lottery).
 # ---------------------------------------------------------------------------
 VIP_TIERS = [
-    {"level": 0, "name": "Bronze",   "min_wagered": 0,        "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "badge_color": "#a16207"}},
-    {"level": 1, "name": "Silver",   "min_wagered": 10000,    "perks": {"daily_bonus_multiplier": 1.2, "spin_extra_per_day": 1, "withdraw_priority": False, "badge_color": "#94a3b8"}},
-    {"level": 2, "name": "Gold",     "min_wagered": 50000,    "perks": {"daily_bonus_multiplier": 1.5, "spin_extra_per_day": 2, "withdraw_priority": False, "badge_color": "#eab308"}},
-    {"level": 3, "name": "Platinum", "min_wagered": 250000,   "perks": {"daily_bonus_multiplier": 2.0, "spin_extra_per_day": 3, "withdraw_priority": True,  "badge_color": "#60a5fa"}},
-    {"level": 4, "name": "Diamond",  "min_wagered": 1000000,  "perks": {"daily_bonus_multiplier": 3.0, "spin_extra_per_day": 5, "withdraw_priority": True,  "badge_color": "#22d3ee"}},
+    {"level": 0, "name": "Bronze",   "min_wagered": 0,        "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "win_bonus_pct": 0,  "badge_color": "#a16207"}},
+    {"level": 1, "name": "Silver",   "min_wagered": 1000,     "perks": {"daily_bonus_multiplier": 1.2, "spin_extra_per_day": 1, "withdraw_priority": False, "win_bonus_pct": 5,  "badge_color": "#94a3b8"}},
+    {"level": 2, "name": "Gold",     "min_wagered": 5000,     "perks": {"daily_bonus_multiplier": 1.5, "spin_extra_per_day": 2, "withdraw_priority": False, "win_bonus_pct": 10, "badge_color": "#eab308"}},
+    {"level": 3, "name": "Platinum", "min_wagered": 25000,    "perks": {"daily_bonus_multiplier": 2.0, "spin_extra_per_day": 3, "withdraw_priority": True,  "win_bonus_pct": 25, "badge_color": "#60a5fa"}},
+    {"level": 4, "name": "Diamond",  "min_wagered": 100000,   "perks": {"daily_bonus_multiplier": 3.0, "spin_extra_per_day": 5, "withdraw_priority": True,  "win_bonus_pct": 50, "badge_color": "#22d3ee"}},
 ]
+
+# VIP tiers now reset DAILY at midnight IST (resets `daily_wagered` to 0).
+# `min_wagered` above is now interpreted as **daily** wager requirement.
+
+
+def _today_ist_str() -> str:
+    """Return today's date in IST as 'YYYY-MM-DD'. Used to detect midnight rollover."""
+    return datetime.now(timezone.utc).astimezone(IST).strftime("%Y-%m-%d")
+
+
+def _daily_wagered_of(user: dict) -> int:
+    """Return user's daily wagered, lazy-resetting if their record is from yesterday."""
+    today = _today_ist_str()
+    if user.get("daily_wagered_date") != today:
+        return 0
+    return int(user.get("daily_wagered", 0))
 
 
 def _compute_vip_tier(total_wagered: int) -> dict:
-    """Return the highest tier achieved by total_wagered."""
+    """Return the highest tier achieved by daily wager (param name kept for backward compat)."""
     tier = VIP_TIERS[0]
     for t in VIP_TIERS:
         if total_wagered >= t["min_wagered"]:
@@ -3790,26 +3865,121 @@ def _compute_vip_tier(total_wagered: int) -> dict:
 
 
 def _vip_status_for(user: dict) -> dict:
-    total = int(user.get("total_wagered", 0))
-    current = _compute_vip_tier(total)
+    daily = _daily_wagered_of(user)
+    lifetime = int(user.get("total_wagered", 0))
+    current = _compute_vip_tier(daily)
     next_tier = None
     for t in VIP_TIERS:
-        if t["min_wagered"] > total:
+        if t["min_wagered"] > daily:
             next_tier = t
             break
     progress = None
     if next_tier:
         span = next_tier["min_wagered"] - current["min_wagered"] or 1
-        done = total - current["min_wagered"]
+        done = daily - current["min_wagered"]
         progress = max(0.0, min(1.0, done / span))
+    # Seconds until midnight IST (when daily wager resets)
+    now_ist = datetime.now(timezone.utc).astimezone(IST)
+    midnight = (now_ist + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    seconds_to_reset = int((midnight - now_ist).total_seconds())
     return {
-        "total_wagered": total,
+        "daily_wagered": daily,
+        "total_wagered": lifetime,            # kept for backward compat
+        "lifetime_wagered": lifetime,
         "current": current,
         "next": next_tier,
         "progress": progress,
-        "to_next": (next_tier["min_wagered"] - total) if next_tier else 0,
+        "to_next": (next_tier["min_wagered"] - daily) if next_tier else 0,
         "tiers": VIP_TIERS,
+        "resets_in_seconds": seconds_to_reset,
+        "resets_at_ist": midnight.strftime("%H:%M IST"),
     }
+
+
+@api.get("/admin/wager-points")
+async def admin_wager_points(
+    sort: str = "daily",            # daily | lifetime | hedge | progress
+    limit: int = 100,
+    q: Optional[str] = None,
+    admin=Depends(get_admin_user),
+):
+    """Admin-only · per-user wager scoreboard with daily reset, hedge-bet count,
+    and signup-bonus turnover-lock progress.
+    """
+    sort_key = {
+        "daily":    [("daily_wagered", -1)],
+        "lifetime": [("total_wagered", -1)],
+        "hedge":    [("hedge_bet_count", -1), ("hedge_wager_total", -1)],
+        "progress": [("wager_progress", -1)],
+    }.get(sort, [("daily_wagered", -1)])
+    query: Dict[str, Any] = {"role": {"$ne": "bot"}}
+    if q:
+        rx = {"$regex": q.strip(), "$options": "i"}
+        query["$or"] = [{"email": rx}, {"username": rx}]
+    today = _today_ist_str()
+    cursor = db.users.find(query).sort(sort_key).limit(max(1, min(500, limit)))
+    rows = []
+    async for u in cursor:
+        # Lazy daily reset (read-only — surface 0 if stale)
+        daily = int(u.get("daily_wagered", 0)) if u.get("daily_wagered_date") == today else 0
+        lifetime = int(u.get("total_wagered", 0))
+        tier = _compute_vip_tier(daily)
+        rows.append({
+            "user_id": str(u.get("_id")),
+            "username": u.get("username"),
+            "email": u.get("email"),
+            "coins": int(u.get("coins", 0)),
+            "daily_wagered": daily,
+            "lifetime_wagered": lifetime,
+            "hedge_bet_count": int(u.get("hedge_bet_count", 0)),
+            "hedge_wager_total": int(u.get("hedge_wager_total", 0)),
+            "wager_progress": int(u.get("wager_progress", 0)),
+            "withdraw_unlock_required": int(u.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED)),
+            "withdraw_unlocked": int(u.get("wager_progress", 0)) >= int(u.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED)),
+            "vip_tier": tier["name"],
+            "vip_level": tier["level"],
+            "vip_win_bonus_pct": tier["perks"].get("win_bonus_pct", 0),
+            "banned": bool(u.get("banned")),
+            "flagged": bool(u.get("flagged")),
+            "created_at": u.get("created_at"),
+        })
+    return {
+        "rows": rows,
+        "today_ist": today,
+        "signup_bonus_turnover_required": SIGNUP_BONUS_TURNOVER_REQUIRED,
+        "starter_coins": STARTER_COINS,
+        "vip_tiers": VIP_TIERS,
+    }
+
+
+class AdminWagerOverrideIn(BaseModel):
+    set_progress: Optional[int] = None
+    set_required: Optional[int] = None
+    reset_hedge: bool = False
+    reason: Optional[str] = None
+
+
+@api.post("/admin/wager-points/{user_id}/override")
+async def admin_wager_override(user_id: str, payload: AdminWagerOverrideIn,
+                                admin=Depends(get_admin_user), request: Request = None):
+    try:
+        uid = ObjectId(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Bad user_id")
+    set_doc: Dict[str, Any] = {}
+    if payload.set_progress is not None:
+        set_doc["wager_progress"] = max(0, int(payload.set_progress))
+    if payload.set_required is not None:
+        set_doc["withdraw_unlock_required"] = max(0, int(payload.set_required))
+    if payload.reset_hedge:
+        set_doc["hedge_bet_count"] = 0
+        set_doc["hedge_wager_total"] = 0
+    if not set_doc:
+        raise HTTPException(status_code=400, detail="No changes specified")
+    await db.users.update_one({"_id": uid}, {"$set": set_doc})
+    await _audit_log(admin, "admin_wager_override", {"user_id": user_id, **set_doc, "reason": payload.reason},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True, "applied": set_doc}
 
 
 @api.get("/vip/status")
@@ -3828,7 +3998,51 @@ async def vip_tiers_public():
 TIER_UP_REWARDS = {0: 0, 1: 50, 2: 200, 3: 500, 4: 1000, 5: 2500}
 
 
-async def _record_wager(user_id: str, amount: int) -> None:
+# Withdrawal turnover lock — signup bonus must be wagered 2× before any withdrawal.
+SIGNUP_BONUS_TURNOVER_MULT = 2
+SIGNUP_BONUS_TURNOVER_REQUIRED = STARTER_COINS * SIGNUP_BONUS_TURNOVER_MULT  # ₹2000 default
+
+
+def _opposite_picks(game: str, pick: Any) -> List[Any]:
+    """Return picks that are "opposite" to the given one (for hedge-bet detection).
+    A hedge bet is when a user bets on logically-opposite sides in the same period
+    to artificially inflate wager turnover. Common cases:
+      - color: Red ↔ Green (and Violet bridges both — so any 2 of the 3 colors)
+      - size:  Big ↔ Small
+      - coin:  Heads ↔ Tails
+      - oddeven: Odd ↔ Even
+    Returns [] when game has no opposite (e.g. specific number picks).
+    """
+    if pick is None:
+        return []
+    if not isinstance(pick, str):
+        return []
+    s = pick.strip().lower()
+    if game == "color":
+        # Any combo of distinct colors covers >50% of outcomes — count as hedge
+        all_colors = {"red", "green", "violet"}
+        if s in all_colors:
+            return list(all_colors - {s})
+    if game in ("size", "bigsmall", "big_small"):
+        return [{"big": "small", "small": "big"}.get(s)] if s in ("big", "small") else []
+    if game == "coin":
+        return [{"heads": "tails", "tails": "heads"}.get(s)] if s in ("heads", "tails") else []
+    if game in ("oddeven", "odd_even"):
+        return [{"odd": "even", "even": "odd"}.get(s)] if s in ("odd", "even") else []
+    return []
+
+
+async def _record_wager(user_id: str, amount: int, *, game: Optional[str] = None,
+                        pick: Optional[Any] = None, period_id: Optional[str] = None) -> None:
+    """Increment wager counters. Implements:
+      - Lazy DAILY reset (resets `daily_wagered` to 0 at midnight IST per user-read)
+      - Hedge-bet detection: if user bets opposite side in same period (Red+Green,
+        Big+Small, Heads+Tails, etc.), the bet is marked as a hedge bet and counts
+        ZERO toward `wager_progress` (signup-bonus turnover requirement). Also
+        increments `hedge_bet_count`. Daily/lifetime wager are still incremented
+        so VIP tier still climbs — the penalty is on withdrawal turnover only.
+      - `wager_progress` tracks NON-HEDGE wager for unlocking withdrawals.
+    """
     try:
         uid = ObjectId(user_id) if isinstance(user_id, str) else user_id
     except Exception:
@@ -3836,38 +4050,81 @@ async def _record_wager(user_id: str, amount: int) -> None:
     before = await db.users.find_one({"_id": uid})
     if not before:
         return
-    prev_total = int(before.get("total_wagered", 0))
-    prev_tier = _compute_vip_tier(prev_total)
-    new_total = prev_total + int(amount)
-    new_tier = _compute_vip_tier(new_total)
-    await db.users.update_one({"_id": uid}, {"$inc": {"bets_played": 1, "total_wagered": int(amount)}})
+
+    amount = int(amount)
+    today = _today_ist_str()
+    prev_daily = _daily_wagered_of(before)            # auto-resets if date changed
+    new_daily = prev_daily + amount
+    prev_tier = _compute_vip_tier(prev_daily)
+    new_tier = _compute_vip_tier(new_daily)
+
+    # ---- Hedge-bet detection -------------------------------------------------
+    is_hedge = False
+    if period_id and game and pick is not None:
+        try:
+            opposites = _opposite_picks(game, pick)
+            if opposites:
+                hedge = await db.lottery_bets.find_one({
+                    "user_id": str(uid),
+                    "period_id": period_id,
+                    "pick": {"$in": opposites},
+                    "is_bot": {"$ne": True},
+                })
+                if hedge:
+                    is_hedge = True
+        except Exception:
+            logger.exception("hedge detection failed")
+
+    # ---- Build the $inc / $set -----------------------------------------------
+    inc_fields: Dict[str, int] = {
+        "bets_played": 1,
+        "total_wagered": amount,
+    }
+    # Daily wager — reset if rolled over
+    set_fields: Dict[str, Any] = {"daily_wagered_date": today}
+    if before.get("daily_wagered_date") != today:
+        set_fields["daily_wagered"] = amount      # reset + this bet
+    else:
+        inc_fields["daily_wagered"] = amount
+
+    if is_hedge:
+        inc_fields["hedge_bet_count"] = 1
+        inc_fields["hedge_wager_total"] = amount
+    else:
+        inc_fields["wager_progress"] = amount    # counts toward unlock turnover
+
+    update_doc: Dict[str, Any] = {"$inc": inc_fields, "$set": set_fields}
+    await db.users.update_one({"_id": uid}, update_doc)
+
+    # ---- VIP tier-up reward (daily basis) ------------------------------------
     if new_tier["level"] > prev_tier["level"]:
-        # Credit one-time scaling tier-up reward (idempotent via vip_tier_rewards_claimed list)
-        already = set(before.get("vip_tier_rewards_claimed") or [])
+        # Daily tier-ups can repeat across days — store claimed dates per level
+        claimed_list = list(before.get("vip_tier_rewards_claimed") or [])
         reward = 0
-        # Award every level the user jumped across (covers big balance changes too)
         for lvl in range(prev_tier["level"] + 1, new_tier["level"] + 1):
-            if lvl in already:
+            key = f"{today}:{lvl}"
+            if key in claimed_list:
                 continue
             reward += int(TIER_UP_REWARDS.get(lvl, 0))
-            already.add(lvl)
+            claimed_list.append(key)
+        # Keep only last 60 keys to avoid unbounded growth
+        claimed_list = claimed_list[-60:]
         if reward > 0:
             await db.users.update_one(
                 {"_id": uid},
                 {"$inc": {"coins": reward},
-                 "$set": {"vip_tier_rewards_claimed": sorted(already)}},
+                 "$set": {"vip_tier_rewards_claimed": claimed_list}},
             )
         else:
             await db.users.update_one(
                 {"_id": uid},
-                {"$set": {"vip_tier_rewards_claimed": sorted(already)}},
+                {"$set": {"vip_tier_rewards_claimed": claimed_list}},
             )
-        # Tier upgrade notification + email
-        msg_suffix = f" + ₹{reward} reward credited!" if reward > 0 else ""
+        msg_suffix = f" +₹{reward} bonus credited!" if reward > 0 else ""
         await create_notification(
             str(uid), "vip_tier_upgrade",
-            f"🎉 Tier up! You're now {new_tier['name']} VIP. New perks unlocked.{msg_suffix}",
-            {"new_tier": new_tier["name"], "level": new_tier["level"], "reward": reward},
+            f"🎉 Tier up! You're now {new_tier['name']} VIP today. Wager more before midnight IST to keep it.{msg_suffix}",
+            {"new_tier": new_tier["name"], "level": new_tier["level"], "reward": reward, "daily_wagered": new_daily},
         )
         # Broadcast SSE so the user's open tabs can show full-screen confetti
         broadcast("vip_tier_up", {
@@ -3882,10 +4139,10 @@ async def _record_wager(user_id: str, amount: int) -> None:
             asyncio.create_task(send_email(
                 before["email"],
                 f"Welcome to {new_tier['name']} VIP",
-                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_total:,} total wagered. New perks are now active." + (f" Bonus reward of ₹{reward} credited." if reward else ""),
+                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_daily:,} wagered today. New perks are now active." + (f" Bonus reward of ₹{reward} credited." if reward else ""),
                 _email_html(
                     f"You're {new_tier['name']} VIP 👑",
-                    f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_total:,} total wagered.<br/><br/>"
+                    f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_daily:,} wagered today.<br/><br/>"
                     + (f"<b>Reward credited: ₹{reward}</b><br/><br/>" if reward else "")
                     + f"<b>Your new perks:</b><br/>"
                     f"• Daily bonus multiplier: <b>{new_tier['perks']['daily_bonus_multiplier']}×</b><br/>"

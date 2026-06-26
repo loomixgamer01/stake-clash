@@ -190,13 +190,70 @@
     1. Go to Admin → Payment channels → New channel → type `NOWPayments` → enter `gateway_config = {api_key: "...", ipn_secret: "..."}`
     2. Save & enable. Users will see it in their USDT tab immediately.
 
+## Iteration 17 — Daily VIP reset, hedge-bet penalty, signup wager-lock, admin wager-points panel, premium landing page (Feb 2026)
+
+### Daily VIP wager reset (midnight IST)
+- `daily_wagered` + `daily_wagered_date` fields on user. Lazy reset on every wager — if user's `daily_wagered_date` ≠ today IST, daily counter resets to 0 before increment.
+- VIP tier now calculated from **daily** wager (not lifetime). Thresholds tightened: Bronze 0 / Silver ₹1K / Gold ₹5K / Platinum ₹25K / Diamond ₹100K (DAILY).
+- New `win_bonus_pct` perk per tier: +0/+5/+10/+25/+50 %. Applied automatically to lottery payouts (real users only, never bots).
+- Tier-up rewards now daily-keyed (`"YYYY-MM-DD:level"`) — users can re-earn the tier-up bonus each day they hit a new tier.
+- `/api/vip/status` now returns `daily_wagered`, `lifetime_wagered`, `resets_in_seconds`, `resets_at_ist`.
+
+### Hedge-bet detection + withdrawal turnover penalty
+- Helper `_opposite_picks(game, pick)` returns logically-opposite options (color: any 2 of Red/Green/Violet, size: Big↔Small, coin: Heads↔Tails, oddeven: Odd↔Even).
+- `_record_wager()` now accepts `game/pick/period_id` and queries `db.lottery_bets` for prior bets in same period — if one matches an opposite pick, the new bet is flagged as hedge.
+- Hedge bets:
+  - Still count toward `daily_wagered` and `total_wagered` (VIP tier still climbs).
+  - DO NOT count toward `wager_progress` (the turnover-lock counter for withdrawals).
+  - Increment `hedge_bet_count` + `hedge_wager_total` for admin visibility.
+- The lottery bet endpoint now passes game/pick/period_id when calling `_record_wager()`.
+
+### Signup-bonus 2× wager-lock for withdrawals
+- New constants `SIGNUP_BONUS_TURNOVER_MULT = 2` and `SIGNUP_BONUS_TURNOVER_REQUIRED = STARTER_COINS * 2 = ₹2000`.
+- On signup, user is seeded with `wager_progress: 0` and `withdraw_unlock_required: 2000`.
+- `POST /api/withdrawals/submit` now blocks with 400 if `wager_progress < withdraw_unlock_required`. Error message includes hedge-bet warning if any.
+- `GET /api/withdrawals/limits` now returns a `wager` object: `{progress, required, remaining, unlocked, hedge_bet_count, hedge_wager_total, hedge_notice}`.
+- Frontend `WithdrawForm` renders `<WagerLockBanner />` showing the progress bar + hedge notice in red. Banner turns green when unlocked.
+
+### Admin · User Wager Points panel
+- New endpoints:
+  - `GET /api/admin/wager-points?sort=daily|lifetime|hedge|progress&q=...&limit=`
+  - `POST /api/admin/wager-points/{user_id}/override` (set_progress / set_required / reset_hedge / reason)
+- New `<WagerPointsAdmin />` panel in `/admin` showing per-user table: today's wager, lifetime, hedge counts, lock progress bar, VIP tier badge with +%. Admin actions: Set progress, Clear hedge counters.
+- Tier reminder strip above the table shows all 5 VIP tiers with their daily threshold + win-bonus %.
+
+### Premium landing page
+- Rebuilt `/app/frontend/src/pages/Landing.jsx` from 76 lines to ~480 lines, with framer-motion scroll-triggered fade-up animations.
+- New sections (top → bottom): Hero · LiveTicker marquee · How It Works (3 steps) · Games Showcase (6 cards) · VIP Ladder (5-tier visual) · Why CoinClash (4 trust pillars) · Referral 3-level block · StatsCounter · FAQ accordion (6 Qs) · Final CTA · Footer with legal links + dynamic support contacts from `/api/support-config`.
+- Added `marquee` keyframe to `tailwind.config.js` (35s linear infinite for live winners ticker).
+
+### Production hardening
+- Cleaned `index.html`: removed Made-with-Emergent badge, PostHog tracker, Emergent main.js. Set proper title/meta for CoinClash.
+- Added `Disable-on-build`: `app/.emergent` and `.env` files excluded from production tarball.
+- Created `/app/deployment/QUICK_START_coinclash_cc.md` — 10-step mobile-friendly guide tailored to `coinclash.cc`.
+- Live site **https://coinclash.cc** verified operational on Vultr VPS with Cloudflare orange-proxy + Let's Encrypt SSL.
+
+### Files touched
+- `/app/backend/server.py` — VIP daily reset, hedge detection, wager-lock enforcement, win-bonus payout, admin wager-points endpoints, signup turnover field seeding.
+- `/app/frontend/src/pages/Wallet.jsx` — `<WagerLockBanner />` with progress bar + hedge notice.
+- `/app/frontend/src/pages/Admin.jsx` — `<WagerPointsAdmin />` panel.
+- `/app/frontend/src/pages/Landing.jsx` — premium rebuild.
+- `/app/frontend/tailwind.config.js` — marquee animation.
+- `/app/frontend/public/index.html` — Emergent badge/posthog removed.
+
+---
+
 ## Backlog (P1)
 - Wire actual SMTP email send for "Forgot Password" OTP (UI + endpoint exist; needs `_send_email()` hook)
 - Razorpay full SDK charge + webhook integration (admin DB schema exists).
+- Live ticker fed by real recent wins from DB (currently fake).
+- AI support chatbot (Claude/GPT) before escalating to Telegram support.
 
 ## Backlog (P2)
-- More games (Rock-Paper-Scissors, dice)
-- Refactor `server.py` (4600+ lines) into routers (`lottery.py`, `bets.py`, `payments.py`, `admin.py`, `support.py`)
+- More games (Rock-Paper-Scissors, additional dice variants)
+- Refactor `server.py` (4900+ lines) into routers (`lottery.py`, `bets.py`, `payments.py`, `admin.py`, `support.py`, `wager.py`)
+- Animated number counter on landing stats (counts up from 0)
+- Mongo nightly backup cron → S3 / Backblaze
 
 ---
 
