@@ -190,6 +190,31 @@
     1. Go to Admin → Payment channels → New channel → type `NOWPayments` → enter `gateway_config = {api_key: "...", ipn_secret: "..."}`
     2. Save & enable. Users will see it in their USDT tab immediately.
 
+## Iteration 19 — Admin sidebar layout, API client multi-origin auto-detection, no-Basic-Auth on API path (Feb 2026)
+
+### Admin sidebar navigation
+- Refactored `/app/frontend/src/pages/Admin.jsx` to use a fixed left sidebar layout (sticky on desktop, slide-in drawer on mobile).
+- 9 sections: Dashboard, Live games, Recharges, Withdrawals, Users, Wager points, Referral tree, Settings, Audit logs.
+- URL hash persistence (`/admin#referral` etc) so refreshes keep current tab.
+- Active item highlight, section title at top of main content, mobile-friendly hamburger toggle.
+
+### API client multi-origin
+- `/app/frontend/src/lib/api.js` now auto-detects when the React app is loaded from a non-standard port (e.g. 9000) or an IP address, and routes API calls to the SAME origin instead of `REACT_APP_BACKEND_URL`.
+- Fixes "Network Error" when accessing admin via `http://VPS_IP:9000/admin` (previously API calls were hitting `https://coinclash.cc/api/admin/*` which is 404-blocked).
+- Same change applies to SSE / EventSource connections.
+
+### Admin nginx — no Basic Auth on /api
+- Updated `/app/deployment/admin.nginx.conf` so HTTP Basic Auth applies ONLY to HTML routes (the SPA), not to `/api/*`.
+- Backend already enforces JWT + admin-role on `/api/admin/*` — Basic Auth on API path was causing browser to re-prompt on every XHR.
+- Result: single Basic Auth prompt at page load → save in browser → never prompted again.
+
+### Files touched
+- `/app/frontend/src/pages/Admin.jsx` — sidebar layout, section-based rendering.
+- `/app/frontend/src/lib/api.js` — multi-origin URL resolver.
+- `/app/deployment/admin.nginx.conf` — `auth_basic off` on `/api/` and `/static/`.
+
+---
+
 ## Iteration 18 — Admin moved to port 9000 (IP-only), Referral Tree + Top Agents panel, Telegram username on user profile (Feb 2026)
 
 ### Security: Admin panel moved off the public domain
