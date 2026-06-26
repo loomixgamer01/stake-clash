@@ -190,6 +190,51 @@
     1. Go to Admin → Payment channels → New channel → type `NOWPayments` → enter `gateway_config = {api_key: "...", ipn_secret: "..."}`
     2. Save & enable. Users will see it in their USDT tab immediately.
 
+## Iteration 18 — Admin moved to port 9000 (IP-only), Referral Tree + Top Agents panel, Telegram username on user profile (Feb 2026)
+
+### Security: Admin panel moved off the public domain
+- **Public site** (`https://coinclash.cc`):
+  - `coinclash.cc/admin` → **404 Not Found** (nginx returns immediately)
+  - `coinclash.cc/api/admin/*` → **404 Not Found** (nginx returns immediately)
+- **Admin-only access** at `http://YOUR_VPS_IP:9000/admin`:
+  - HTTP **Basic Auth** layer (htpasswd file at `/etc/nginx/.coinclash-admin`)
+  - Existing JWT login still required after Basic Auth passes
+  - UFW can restrict port 9000 to specific IP(s): `ufw allow from YOUR.IP to any port 9000`
+- New files:
+  - `/app/deployment/admin.nginx.conf` — admin-only port 9000 server block
+  - `/app/deployment/enable-admin-port.sh` — one-shot installer (`bash enable-admin-port.sh`)
+  - `/app/deployment/nginx.conf` — updated public config that returns 404 for `/admin` + `/api/admin`
+
+### Telegram username on user profile
+- User profile schema gets `telegram_username` field (validated 3-32 chars `[A-Za-z0-9_]`).
+- New endpoints:
+  - `PUT /api/users/me/profile` — `{ telegram_username }` (strips leading `@`)
+  - `GET /api/users/me/profile` — returns current telegram + referral_code
+- `public_user()` now exposes `telegram_username` so it's available on `/auth/me`.
+- `<Account.jsx>`: new "Telegram username" card with input + Save button, shows "linked" badge + clickable `t.me/handle` when set.
+- Top referrers / referral tree admin views display Telegram contact button when set.
+
+### Admin · Referral Tree & Top Agents panel
+- New endpoints:
+  - `GET /api/admin/top-referrers?limit=100` — top 100 by direct-invite count with: `invited_count`, `invited_wagered`, `commission_earned`, `telegram_url`, `invite_link`, `referral_code`, daily/lifetime wager
+  - `GET /api/admin/referral-tree?root_user_id=&depth=3` — full hierarchy. Without root: returns ALL top-level referrers + their children up to 3 levels. With root: subtree only.
+- New component `/app/frontend/src/components/admin/ReferralTreeAdmin.jsx`:
+  - Two tabs — "Top 100 referrers" (table) + "Full tree" (expandable nested tree)
+  - Each row: copyable invite link, optional Telegram button, referral code, today's wager, lifetime wager, commission earned, invited count
+  - Tree uses **flat iterative rendering** with depth-based indentation (avoids babel stack overflow with `@emergentbase/visual-edits` plugin on recursive JSX)
+- Component extracted to its own file (not inline in Admin.jsx) — Admin.jsx was hitting `RangeError: Maximum call stack size exceeded` during babel compile.
+
+### Files touched
+- `/app/backend/server.py` — `public_user` adds `telegram_username`; new `ProfileUpdateIn`, `/users/me/profile` (GET+PUT); new `/admin/top-referrers`, `/admin/referral-tree`.
+- `/app/frontend/src/pages/Account.jsx` — Telegram input card with save + linked-badge.
+- `/app/frontend/src/pages/Admin.jsx` — imports + mounts `<ReferralTreeAdmin />`.
+- `/app/frontend/src/components/admin/ReferralTreeAdmin.jsx` — NEW.
+- `/app/deployment/admin.nginx.conf` — NEW.
+- `/app/deployment/enable-admin-port.sh` — NEW.
+- `/app/deployment/nginx.conf` — `/admin` and `/api/admin` return 404.
+
+---
+
 ## Iteration 17 — Daily VIP reset, hedge-bet penalty, signup wager-lock, admin wager-points panel, premium landing page (Feb 2026)
 
 ### Daily VIP wager reset (midnight IST)

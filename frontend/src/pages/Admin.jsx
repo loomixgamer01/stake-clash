@@ -3,8 +3,9 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy } from "lucide-react";
 import { toast } from "sonner";
+import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
 
 export default function Admin() {
   const { user } = useAuth();
@@ -193,6 +194,7 @@ export default function Admin() {
       <EmailSettingsAdmin />
       <SupportConfigAdmin />
       <WagerPointsAdmin />
+      <ReferralTreeAdmin />
       <UserEditorAdmin />
       <WithdrawalsAdmin />
       <AuditLogsAdmin />
@@ -1107,6 +1109,8 @@ function WagerPointsAdmin() {
     </div>
   );
 }
+
+
 
 
 function UserEditorAdmin() {

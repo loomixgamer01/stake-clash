@@ -4,10 +4,11 @@ import { formatINR } from "../lib/format";
 import {
   User, Wallet as WalletIcon, History, Users as UsersIcon, Crown, Trophy, Shield, LogOut,
   Copy, Check, ChevronRight, Banknote, FileText, ShieldCheck, BookOpen, KeyRound, Mail,
-  ArrowDownToLine, ArrowUpFromLine, Bitcoin,
+  ArrowDownToLine, ArrowUpFromLine, Bitcoin, Send,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import api from "../lib/api";
 import VipCard from "../components/VipCard";
 
 function Row({ to, onClick, icon: Icon, label, hint, danger, testid, accent }) {
@@ -46,8 +47,24 @@ export default function Account() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
+  const [tg, setTg] = useState(user?.telegram_username || "");
+  const [tgBusy, setTgBusy] = useState(false);
+
+  useEffect(() => { setTg(user?.telegram_username || ""); }, [user]);
 
   if (!user) return null;
+
+  const saveTelegram = async () => {
+    setTgBusy(true);
+    try {
+      const r = await api.put("/users/me/profile", { telegram_username: tg });
+      toast.success(r.data.telegram_username
+        ? `Telegram saved: @${r.data.telegram_username}`
+        : "Telegram username removed");
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Couldn't save");
+    } finally { setTgBusy(false); }
+  };
 
   const copyCode = async () => {
     try {
@@ -112,6 +129,41 @@ export default function Account() {
           </button>
         </div>
         <div className="text-[11px] text-slate-500 mt-2">Earn 0.6% / 0.2% / 0.08% on every bet in your team.</div>
+      </div>
+
+      {/* Telegram username — for agents / top referrers so admin can reach you */}
+      <div className="card-surface rounded-2xl p-5 mb-5" data-testid="account-telegram-card">
+        <div className="flex items-center gap-2 mb-2">
+          <Send className="w-4 h-4 text-sky-400" />
+          <div className="text-xs uppercase tracking-widest text-slate-400 font-bold">Telegram username</div>
+          {user.telegram_username && (
+            <span className="ml-auto text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">linked</span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <div className="flex-1 flex items-center bg-black/40 border border-white/10 rounded-lg overflow-hidden">
+            <span className="px-3 text-slate-500 font-mono text-sm">@</span>
+            <input
+              value={tg}
+              onChange={(e) => setTg(e.target.value.replace(/^@/, ""))}
+              placeholder="yourname"
+              data-testid="account-telegram-input"
+              className="flex-1 bg-transparent py-2.5 pr-3 outline-none text-sm"
+              maxLength={32}
+            />
+          </div>
+          <button onClick={saveTelegram} disabled={tgBusy}
+                  data-testid="account-telegram-save"
+                  className="btn-gold px-4 py-2 rounded-md text-xs">
+            {tgBusy ? "…" : "Save"}
+          </button>
+        </div>
+        <div className="text-[11px] text-slate-500 mt-2">
+          {user.telegram_username
+            ? <>Linked as <a href={`https://t.me/${user.telegram_username}`} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">@{user.telegram_username}</a> · Admin or top referrers can reach you here.</>
+            : "Top agents who add a Telegram username can be contacted directly by admin & their team."
+          }
+        </div>
       </div>
 
       {/* Wallet actions */}

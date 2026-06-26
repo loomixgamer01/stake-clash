@@ -326,6 +326,7 @@ def public_user(doc: dict) -> dict:
         "role": doc.get("role", "user"),
         "referral_code": doc.get("referral_code"),
         "referred_by": doc.get("referred_by_username"),
+        "telegram_username": doc.get("telegram_username"),
         "created_at": doc["created_at"].isoformat() if isinstance(doc.get("created_at"), datetime) else doc.get("created_at"),
     }
 
@@ -843,6 +844,35 @@ async def logout(response: Response):
 @api.get("/auth/me")
 async def me(user=Depends(get_current_user)):
     return {"user": public_user(user)}
+
+
+class ProfileUpdateIn(BaseModel):
+    telegram_username: Optional[str] = Field(default=None, max_length=64)
+
+
+@api.put("/users/me/profile")
+async def update_my_profile(payload: ProfileUpdateIn, user=Depends(get_current_user)):
+    """Allow users to set their Telegram username so admin / top-referrer agents
+    can be contacted directly via Telegram."""
+    set_doc: Dict[str, Any] = {}
+    if payload.telegram_username is not None:
+        tg = payload.telegram_username.strip().lstrip("@")
+        if tg and not re.fullmatch(r"[A-Za-z0-9_]{3,32}", tg):
+            raise HTTPException(status_code=400, detail="Telegram username: 3-32 chars, letters/digits/underscore only")
+        set_doc["telegram_username"] = tg or None
+    if not set_doc:
+        return {"ok": True, "updated": False}
+    await db.users.update_one({"_id": user["_id"]}, {"$set": set_doc})
+    fresh = await db.users.find_one({"_id": user["_id"]})
+    return {"ok": True, "user": public_user(fresh), "telegram_username": fresh.get("telegram_username")}
+
+
+@api.get("/users/me/profile")
+async def my_profile(user=Depends(get_current_user)):
+    return {
+        "telegram_username": user.get("telegram_username"),
+        "referral_code": user.get("referral_code"),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -2841,6 +2871,112 @@ async def admin_invite_tree(user_id: str, admin=Depends(get_admin_user)):
         "l2": await _children(uid, "upline_l2_user_id"),
         "l3": await _children(uid, "upline_l3_user_id"),
     }
+
+
+@api.get("/admin/top-referrers")
+async def admin_top_referrers(limit: int = 100, admin=Depends(get_admin_user)):
+    """Top 100 referrers by direct-invite count. Each row includes the user's
+    referral_code, invite link, Telegram username (if set), and totals."""
+    # Aggregate count of direct invites per upline
+    pipeline = [
+        {"$match": {"referred_by_user_id": {"$ne": None}, "role": {"$ne": "bot"}}},
+        {"$group": {"_id": "$referred_by_user_id",
+                    "invited_count": {"$sum": 1},
+                    "invited_wagered": {"$sum": "$total_wagered"}}},
+        {"$sort": {"invited_count": -1}},
+        {"$limit": max(1, min(500, limit))},
+    ]
+    rows = []
+    base_url = os.environ.get("FRONTEND_URL", "https://coinclash.cc").rstrip("/")
+    async for grp in db.users.aggregate(pipeline):
+        try:
+            u = await db.users.find_one({"_id": ObjectId(grp["_id"])})
+        except Exception:
+            u = None
+        if not u:
+            continue
+        rows.append({
+            "user_id": str(u["_id"]),
+            "username": u["username"],
+            "email": u.get("email"),
+            "referral_code": u.get("referral_code"),
+            "telegram_username": u.get("telegram_username"),
+            "telegram_url": (f"https://t.me/{u.get('telegram_username')}" if u.get("telegram_username") else None),
+            "invite_link": f"{base_url}/register?ref={u.get('referral_code') or ''}",
+            "invited_count": int(grp.get("invited_count", 0)),
+            "invited_wagered": int(grp.get("invited_wagered", 0)),
+            "commission_earned": int(u.get("commission_earned_total", 0)),
+            "coins": int(u.get("coins", 0)),
+            "daily_wagered": _daily_wagered_of(u),
+            "lifetime_wagered": int(u.get("total_wagered", 0)),
+        })
+    return {"rows": rows, "base_url": base_url}
+
+
+@api.get("/admin/referral-tree")
+async def admin_referral_tree(root_user_id: Optional[str] = None,
+                              depth: int = 3,
+                              admin=Depends(get_admin_user)):
+    """Full referral hierarchy as a nested tree.
+    Without `root_user_id`: returns ALL ROOT users (no upline), each with their tree.
+    With `root_user_id`: returns just that user's subtree.
+    `depth` limits recursion (max 5) to keep payload bounded.
+    """
+    depth = max(1, min(5, int(depth)))
+    base_url = os.environ.get("FRONTEND_URL", "https://coinclash.cc").rstrip("/")
+
+    async def _node(u: dict, d: int) -> dict:
+        node = {
+            "id": str(u["_id"]),
+            "username": u["username"],
+            "email": u.get("email"),
+            "referral_code": u.get("referral_code"),
+            "telegram_username": u.get("telegram_username"),
+            "telegram_url": (f"https://t.me/{u.get('telegram_username')}" if u.get("telegram_username") else None),
+            "invite_link": f"{base_url}/register?ref={u.get('referral_code') or ''}",
+            "coins": int(u.get("coins", 0)),
+            "daily_wagered": _daily_wagered_of(u),
+            "lifetime_wagered": int(u.get("total_wagered", 0)),
+            "commission_earned": int(u.get("commission_earned_total", 0)),
+            "joined_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
+            "banned": bool(u.get("banned")),
+            "children": [],
+        }
+        if d <= 0:
+            return node
+        cursor = db.users.find({"referred_by_user_id": str(u["_id"])}).sort("created_at", -1).limit(50)
+        async for ch in cursor:
+            node["children"].append(await _node(ch, d - 1))
+        node["invited_count"] = len(node["children"])
+        return node
+
+    if root_user_id:
+        try:
+            root = await db.users.find_one({"_id": ObjectId(root_user_id)})
+        except Exception:
+            root = None
+        if not root:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {"tree": [await _node(root, depth)], "base_url": base_url}
+
+    # Top-level: ROOT users with no upline AND who have at least 1 invite (avoid 10K-entry payloads)
+    pipeline = [
+        {"$match": {"referred_by_user_id": {"$ne": None}, "role": {"$ne": "bot"}}},
+        {"$group": {"_id": "$referred_by_user_id"}},
+    ]
+    referrer_ids = {grp["_id"] async for grp in db.users.aggregate(pipeline)}
+    if not referrer_ids:
+        return {"tree": [], "base_url": base_url}
+    # Roots = users who are referrers and whose own upline is null
+    try:
+        oid_filter = {"$in": [ObjectId(rid) for rid in referrer_ids if rid]}
+    except Exception:
+        oid_filter = {"$in": []}
+    roots_cursor = db.users.find({"_id": oid_filter, "referred_by_user_id": None, "role": {"$ne": "bot"}}).sort("created_at", 1).limit(50)
+    tree = []
+    async for r in roots_cursor:
+        tree.append(await _node(r, depth))
+    return {"tree": tree, "base_url": base_url}
 
 
 @api.get("/admin/users/search")
