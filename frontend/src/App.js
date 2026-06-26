@@ -30,6 +30,7 @@ import Security from "@/pages/Security";
 import Terms from "@/pages/Terms";
 import Privacy from "@/pages/Privacy";
 import HowToPlay from "@/pages/HowToPlay";
+import ForgotPassword from "@/pages/ForgotPassword";
 import Help from "@/pages/Help";
 
 function Protected({ children }) {
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/games" element={<Protected><GamesHub /></Protected>} />
               <Route path="/games/color" element={<Protected><ColorLottery /></Protected>} />
               <Route path="/games/number-lottery" element={<Protected><NumberLottery /></Protected>} />

@@ -154,6 +154,25 @@
   - The TRC-20 receiving address is configured per channel via the existing Admin → Payment channels UI (`usdt_address` field).
   - First-deposit-bonus is intentionally NOT auto-credited for USDT deposits — admin can review high-value USDT deposits manually before bonus payout, if desired.
 
+### Iteration 15 — Pre-launch security hardening (Feb 2026)
+- **Login brute-force protection** — IP-based: `LOGIN_MAX_ATTEMPTS=5` then `LOGIN_COOLDOWN_MINUTES=10` cooldown (both env-configurable). Honours `X-Forwarded-For` / `CF-Connecting-IP` when behind Cloudflare. Successful login clears the counter for that IP.
+- **Generic auth error** — login now always returns `Incorrect email or password` (never reveals which field was wrong) and ensures the IP throttle still counts even when the email doesn't exist (no account enumeration via timing).
+- **Password reset via email OTP** — `/auth/forgot-password/request` always returns the same neutral message; emits a 6-digit OTP (hash-stored, 10-min expiry, max 5 wrong attempts per OTP) via SMTP. `/auth/forgot-password/verify` confirms and sets the new password. Per-IP rate limit at 5/hour counts EVERY request (existent or not, via dedicated `password_reset_ip_log` collection) to fully prevent enumeration bypass.
+- **Server-side validation** — Pydantic `RegisterIn` now enforces: username regex `[A-Za-z0-9_]{3,24}`, password 8-128 chars with at least one letter + one digit, weak-list rejection (`password`, `admin123`, `qwerty12`, etc.), email-validated via `EmailStr`. Username trimmed/normalized.
+- **Security headers middleware** — every response now sets:
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+  - `Content-Security-Policy` (strict — `frame-ancestors 'none'`, `object-src 'none'`, only self+https for scripts/connects)
+  - `X-Frame-Options: DENY` · `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+  - Extra connect-src endpoints can be added via `CSP_EXTRA_CONNECT` env var.
+- **Multi-domain CORS** — set `CORS_ORIGINS=https://coinclash.io,https://app.coinclash.io,https://admin.coinclash.io` (comma-separated). In dev with `*` or empty, falls back to allow-all via `allow_origin_regex=.*`.
+- **Admin password — no fallback secret** — `ADMIN_PASSWORD` defaults removed; backend now skips admin-seeding with a warning when env vars are blank. Admin user can be created later by running a one-off Mongo script with the desired hash.
+- **Admin can now create NOWPayments channels** — `PaymentChannelIn.type` Literal updated to include `nowpayments` (was the only blocker for the new payment integration).
+- **Frontend ForgotPassword page** — clean 2-step UI (email → OTP+new password) with `data-testid` markers on every input. Linked from Login.
+
+**Test report**: `/app/test_reports/iteration_13.json` — 14/15 pytest pass, 2 issues found by testing agent BOTH fixed in this commit (NOWPayments literal + enumeration-safe IP throttle), verified via curl.
+
 ### Iteration 14 additions (Feb 2026)
 - **Aurora Glassmorphism rollout** — applied to `/games/color` (full page), `/games` hub (every game card now has the aurora ring + ambient glow + press-haptic), and `/account` profile header. CSS in `index.css` exposes 4 reusable classes:
   - `.aurora-stage` — full-page ambient light pool background

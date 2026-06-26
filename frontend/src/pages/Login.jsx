@@ -78,6 +78,8 @@ export default function Login() {
           <p className="mt-6 text-sm text-slate-400 text-center">
             No account?{" "}
             <Link to="/register" data-testid="goto-register" className="text-yellow-400 hover:underline">Create one</Link>
+            <span className="mx-2 text-slate-700">·</span>
+            <Link to="/forgot-password" data-testid="goto-forgot" className="text-slate-400 hover:text-yellow-300">Forgot password?</Link>
           </p>
         </div>
       </div>

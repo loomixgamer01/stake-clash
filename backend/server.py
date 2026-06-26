@@ -22,7 +22,7 @@ from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depend
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, field_validator
 
 from emergentintegrations.payments.stripe.checkout import (
     StripeCheckout,
@@ -421,14 +421,41 @@ async def get_admin_user(user=Depends(get_current_user)) -> dict:
 # ---------------------------------------------------------------------------
 class RegisterIn(BaseModel):
     email: EmailStr
-    username: str = Field(min_length=3, max_length=20)
-    password: str = Field(min_length=6, max_length=100)
-    referral_code: Optional[str] = Field(default=None, max_length=12)
+    username: str = Field(min_length=3, max_length=24, pattern=r"^[A-Za-z0-9_]+$")
+    password: str = Field(min_length=8, max_length=128)
+    referral_code: Optional[str] = Field(default=None, max_length=12, pattern=r"^[A-Za-z0-9]{0,12}$")
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, v):
+        # At least one letter and one digit; reject obviously weak passwords.
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one letter and one digit")
+        weak = {"password", "12345678", "qwerty12", "admin123", "letmein1", "abc12345"}
+        if v.lower() in weak:
+            raise ValueError("Password is too common, please choose a stronger one")
+        return v
+
+    @field_validator("username")
+    @classmethod
+    def clean_username(cls, v):
+        v = v.strip()
+        return v
 
 
 class LoginIn(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetVerifyIn(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=4, max_length=10, pattern=r"^\d+$")
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class CreateBetIn(BaseModel):
@@ -494,7 +521,7 @@ class AdminUserUpdateIn(BaseModel):
 # Payment channels & manual recharge
 class PaymentChannelIn(BaseModel):
     name: str = Field(min_length=2, max_length=40)
-    type: Literal["manual_upi", "manual_usdt", "razorpay", "stripe", "custom"] = "manual_upi"
+    type: Literal["manual_upi", "manual_usdt", "nowpayments", "razorpay", "stripe", "custom"] = "manual_upi"
     enabled: bool = True
     display_order: int = 0
     qr_image_url: Optional[str] = Field(default=None, max_length=2000)
@@ -655,15 +682,149 @@ async def register(payload: RegisterIn, response: Response):
     return {"user": public_user(doc), "token": token}
 
 
+# ---------------------------------------------------------------------------
+# Login brute-force protection (per-IP)
+# ---------------------------------------------------------------------------
+LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_COOLDOWN_MINUTES = int(os.environ.get("LOGIN_COOLDOWN_MINUTES", "10"))
+
+
+def _client_ip(request: Request) -> str:
+    # Honour X-Forwarded-For when behind a proxy (Cloudflare / nginx)
+    fwd = request.headers.get("x-forwarded-for") or request.headers.get("cf-connecting-ip")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+async def _login_throttle_check(ip: str) -> None:
+    now = datetime.now(timezone.utc)
+    rec = await db.login_attempts.find_one({"_id": ip})
+    if not rec:
+        return
+    blocked_until = rec.get("blocked_until")
+    if blocked_until:
+        # MongoDB strips tzinfo on read — re-attach UTC for safe comparison
+        if blocked_until.tzinfo is None:
+            blocked_until = blocked_until.replace(tzinfo=timezone.utc)
+        if blocked_until > now:
+            wait = int((blocked_until - now).total_seconds())
+            raise HTTPException(
+                status_code=429,
+                detail=f"Too many failed attempts. Try again in {max(1, wait // 60) if wait >= 60 else wait} {'minutes' if wait >= 60 else 'seconds'}.",
+            )
+
+
+async def _login_record_failure(ip: str) -> None:
+    now = datetime.now(timezone.utc)
+    rec = await db.login_attempts.find_one({"_id": ip})
+    count = (rec or {}).get("count", 0) + 1
+    update = {"_id": ip, "count": count, "last_at": now}
+    if count >= LOGIN_MAX_ATTEMPTS:
+        update["blocked_until"] = now + timedelta(minutes=LOGIN_COOLDOWN_MINUTES)
+        update["count"] = 0  # reset window after blocking
+        logger.warning("login throttle: ip=%s blocked for %s min after %s fails",
+                       ip, LOGIN_COOLDOWN_MINUTES, LOGIN_MAX_ATTEMPTS)
+    await db.login_attempts.update_one({"_id": ip}, {"$set": update}, upsert=True)
+
+
+async def _login_record_success(ip: str) -> None:
+    await db.login_attempts.delete_one({"_id": ip})
+
+
 @api.post("/auth/login")
-async def login(payload: LoginIn, response: Response):
+async def login(payload: LoginIn, request: Request, response: Response):
+    ip = _client_ip(request)
+    await _login_throttle_check(ip)
     email = payload.email.lower().strip()
     user = await db.users.find_one({"email": email})
     if not user or not verify_password(payload.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        await _login_record_failure(ip)
+        # Standardised message — never leak whether the email exists
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if user.get("banned"):
+        raise HTTPException(status_code=403, detail="Account suspended. Please contact support.")
+    await _login_record_success(ip)
     token = create_access_token(str(user["_id"]), email)
     set_auth_cookie(response, token)
     return {"user": public_user(user), "token": token}
+
+
+# ---------------------------------------------------------------------------
+# Password reset via email OTP
+# ---------------------------------------------------------------------------
+PWD_RESET_OTP_LIFETIME = int(os.environ.get("PWD_RESET_OTP_LIFETIME_MINUTES", "10"))
+PWD_RESET_MAX_PER_HOUR = int(os.environ.get("PWD_RESET_MAX_PER_HOUR", "5"))
+
+
+@api.post("/auth/forgot-password/request")
+async def forgot_password_request(payload: PasswordResetRequestIn, request: Request):
+    """Generate a 6-digit OTP and email it to the user. We DO NOT reveal whether
+    the email exists — return ok=true regardless to prevent account enumeration."""
+    email = payload.email.lower().strip()
+    ip = _client_ip(request)
+    now = datetime.now(timezone.utc)
+    # IP-based throttle counts EVERY request (existent or not) to prevent
+    # email-enumeration via rate-limit bypass.
+    since = now - timedelta(hours=1)
+    recent = await db.password_reset_ip_log.count_documents({"ip": ip, "created_at": {"$gte": since}})
+    if recent >= PWD_RESET_MAX_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Too many password-reset attempts from this network. Try later.")
+    await db.password_reset_ip_log.insert_one({"ip": ip, "created_at": now, "email_attempted": email})
+    user = await db.users.find_one({"email": email})
+    if user:
+        otp = f"{secrets.randbelow(1000000):06d}"
+        otp_hash = hash_password(otp)
+        await db.password_resets.insert_one({
+            "user_id": str(user["_id"]),
+            "email": email,
+            "otp_hash": otp_hash,
+            "ip": ip,
+            "consumed": False,
+            "attempts": 0,
+            "expires_at": now + timedelta(minutes=PWD_RESET_OTP_LIFETIME),
+            "created_at": now,
+        })
+        asyncio.create_task(send_email(
+            email, "Your CoinClash password reset code",
+            f"Your password reset code is {otp}. It expires in {PWD_RESET_OTP_LIFETIME} minutes. "
+            f"If you did not request this, ignore this email.",
+            _email_html(
+                "Reset your password",
+                f"Hi @{user.get('username')}, use the code below to reset your CoinClash password.<br/><br/>"
+                f"<div style='font-size:32px;font-weight:900;letter-spacing:8px;color:#facc15;padding:16px 0;'>{otp}</div>"
+                f"This code expires in <b>{PWD_RESET_OTP_LIFETIME} minutes</b>. If you didn't request this, ignore this email.",
+            ),
+        ))
+        logger.info("password reset OTP sent to %s (ip=%s)", email, ip)
+    # Always return ok=true
+    return {"ok": True, "message": "If that email is registered, a 6-digit code has been sent."}
+
+
+@api.post("/auth/forgot-password/verify")
+async def forgot_password_verify(payload: PasswordResetVerifyIn, request: Request):
+    email = payload.email.lower().strip()
+    now = datetime.now(timezone.utc)
+    rec = await db.password_resets.find_one(
+        {"email": email, "consumed": False, "expires_at": {"$gt": now}},
+        sort=[("created_at", -1)],
+    )
+    if not rec:
+        raise HTTPException(status_code=400, detail="Code is invalid or expired. Request a new one.")
+    if rec.get("attempts", 0) >= 5:
+        raise HTTPException(status_code=429, detail="Too many incorrect attempts. Request a new code.")
+    if not verify_password(payload.otp, rec["otp_hash"]):
+        await db.password_resets.update_one({"_id": rec["_id"]}, {"$inc": {"attempts": 1}})
+        raise HTTPException(status_code=400, detail="Code is invalid or expired.")
+    user = await db.users.find_one({"email": email})
+    if not user:
+        raise HTTPException(status_code=400, detail="Code is invalid or expired.")
+    new_hash = hash_password(payload.new_password)
+    await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_hash}})
+    await db.password_resets.update_one({"_id": rec["_id"]}, {"$set": {"consumed": True, "used_at": now}})
+    # Clear any login throttle for this IP after a successful reset
+    await db.login_attempts.delete_one({"_id": _client_ip(request)})
+    return {"ok": True, "message": "Password updated. Please log in with your new password."}
 
 
 @api.post("/auth/logout")
@@ -4065,13 +4226,59 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
 
 app.include_router(api)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[os.environ.get("FRONTEND_URL", "*")],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+# ---------------------------------------------------------------------------
+# Security headers middleware
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    resp = await call_next(request)
+    # Defensive default headers — prevent clickjacking, MIME-sniffing, info leak,
+    # and force HTTPS once the site is on a domain with HSTS preload eligibility.
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    # CSP — strict but allows our SPA assets. Customize via CSP_EXTRA_CONNECT env if needed.
+    extra_connect = os.environ.get("CSP_EXTRA_CONNECT", "")
+    csp = (
+        "default-src 'self'; "
+        "img-src 'self' data: blob: https:; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' data: https://fonts.gstatic.com; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "connect-src 'self' https: wss: " + extra_connect + "; "
+        "frame-ancestors 'none'; "
+        "object-src 'none'; "
+        "base-uri 'self'"
+    )
+    resp.headers["Content-Security-Policy"] = csp
+    return resp
+
+
+_origins_env = os.environ.get("CORS_ORIGINS", "")
+_origins_list = [o.strip() for o in _origins_env.split(",") if o.strip()]
+_use_wildcard = (not _origins_list) or "*" in _origins_list
+
+if _use_wildcard:
+    # Dev / preview — allow any origin. In production, set CORS_ORIGINS to a
+    # comma-separated list of your real domains (e.g. https://coinclash.io,https://app.coinclash.io)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=".*",
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig"],
+    )
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origins_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig"],
+    )
 
 
 @app.on_event("startup")
@@ -4098,26 +4305,31 @@ async def on_startup():
     await db.spin_log.create_index([("user_id", 1), ("created_at", -1)])
     await db.audit_logs.create_index([("created_at", -1)])
 
-    # Seed admin
-    admin_email = os.environ.get("ADMIN_EMAIL", "admin@coinclash.io").lower()
-    admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
-    existing = await db.users.find_one({"email": admin_email})
-    if not existing:
-        await db.users.insert_one({
-            "email": admin_email,
-            "username": "admin",
-            "username_lower": "admin",
-            "password_hash": hash_password(admin_password),
-            "coins": 5000,
-            "wins": 0,
-            "losses": 0,
-            "role": "admin",
-            "referral_code": await _unique_referral_code(),
-            "created_at": datetime.now(timezone.utc),
-        })
-        logger.info("Admin seeded: %s", admin_email)
-    elif existing.get("role") != "admin":
-        await db.users.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
+    # Seed admin — REQUIRES env vars in production (no fallback secrets).
+    admin_email = os.environ.get("ADMIN_EMAIL", "").lower().strip()
+    admin_password = os.environ.get("ADMIN_PASSWORD", "")
+    if not admin_email or not admin_password:
+        logger.warning("ADMIN_EMAIL / ADMIN_PASSWORD not configured — skipping admin seeding")
+    else:
+        if len(admin_password) < 8:
+            logger.warning("ADMIN_PASSWORD is shorter than 8 chars — please rotate it immediately.")
+        existing = await db.users.find_one({"email": admin_email})
+        if not existing:
+            await db.users.insert_one({
+                "email": admin_email,
+                "username": "admin",
+                "username_lower": "admin",
+                "password_hash": hash_password(admin_password),
+                "coins": 5000,
+                "wins": 0,
+                "losses": 0,
+                "role": "admin",
+                "referral_code": await _unique_referral_code(),
+                "created_at": datetime.now(timezone.utc),
+            })
+            logger.info("Admin seeded: %s", admin_email)
+        elif existing.get("role") != "admin":
+            await db.users.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
 
     # Backfill referral codes for legacy users
     async for u in db.users.find({"referral_code": {"$exists": False}, "role": {"$ne": "bot"}}):
