@@ -29,6 +29,7 @@ tar czf "$OUTFILE" \
   --exclude='app/backend/.env' \
   --exclude='app/frontend/.env' \
   --exclude='app/deployment/coinclash.tar.gz' \
+  --exclude='app/.emergent' \
   app
 
 ls -lh "$OUTFILE"
