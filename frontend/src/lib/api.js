@@ -1,6 +1,27 @@
 import axios from "axios";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+// When the app is loaded on the SECURED admin port (e.g. http://VPS_IP:9000),
+// API calls must go to that SAME origin — NOT to the public domain
+// (which blocks /api/admin/* with 404). For all other origins, use the configured
+// REACT_APP_BACKEND_URL.
+const PUBLIC_BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+
+function _resolveBackendUrl() {
+  if (typeof window === "undefined") return PUBLIC_BACKEND_URL;
+  try {
+    const { protocol, hostname, port } = window.location;
+    // Heuristic: if running on a non-standard port (e.g. 9000) OR the host is an
+    // IP address (admin direct-IP access), call the API on this same origin.
+    const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(hostname) || hostname.includes(":");
+    const customPort = port && port !== "80" && port !== "443" && port !== "3000";
+    if (isIp || customPort) {
+      return `${protocol}//${window.location.host}`;
+    }
+  } catch { /* noop */ }
+  return PUBLIC_BACKEND_URL;
+}
+
+const BACKEND_URL = _resolveBackendUrl();
 export const API_BASE = `${BACKEND_URL}/api`;
 
 const TOKEN_KEY = "coinclash_token";
