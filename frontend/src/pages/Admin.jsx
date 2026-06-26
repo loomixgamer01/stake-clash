@@ -3,7 +3,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3 } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Admin() {
@@ -191,6 +191,7 @@ export default function Admin() {
       <ManualPaymentsAdmin />
       <FirstDepositBonusAdmin />
       <EmailSettingsAdmin />
+      <SupportConfigAdmin />
       <UserEditorAdmin />
       <WithdrawalsAdmin />
       <AuditLogsAdmin />
@@ -881,6 +882,82 @@ function EmailSettingsAdmin() {
   );
 }
 
+function SupportConfigAdmin() {
+  const [cfg, setCfg] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    try { const r = await api.get("/admin/support-config"); setCfg(r.data); }
+    catch (e) { toast.error(errorText(e)); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    if (!cfg) return;
+    setBusy(true);
+    try {
+      await api.put("/admin/support-config", {
+        support_email: cfg.support_email || "",
+        support_telegram: cfg.support_telegram || "",
+        support_hours: cfg.support_hours || "24/7",
+        support_enabled: !!cfg.support_enabled,
+      });
+      toast.success("Support contacts saved · live to all users");
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  if (!cfg) return null;
+  return (
+    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-support-config">
+      <div className="flex items-center gap-2 mb-4">
+        <Headphones className="w-4 h-4 text-yellow-400" />
+        <h2 className="font-heading font-bold text-lg">Customer support contacts</h2>
+        <span className="ml-auto text-xs">
+          {cfg.support_enabled
+            ? <span className="text-emerald-300">visible to users</span>
+            : <span className="text-slate-400">hidden</span>}
+        </span>
+      </div>
+      <p className="text-xs text-slate-400 mb-4">
+        Shown in the floating support widget (bottom-right of every page) and the Help page.
+        Set <span className="text-yellow-300">Telegram</span> as either a full URL (<span className="font-mono">https://t.me/...</span>),
+        a handle (<span className="font-mono">@yourname</span>), or just the username.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Support email" value={cfg.support_email || ""} onChange={(v) => setCfg({ ...cfg, support_email: v })} testid="support-email" />
+        <Field label="Telegram (URL / @handle / username)" value={cfg.support_telegram || ""} onChange={(v) => setCfg({ ...cfg, support_telegram: v })} testid="support-telegram" />
+        <Field label="Business hours" value={cfg.support_hours || ""} onChange={(v) => setCfg({ ...cfg, support_hours: v })} testid="support-hours" />
+        <label className="inline-flex items-center gap-2 text-sm cursor-pointer mt-2">
+          <input type="checkbox" checked={!!cfg.support_enabled}
+                 onChange={(e) => setCfg({ ...cfg, support_enabled: e.target.checked })}
+                 data-testid="support-enabled" className="w-4 h-4" />
+          <span>Show floating support widget</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-5">
+        <button onClick={save} disabled={busy} data-testid="support-save" className="btn-gold px-6 py-2 rounded-md text-sm">
+          {busy ? "Saving…" : "Save contacts"}
+        </button>
+        {cfg.support_telegram && (
+          <a href={(cfg.support_telegram.startsWith("http") ? cfg.support_telegram : `https://t.me/${cfg.support_telegram.replace(/^@/, "")}`)}
+             target="_blank" rel="noopener noreferrer"
+             className="px-4 py-2 rounded-md border border-sky-500/40 text-xs text-sky-200 hover:bg-sky-500/10 inline-flex items-center gap-2">
+            <Send className="w-3 h-3" /> Preview Telegram
+          </a>
+        )}
+        {cfg.support_email && (
+          <a href={`mailto:${cfg.support_email}`}
+             className="px-4 py-2 rounded-md border border-yellow-500/40 text-xs text-yellow-200 hover:bg-yellow-500/10 inline-flex items-center gap-2">
+            <Mail className="w-3 h-3" /> Preview email
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function UserEditorAdmin() {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
@@ -1043,7 +1120,7 @@ function UserEditorModal({ user, onClose, onSaved }) {
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <div className="text-[10px] uppercase tracking-[0.3em] text-red-300">Force reset</div>
-                <h3 className="font-heading text-xl font-black mt-0.5">Reset @{user.username}'s password</h3>
+                <h3 className="font-heading text-xl font-black mt-0.5">Reset @{user.username}&apos;s password</h3>
               </div>
               <button onClick={closePwModal} className="text-slate-400 hover:text-white"><XCircle className="w-5 h-5" /></button>
             </div>

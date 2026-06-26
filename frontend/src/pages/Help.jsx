@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import api from "@/lib/api";
 import {
   HelpCircle, Sparkles, Gift, Crown, Users, Coins, Banknote, Shield, Smartphone,
-  Palette, Hash, Dices, ChevronDown, Award, RefreshCw,
+  Palette, Hash, Dices, ChevronDown, Award, RefreshCw, Mail, Send, Clock,
 } from "lucide-react";
 
 const SECTIONS = [
@@ -150,6 +151,16 @@ const SECTIONS = [
 
 export default function Help() {
   const [open, setOpen] = useState("getting-started");
+  const [support, setSupport] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try { const r = await api.get("/support-config"); if (alive) setSupport(r.data); }
+      catch { /* noop */ }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   return (
     <div className="max-w-3xl mx-auto" data-testid="help-page">
@@ -196,12 +207,54 @@ export default function Help() {
         })}
       </div>
 
-      <div className="card-surface rounded-2xl p-5 mt-6 text-center">
-        <Award className="w-7 h-7 text-yellow-400 mx-auto mb-2" />
-        <div className="text-sm">Still have a question?</div>
-        <div className="text-xs text-slate-400 mt-1">
-          Reach out to admin via the in-app notification reply, or use the support link your admin shared with you.
+      <div className="card-surface rounded-2xl p-5 mt-6" data-testid="help-support-card">
+        <div className="flex items-center justify-center gap-2 mb-3">
+          <Award className="w-7 h-7 text-yellow-400" />
+          <div className="font-heading text-lg font-black">Still have a question?</div>
         </div>
+        {support && support.support_enabled && (support.support_email || support.telegram_url) ? (
+          <>
+            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 mb-4">
+              <Clock className="w-3 h-3 text-emerald-400" />
+              <span>Support available <span className="text-emerald-300 font-semibold">{support.support_hours || "24/7"}</span></span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {support.telegram_url && (
+                <a href={support.telegram_url} target="_blank" rel="noopener noreferrer"
+                   className="flex items-center gap-3 p-3 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors"
+                   data-testid="help-telegram">
+                  <div className="w-10 h-10 rounded-full bg-sky-500/20 flex items-center justify-center">
+                    <Send className="w-5 h-5 text-sky-300" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-sm font-bold text-sky-200">Telegram support</div>
+                    <div className="text-[10px] text-slate-400">Fastest replies</div>
+                  </div>
+                </a>
+              )}
+              {support.support_email && (
+                <a href={`mailto:${support.support_email}`}
+                   className="flex items-center gap-3 p-3 rounded-xl bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/30 transition-colors"
+                   data-testid="help-email">
+                  <div className="w-10 h-10 rounded-full bg-yellow-500/20 flex items-center justify-center">
+                    <Mail className="w-5 h-5 text-yellow-300" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-sm font-bold text-yellow-200">Email us</div>
+                    <div className="text-[10px] text-slate-400 break-all">{support.support_email}</div>
+                  </div>
+                </a>
+              )}
+            </div>
+            <div className="text-[10px] text-slate-500 mt-3 text-center">
+              Mention your <span className="text-yellow-300">UID</span> and any relevant <span className="text-yellow-300">UTR / period ID</span> for faster resolution.
+            </div>
+          </>
+        ) : (
+          <div className="text-xs text-slate-400 text-center">
+            Contact support via the floating bubble at the bottom-right of every page.
+          </div>
+        )}
       </div>
 
       <div className="text-center text-[10px] text-slate-600 mt-6 uppercase tracking-widest">

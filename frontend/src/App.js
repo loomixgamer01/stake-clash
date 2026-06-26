@@ -32,6 +32,7 @@ import Privacy from "@/pages/Privacy";
 import HowToPlay from "@/pages/HowToPlay";
 import ForgotPassword from "@/pages/ForgotPassword";
 import Help from "@/pages/Help";
+import FloatingSupport from "@/components/FloatingSupport";
 
 function Protected({ children }) {
   return (
@@ -87,6 +88,7 @@ export default function App() {
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
           </BrowserRouter>
+          <FloatingSupport />
           <Toaster theme="dark" position="top-right" richColors />
         </PresenceProvider>
       </LiveEventsProvider>

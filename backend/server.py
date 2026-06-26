@@ -3987,6 +3987,64 @@ async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
 
 
 # ---------------------------------------------------------------------------
+# Support contact config (public read, admin write)
+# ---------------------------------------------------------------------------
+_SUPPORT_DEFAULTS = {
+    "support_email": "support@coinclash.io",
+    "support_telegram": "",        # e.g. "https://t.me/coinclash" or "@coinclashsupport"
+    "support_hours": "24/7",
+    "support_enabled": True,
+}
+
+
+async def get_support_config() -> dict:
+    doc = await db.settings.find_one({"_id": "support"})
+    if not doc:
+        return dict(_SUPPORT_DEFAULTS)
+    val = doc.get("value") or {}
+    out = dict(_SUPPORT_DEFAULTS)
+    out.update({k: v for k, v in val.items() if k in _SUPPORT_DEFAULTS})
+    return out
+
+
+class SupportConfigIn(BaseModel):
+    support_email: Optional[str] = None
+    support_telegram: Optional[str] = None
+    support_hours: Optional[str] = None
+    support_enabled: Optional[bool] = None
+
+
+@api.get("/support-config")
+async def public_support_config():
+    """Public endpoint — used by the floating support widget on every page."""
+    cfg = await get_support_config()
+    # Normalize telegram into a usable URL when admin saves '@handle' or bare handle
+    tg = (cfg.get("support_telegram") or "").strip()
+    if tg and not tg.startswith("http"):
+        tg = "https://t.me/" + tg.lstrip("@")
+    cfg["telegram_url"] = tg
+    return cfg
+
+
+@api.get("/admin/support-config")
+async def admin_get_support_config(admin=Depends(get_admin_user)):
+    return await get_support_config()
+
+
+@api.put("/admin/support-config")
+async def admin_set_support_config(payload: SupportConfigIn, admin=Depends(get_admin_user), request: Request = None):
+    cur = await get_support_config()
+    for k in _SUPPORT_DEFAULTS.keys():
+        v = getattr(payload, k, None)
+        if v is not None:
+            cur[k] = v
+    await db.settings.update_one({"_id": "support"}, {"$set": {"value": cur}}, upsert=True)
+    await _audit_log(admin, "support_config_update", cur,
+                     ip=(request.client.host if request and request.client else None))
+    return cur
+
+
+# ---------------------------------------------------------------------------
 # Admin: per-user editor
 # ---------------------------------------------------------------------------
 HIGH_WINNER_PROFIT_THRESHOLD = int(os.environ.get("HIGH_WINNER_THRESHOLD", "1000"))

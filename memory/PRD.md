@@ -191,13 +191,45 @@
     2. Save & enable. Users will see it in their USDT tab immediately.
 
 ## Backlog (P1)
-- **USDT TRC-20 auto-deposits** via TronScan polling (api.trongrid.io) — requires user-provided TRC-20 receiving address.
+- Wire actual SMTP email send for "Forgot Password" OTP (UI + endpoint exist; needs `_send_email()` hook)
 - Razorpay full SDK charge + webhook integration (admin DB schema exists).
-- Realtime updates (websocket / SSE) for new bets in lobby
 
 ## Backlog (P2)
 - More games (Rock-Paper-Scissors, dice)
-- Friend list
-- Daily bonus / streak rewards
-- Anti-cheat lockouts
-- Refactor `server.py` (3400+ lines) into routers (`lottery.py`, `bets.py`, `payments.py`, `admin.py`)
+- Refactor `server.py` (4600+ lines) into routers (`lottery.py`, `bets.py`, `payments.py`, `admin.py`, `support.py`)
+
+---
+
+## Iteration 16 — Admin password reset, floating support widget, VPS deployment kit (Feb 2026)
+
+### Admin password reset (force-reset any user)
+- New endpoint `POST /api/admin/users/{user_id}/reset-password` — admin can either supply a new password OR leave blank to auto-generate a 12-char readable random one.
+- Bcrypt is one-way, so old passwords cannot be recovered. The new password is returned **ONCE** in the response and shown in an Admin UI modal with a Copy button. Login attempt counters + lock are cleared on reset.
+- Action is recorded in `audit_logs` (`action=admin_password_reset`) and the user receives an in-app notification.
+- Admin → User editor modal now has a red "Reset password" button (data-testid `ue-reset-pw-btn`).
+
+### Customer support contacts (admin-configurable + floating widget)
+- New collection key `db.settings._id="support"` with `{ support_email, support_telegram, support_hours, support_enabled }`.
+- Endpoints:
+  - `GET /api/support-config` — **public**, used by widget on every page. Auto-normalises Telegram URL from `@handle` / bare username / full URL.
+  - `GET /api/admin/support-config`, `PUT /api/admin/support-config` — admin CRUD.
+- Admin → "Customer support contacts" panel between Email and User editor. Editable: Telegram, Email, Hours (default "24/7"), Visible toggle.
+- New component `/app/frontend/src/components/FloatingSupport.jsx` — bottom-right yellow headset bubble (with pulsing green dot) that expands a card with Telegram + Email buttons. Mounted globally in `App.js`. Renders nothing if `support_enabled=false` or no channels set.
+- Help page bottom card now pulls live contacts via the same endpoint and shows both buttons inline.
+
+### VPS deployment kit (`/app/deployment/`)
+- `DEPLOYMENT.md` — full 12-section step-by-step guide (Vultr + Cloudflare orange-cloud proxy + Let's Encrypt + Mongo 7.0 + Supervisor + Nginx SSE-friendly config + UFW + day-2 ops + troubleshooting).
+- `deploy.sh` — one-shot automated installer (Sections G.1 → G.9). Takes `DOMAIN` + `EMAIL` env vars.
+- `nginx.conf` — production reverse-proxy config with SSE-friendly settings (proxy_buffering off, 24h read timeout), HSTS, X-Frame-Options, static SPA fallback.
+- `supervisor.conf` — uvicorn under supervisor with 2 workers + `--proxy-headers` for correct client IP behind nginx/Cloudflare.
+- `.env.backend.example`, `.env.frontend.example` — fully commented templates.
+- `build-tarball.sh` — creates `coinclash.tar.gz` excluding `.env`, `venv`, `node_modules`, etc.
+- `coinclash.tar.gz` — 423 KB clean tarball ready to scp to the VPS.
+
+### Files touched
+- `/app/backend/server.py` — added `SupportConfigIn`, `AdminResetPasswordIn`, 4 new endpoints (`/admin/users/{id}/reset-password`, `/support-config`, `/admin/support-config` GET+PUT).
+- `/app/frontend/src/App.js` — mounted `<FloatingSupport />` globally.
+- `/app/frontend/src/components/FloatingSupport.jsx` — NEW.
+- `/app/frontend/src/pages/Admin.jsx` — added `SupportConfigAdmin` panel + password-reset modal inside `UserEditorModal`.
+- `/app/frontend/src/pages/Help.jsx` — dynamic contact card using `/api/support-config`.
+- `/app/deployment/*` — entire deployment kit (NEW).
