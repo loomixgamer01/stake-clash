@@ -94,11 +94,11 @@ export default function Admin() {
   const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText };
 
   return (
-    <div className="flex min-h-screen relative">
+    <div className="flex min-h-screen relative bg-slate-50 text-slate-900" data-testid="admin-root">
       {/* Mobile menu toggle */}
       <button
         onClick={() => setSidebarOpen((v) => !v)}
-        className="lg:hidden fixed top-3 left-3 z-50 w-10 h-10 rounded-lg bg-yellow-500 text-black flex items-center justify-center shadow-lg"
+        className="lg:hidden fixed top-3 left-3 z-50 w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-lg"
         data-testid="admin-sidebar-toggle"
       >
         {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -106,16 +106,18 @@ export default function Admin() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-screen w-64 bg-[#0A0A0F]/95 backdrop-blur border-r border-white/10 z-40 overflow-y-auto transition-transform ${
+        className={`fixed lg:sticky top-0 left-0 h-screen w-64 bg-white border-r border-slate-200 z-40 overflow-y-auto transition-transform shadow-sm ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
         data-testid="admin-sidebar"
       >
-        <div className="p-5 border-b border-white/5 flex items-center gap-2">
-          <Shield className="w-5 h-5 text-yellow-400" />
+        <div className="p-5 border-b border-slate-200 flex items-center gap-2">
+          <div className="w-8 h-8 rounded-md bg-slate-900 text-white flex items-center justify-center">
+            <Shield className="w-4 h-4" />
+          </div>
           <div>
-            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// admin</div>
-            <div className="font-heading font-black text-lg leading-none mt-0.5">CoinClash</div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">// admin</div>
+            <div className="font-bold text-base leading-none mt-0.5">CoinClash</div>
           </div>
         </div>
         <nav className="p-3 space-y-1">
@@ -129,8 +131,8 @@ export default function Admin() {
                 data-testid={`admin-nav-${sec.id}`}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
                   active
-                    ? "bg-yellow-500/15 text-yellow-300 border border-yellow-500/40 font-semibold"
-                    : "text-slate-300 hover:bg-white/5 border border-transparent"
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -139,9 +141,9 @@ export default function Admin() {
             );
           })}
         </nav>
-        <div className="p-3 mt-2 border-t border-white/5">
+        <div className="p-3 mt-2 border-t border-slate-200">
           <button onClick={seed} data-testid="admin-seed-btn"
-                  className="w-full px-3 py-2 rounded-md text-[10px] uppercase tracking-widest border border-white/10 text-slate-400 hover:bg-white/5">
+                  className="w-full px-3 py-2 rounded-md text-[10px] uppercase tracking-widest border border-slate-200 text-slate-500 hover:bg-slate-100">
             Seed demos
           </button>
         </div>
@@ -149,7 +151,7 @@ export default function Admin() {
 
       {sidebarOpen && (
         <div onClick={() => setSidebarOpen(false)}
-             className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-30"
+             className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-30"
              data-testid="admin-sidebar-overlay" />
       )}
 
@@ -157,8 +159,8 @@ export default function Admin() {
       <main className="flex-1 px-4 sm:px-8 py-6 lg:py-10 max-w-7xl mx-auto w-full" data-testid="admin-main">
         <div className="flex items-end justify-between gap-4 mb-8 pl-12 lg:pl-0">
           <div>
-            <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// admin · private</span>
-            <h1 className="font-heading text-3xl sm:text-4xl font-black mt-2 capitalize" data-testid="admin-section-title">
+            <span className="text-xs uppercase tracking-[0.25em] text-slate-500 font-bold font-mono">// admin · private</span>
+            <h1 className="text-2xl sm:text-3xl font-black mt-2 capitalize text-slate-900" data-testid="admin-section-title">
               {ADMIN_SECTIONS.find((x) => x.id === section)?.label || "Dashboard"}
             </h1>
           </div>
@@ -1285,6 +1287,23 @@ function UserEditorModal({ user, onClose, onSaved }) {
     finally { setPwBusy(false); }
   };
 
+  const promoteManager = async () => {
+    if (!window.confirm(`Promote @${user.username} to Manager?\n\nManagers can approve recharges & withdrawals for users in their referral team.`)) return;
+    try {
+      await api.post(`/admin/users/${user.id}/promote-manager`);
+      toast.success(`@${user.username} is now a Manager`);
+      onSaved && onSaved();
+    } catch (e) { toast.error(errorText(e)); }
+  };
+  const demoteManager = async () => {
+    if (!window.confirm(`Remove Manager role from @${user.username}?`)) return;
+    try {
+      await api.post(`/admin/users/${user.id}/demote-manager`);
+      toast.success(`@${user.username} is now a regular user`);
+      onSaved && onSaved();
+    } catch (e) { toast.error(errorText(e)); }
+  };
+
   const copyPw = async () => {
     try {
       await navigator.clipboard.writeText(pwResult.new_password);
@@ -1367,6 +1386,17 @@ function UserEditorModal({ user, onClose, onSaved }) {
           <button onClick={() => setPwModal(true)} data-testid="ue-reset-pw-btn" className="px-6 py-2 rounded-md border border-red-500/40 text-sm text-red-200 hover:bg-red-500/10 inline-flex items-center gap-2">
             <KeyRound className="w-3.5 h-3.5" /> Reset password
           </button>
+          {user.role === "manager" ? (
+            <button onClick={demoteManager} data-testid="ue-demote-mgr-btn"
+                    className="px-6 py-2 rounded-md border border-slate-400/40 text-sm text-slate-200 hover:bg-slate-500/10 inline-flex items-center gap-2">
+              <Users className="w-3.5 h-3.5" /> Demote from Manager
+            </button>
+          ) : user.role !== "admin" ? (
+            <button onClick={promoteManager} data-testid="ue-promote-mgr-btn"
+                    className="px-6 py-2 rounded-md border border-emerald-500/40 text-sm text-emerald-200 hover:bg-emerald-500/10 inline-flex items-center gap-2">
+              <Users className="w-3.5 h-3.5" /> Promote to Manager
+            </button>
+          ) : null}
           <button onClick={onClose} className="px-6 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Cancel</button>
         </div>
       </div>

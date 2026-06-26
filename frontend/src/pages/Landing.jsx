@@ -41,7 +41,10 @@ export default function Landing() {
     api.get("/support-config").then(r => setSupport(r.data)).catch(() => {});
   }, []);
 
-  if (user) return <Navigate to="/games" replace />;
+  if (user) {
+    const tgt = user.role === "admin" ? "/admin" : user.role === "manager" ? "/manager" : "/games";
+    return <Navigate to={tgt} replace />;
+  }
 
   return (
     <div className="min-h-screen grid-bg text-white overflow-x-hidden relative">
@@ -102,7 +105,7 @@ function Hero() {
         </Reveal>
         <Reveal delay={2}>
           <p className="mt-6 text-slate-300 text-base sm:text-lg max-w-md leading-relaxed">
-            India&apos;s fastest <span className="text-yellow-300">color &amp; number</span> prediction lottery. Coin flips, dice duels and instant USDT withdrawals — wager from ₹1, win in 30 seconds.
+            India&apos;s fastest <span className="text-yellow-300">color &amp; number</span> prediction lottery + 1v1 number challenges. Wager from ₹1, win in seconds with instant UPI / USDT withdrawals.
           </p>
         </Reveal>
         <Reveal delay={3}>
@@ -130,7 +133,7 @@ function Hero() {
             <div className="relative z-10 space-y-5">
               <Feature icon={<Palette className="w-5 h-5" />} title="Color prediction · 30s rounds" desc="Pick Red, Green or Violet. 2× to 4.5× payouts every 30 seconds." />
               <Feature icon={<Hash className="w-5 h-5" />} title="Lucky number · 15s rounds" desc="0-9 number lottery. Up to 9× payout on a single digit." />
-              <Feature icon={<Coins className="w-5 h-5" />} title="Coin flip duels" desc="Challenge any player heads or tails. 2× the stake to the winner." />
+              <Feature icon={<Swords className="w-5 h-5" />} title="1v1 number challenge" desc="Challenge any player to a head-to-head number guess. Winner takes 2× the pot." />
               <Feature icon={<Sparkles className="w-5 h-5" />} title="USDT TRC-20 + UPI" desc="Instant deposits. 2% bonus on every crypto top-up." />
             </div>
           </div>
@@ -246,10 +249,10 @@ function GamesShowcase() {
   const games = [
     { icon: <Palette className="w-5 h-5" />, t: "Color prediction", d: "30-sec rounds · 2× to 4.5×", tag: "Most popular", c: "from-rose-500/15 to-yellow-500/5" },
     { icon: <Hash className="w-5 h-5" />, t: "Lucky number 0–9", d: "15-sec rounds · up to 9×", tag: "Fast", c: "from-sky-500/15 to-emerald-500/5" },
-    { icon: <Coins className="w-5 h-5" />, t: "Coin flip", d: "1-on-1 · winner takes 2× pot", tag: "PvP", c: "from-amber-500/15 to-orange-500/5" },
-    { icon: <Dices className="w-5 h-5" />, t: "Dice duel", d: "Higher number wins", tag: "PvP", c: "from-violet-500/15 to-fuchsia-500/5" },
+    { icon: <Swords className="w-5 h-5" />, t: "1v1 number challenge", d: "Head-to-head · winner takes 2× pot", tag: "PvP", c: "from-amber-500/15 to-orange-500/5" },
     { icon: <Sparkles className="w-5 h-5" />, t: "Spin & win", d: "Daily free spin · cash prizes", tag: "Free spin", c: "from-emerald-500/15 to-teal-500/5" },
     { icon: <Gift className="w-5 h-5" />, t: "Daily bonus", d: "Login streak rewards", tag: "Free", c: "from-yellow-500/15 to-amber-500/5" },
+    { icon: <Crown className="w-5 h-5" />, t: "VIP win bonuses", d: "Up to +50% extra on wins", tag: "Tier perk", c: "from-fuchsia-500/15 to-violet-500/5" },
   ];
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">

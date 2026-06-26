@@ -14,15 +14,22 @@ export default function Login() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to={next} replace />;
+  // Admins land on /admin, managers on /manager, regular users on next
+  const roleTarget = (u) => {
+    if (!u) return next;
+    if (u.role === "admin") return "/admin";
+    if (u.role === "manager") return "/manager";
+    return next;
+  };
+  if (user) return <Navigate to={roleTarget(user)} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
     setBusy(true);
     try {
-      await login(email, password);
-      navigate(next);
+      const u = await login(email, password);
+      navigate(roleTarget(u));
     } catch (e) {
       setErr(errorText(e));
     } finally {

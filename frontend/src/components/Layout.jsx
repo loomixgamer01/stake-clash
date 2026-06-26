@@ -46,13 +46,18 @@ export default function Layout({ children }) {
             <span className="font-heading font-black text-lg tracking-tight">COIN<span className="text-yellow-400">CLASH</span></span>
           </Link>
           <nav className="hidden md:flex items-center gap-1">
-            <NavItem to="/games" testid="nav-games">Games</NavItem>
-            <NavItem to="/promotions" testid="nav-promotions">Promotion</NavItem>
-            <NavItem to="/friends" testid="nav-friends">Friends</NavItem>
-            <NavItem to="/history" testid="nav-history">History</NavItem>
-            <NavItem to="/leaderboard" testid="nav-leaderboard">Top</NavItem>
-            <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
-            {user?.role === "admin" && <NavItem to="/admin" testid="nav-admin">Admin</NavItem>}
+            {user?.role === "admin" ? (
+              <NavItem to="/admin" testid="nav-admin">Admin panel</NavItem>
+            ) : (
+              <>
+                <NavItem to="/games" testid="nav-games">Games</NavItem>
+                <NavItem to="/promotions" testid="nav-promotions">Promotion</NavItem>
+                <NavItem to="/friends" testid="nav-friends">Friends</NavItem>
+                <NavItem to="/history" testid="nav-history">History</NavItem>
+                <NavItem to="/leaderboard" testid="nav-leaderboard">Top</NavItem>
+                <NavItem to="/wallet" testid="nav-wallet">Wallet</NavItem>
+              </>
+            )}
           </nav>
           <div className="flex items-center gap-3">
             {user && (
@@ -61,12 +66,16 @@ export default function Layout({ children }) {
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span data-testid="header-online-count">{onlineCount}</span> online
                 </div>
-                <div data-testid="header-balance" className="hidden sm:flex items-center gap-1 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
-                  <span className="font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
-                </div>
-                <Link to="/wallet" data-testid="recharge-btn" className="hidden sm:inline-flex items-center gap-1.5 btn-gold px-3 py-1.5 rounded-full text-xs">
-                  <Plus className="w-3 h-3" /> Recharge
-                </Link>
+                {user.role !== "admin" && (
+                  <>
+                    <div data-testid="header-balance" className="hidden sm:flex items-center gap-1 bg-black/40 border border-white/10 rounded-full px-4 py-1.5">
+                      <span className="font-semibold text-yellow-300 text-sm" data-testid="header-coins">{formatINR(user.coins)}</span>
+                    </div>
+                    <Link to="/wallet" data-testid="recharge-btn" className="hidden sm:inline-flex items-center gap-1.5 btn-gold px-3 py-1.5 rounded-full text-xs">
+                      <Plus className="w-3 h-3" /> Recharge
+                    </Link>
+                  </>
+                )}
                 <div className="text-sm hidden sm:block" data-testid="header-username">@{user.username}</div>
                 <SoundToggle />
                 <NotificationsBell />

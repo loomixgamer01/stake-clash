@@ -103,6 +103,71 @@
         background: linear-gradient(180deg, #131318 0%, #0e0e13 100%);
         border: 1px solid rgba(255, 255, 255, 0.06);
     }
+
+    /* Admin panel = pure light control surface */
+    [data-testid="admin-root"] .card-surface {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        color: #0f172a;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    [data-testid="admin-root"] .card-surface h2,
+    [data-testid="admin-root"] .card-surface h3,
+    [data-testid="admin-root"] label {
+        color: #0f172a !important;
+    }
+    [data-testid="admin-root"] .text-slate-300,
+    [data-testid="admin-root"] .text-slate-400 {
+        color: #475569 !important;
+    }
+    [data-testid="admin-root"] .text-slate-500,
+    [data-testid="admin-root"] .text-slate-600 {
+        color: #64748b !important;
+    }
+    [data-testid="admin-root"] input,
+    [data-testid="admin-root"] select,
+    [data-testid="admin-root"] textarea {
+        background: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+    [data-testid="admin-root"] input::placeholder { color: #94a3b8 !important; }
+    [data-testid="admin-root"] table thead tr { border-color: #e2e8f0 !important; }
+    [data-testid="admin-root"] table tbody tr { border-color: #f1f5f9 !important; }
+    [data-testid="admin-root"] table tbody tr:hover { background: #f8fafc !important; }
+    [data-testid="admin-root"] .border-white\/5,
+    [data-testid="admin-root"] .border-white\/10 { border-color: #e2e8f0 !important; }
+    [data-testid="admin-root"] .bg-black\/40,
+    [data-testid="admin-root"] .bg-black\/30 { background: #f8fafc !important; }
+    [data-testid="admin-root"] .btn-gold {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    [data-testid="admin-root"] .btn-gold:hover:not(:disabled) {
+        background: #1e293b;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+    }
+    [data-testid="admin-root"] .font-heading { color: #0f172a; }
+
+    /* Sticky table headers inside admin tables — premium scroll feel */
+    [data-testid="admin-root"] table thead {
+        position: sticky;
+        top: 0;
+        background: #f8fafc;
+        z-index: 5;
+        box-shadow: 0 1px 0 #e2e8f0;
+    }
+    /* Sticky save action bar — wraps the last button row inside card-surface
+       (use class="admin-sticky-actions" to opt in) */
+    [data-testid="admin-root"] .admin-sticky-actions {
+        position: sticky;
+        bottom: 0;
+        background: #ffffff;
+        margin: 1.25rem -1.5rem -1.5rem;
+        padding: 1rem 1.5rem;
+        border-top: 1px solid #e2e8f0;
+        z-index: 4;
+    }
     .btn-gold {
         background: #eab308;
         color: #0a0a0f;

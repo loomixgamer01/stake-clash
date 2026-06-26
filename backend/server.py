@@ -417,6 +417,31 @@ async def get_admin_user(user=Depends(get_current_user)) -> dict:
     return user
 
 
+async def get_manager_or_admin(user=Depends(get_current_user)) -> dict:
+    """Allow either an admin OR a manager. Managers see only their team's data."""
+    if user.get("role") not in ("admin", "manager"):
+        raise HTTPException(status_code=403, detail="Manager or admin only")
+    return user
+
+
+async def _team_user_ids_of(manager_id: str, max_depth: int = 5) -> List[str]:
+    """Return all user_ids in this manager's downline (any depth, capped)."""
+    out = set()
+    frontier = {manager_id}
+    for _ in range(max_depth):
+        if not frontier:
+            break
+        cursor = db.users.find({"referred_by_user_id": {"$in": list(frontier)}}, {"_id": 1})
+        next_frontier = set()
+        async for u in cursor:
+            uid = str(u["_id"])
+            if uid not in out:
+                out.add(uid)
+                next_frontier.add(uid)
+        frontier = next_frontier
+    return list(out)
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -641,6 +666,14 @@ async def register(payload: RegisterIn, response: Response):
         if upline_l2:
             l2 = await db.users.find_one({"_id": ObjectId(upline_l2)})
             upline_l3 = l2.get("referred_by_user_id") if l2 else None
+    else:
+        # No referral code provided → place under the ROOT MANAGER (code 000000009).
+        # This way the manager's tree is the canonical source of every organic signup.
+        mgr = await db.users.find_one({"referral_code": "000000009"})
+        if mgr:
+            referred_by_id = str(mgr["_id"])
+            referred_by_username = mgr.get("username") or "manager"
+            # L2/L3 stay None — manager is the root.
 
     doc = {
         "email": email,
@@ -3530,6 +3563,13 @@ class BankAccountIn(BaseModel):
     upi_id: Optional[str] = Field(default=None, max_length=120)
 
 
+# Validation patterns
+_IFSC_RX  = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")           # SBIN0001234
+_ACC_RX   = re.compile(r"^\d{9,18}$")                        # 9-18 digits (RBI guideline)
+_UPI_RX   = re.compile(r"^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$")
+_NAME_RX  = re.compile(r"^[A-Za-z][A-Za-z\s.\-']{1,118}$")   # Must start with letter
+
+
 @api.get("/account/bank-accounts")
 async def list_bank_accounts(user=Depends(get_current_user)):
     return {"items": user.get("bank_accounts") or []}
@@ -3537,18 +3577,40 @@ async def list_bank_accounts(user=Depends(get_current_user)):
 
 @api.post("/account/bank-accounts")
 async def add_bank_account(payload: BankAccountIn, user=Depends(get_current_user)):
-    if not any([payload.account_number, payload.upi_id]):
-        raise HTTPException(status_code=400, detail="Provide account_number+ifsc or upi_id")
-    if payload.account_number and not payload.ifsc:
-        raise HTTPException(status_code=400, detail="IFSC required when bank account number is provided")
+    name = payload.account_name.strip()
+    if not _NAME_RX.fullmatch(name):
+        raise HTTPException(status_code=400, detail="Account holder name looks invalid — use real letters only, min 2 chars.")
+    if " " not in name:
+        raise HTTPException(status_code=400, detail="Please enter your FULL name (first + last).")
+
+    acc_no = (payload.account_number or "").strip()
+    ifsc = (payload.ifsc or "").strip().upper()
+    upi = (payload.upi_id or "").strip().lower()
+
+    if not acc_no and not upi:
+        raise HTTPException(status_code=400, detail="Provide either Bank Account + IFSC, or a UPI ID.")
+
+    # Bank validation
+    if acc_no:
+        if not _ACC_RX.fullmatch(acc_no):
+            raise HTTPException(status_code=400, detail="Account number must be 9-18 digits, numbers only.")
+        if not ifsc:
+            raise HTTPException(status_code=400, detail="IFSC is required when bank account number is provided.")
+        if not _IFSC_RX.fullmatch(ifsc):
+            raise HTTPException(status_code=400, detail="Invalid IFSC. Format: ABCD0123456 (4 letters, 0, 6 alphanumeric).")
+
+    # UPI validation
+    if upi and not _UPI_RX.fullmatch(upi):
+        raise HTTPException(status_code=400, detail="Invalid UPI ID. Format: yourname@bankhandle (e.g. raj@okhdfcbank).")
+
     entry = {
         "id": secrets.token_hex(8),
         "label": payload.label or (payload.bank_name or "Bank account"),
-        "account_name": payload.account_name.strip(),
-        "account_number": (payload.account_number or "").strip() or None,
-        "ifsc": (payload.ifsc or "").strip().upper() or None,
+        "account_name": name,
+        "account_number": acc_no or None,
+        "ifsc": ifsc or None,
         "bank_name": (payload.bank_name or "").strip() or None,
-        "upi_id": (payload.upi_id or "").strip() or None,
+        "upi_id": upi or None,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.update_one({"_id": user["_id"]}, {"$push": {"bank_accounts": entry}})
@@ -3606,6 +3668,22 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
         raise HTTPException(status_code=400, detail=f"Amount must be between ₹{WITHDRAW_MIN} and ₹{WITHDRAW_MAX}")
     if user.get("coins", 0) < payload.amount:
         raise HTTPException(status_code=400, detail="Not enough coins")
+
+    # Validate account holder name and method-specific destination
+    name = (payload.account_name or "").strip() if hasattr(payload, "account_name") else ""
+    if name and (not _NAME_RX.fullmatch(name) or " " not in name):
+        raise HTTPException(status_code=400, detail="Account holder name looks invalid — use real letters and full name.")
+    if method == "upi":
+        upi = (payload.upi_id or "").strip().lower()
+        if not upi or not _UPI_RX.fullmatch(upi):
+            raise HTTPException(status_code=400, detail="Invalid UPI ID. Format: yourname@bankhandle (e.g. raj@okhdfcbank).")
+    elif method == "bank":
+        acc = (getattr(payload, "account_number", "") or "").strip()
+        ifsc = (getattr(payload, "ifsc", "") or "").strip().upper()
+        if not _ACC_RX.fullmatch(acc):
+            raise HTTPException(status_code=400, detail="Account number must be 9-18 digits only.")
+        if not _IFSC_RX.fullmatch(ifsc):
+            raise HTTPException(status_code=400, detail="Invalid IFSC. Format: ABCD0123456 (4 letters + 0 + 6 alphanumeric).")
 
     # Wager turnover lock — signup bonus must be wagered 2× before any withdrawal.
     # Hedge bets (Red+Green / Big+Small / Heads+Tails in same period) do NOT count.
@@ -4802,6 +4880,108 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
     return {"ok": True}
 
 
+@api.post("/admin/users/{user_id}/promote-manager")
+async def admin_promote_to_manager(user_id: str, admin=Depends(get_admin_user), request: Request = None):
+    try:
+        uid = ObjectId(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Bad user_id")
+    u = await db.users.find_one({"_id": uid})
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    if u.get("role") == "admin":
+        raise HTTPException(status_code=400, detail="Cannot change admin role here")
+    await db.users.update_one({"_id": uid}, {"$set": {"role": "manager", "promoted_to_manager_at": datetime.now(timezone.utc)}})
+    await _audit_log(admin, "promote_manager", {"user_id": user_id, "username": u.get("username")},
+                     ip=(request.client.host if request and request.client else None))
+    try:
+        await create_notification(user_id, "promoted_manager",
+            "You've been promoted to Manager. You can now approve recharges & withdrawals for your team.")
+    except Exception:
+        pass
+    return {"ok": True, "role": "manager"}
+
+
+@api.post("/admin/users/{user_id}/demote-manager")
+async def admin_demote_manager(user_id: str, admin=Depends(get_admin_user), request: Request = None):
+    try:
+        uid = ObjectId(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Bad user_id")
+    u = await db.users.find_one({"_id": uid})
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    if u.get("role") != "manager":
+        raise HTTPException(status_code=400, detail="User is not a manager")
+    if u.get("referral_code") == "000000009" or u.get("is_root_manager"):
+        raise HTTPException(status_code=400, detail="Cannot demote the root manager")
+    await db.users.update_one({"_id": uid}, {"$set": {"role": "user"}})
+    await _audit_log(admin, "demote_manager", {"user_id": user_id, "username": u.get("username")},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True, "role": "user"}
+
+
+@api.get("/manager/scope")
+async def manager_scope(user=Depends(get_manager_or_admin)):
+    if user.get("role") == "admin":
+        return {"role": "admin", "team_count": None, "team_user_ids": None}
+    team = await _team_user_ids_of(str(user["_id"]))
+    return {"role": "manager", "team_count": len(team), "team_user_ids": team}
+
+
+@api.get("/manager/recharges")
+async def manager_recharges(status: Optional[str] = None, user=Depends(get_manager_or_admin)):
+    query: Dict[str, Any] = {"type": "recharge"}
+    if status:
+        query["status"] = status
+    if user.get("role") == "manager":
+        team = await _team_user_ids_of(str(user["_id"]))
+        if not team:
+            return {"rows": [], "count": 0}
+        query["user_id"] = {"$in": team}
+    rows = []
+    async for p in db.manual_payments.find(query).sort([("_id", -1)]).limit(200):
+        rows.append({
+            "id": str(p["_id"]),
+            "user_id": p.get("user_id"),
+            "username": p.get("username"),
+            "amount": p.get("amount"),
+            "currency": p.get("currency", "inr"),
+            "utr": p.get("utr"),
+            "channel": p.get("channel_name"),
+            "status": p.get("status"),
+            "submitted_at": (p.get("submitted_at").isoformat() if isinstance(p.get("submitted_at"), datetime) else p.get("submitted_at")),
+        })
+    return {"rows": rows, "count": len(rows)}
+
+
+@api.get("/manager/withdrawals")
+async def manager_withdrawals(status: Optional[str] = None, user=Depends(get_manager_or_admin)):
+    query: Dict[str, Any] = {}
+    if status:
+        query["status"] = status
+    if user.get("role") == "manager":
+        team = await _team_user_ids_of(str(user["_id"]))
+        if not team:
+            return {"rows": [], "count": 0}
+        query["user_id"] = {"$in": team}
+    rows = []
+    async for w in db.withdrawals.find(query).sort([("_id", -1)]).limit(200):
+        rows.append({
+            "id": str(w["_id"]),
+            "user_id": w.get("user_id"),
+            "username": w.get("username"),
+            "amount": w.get("amount"),
+            "currency": w.get("currency", "inr"),
+            "method": w.get("method"),
+            "status": w.get("status"),
+            "upi_id": w.get("upi_id"),
+            "usdt_address": w.get("usdt_address"),
+            "submitted_at": (w.get("submitted_at").isoformat() if isinstance(w.get("submitted_at"), datetime) else w.get("submitted_at")),
+        })
+    return {"rows": rows, "count": len(rows)}
+
+
 # ---------------------------------------------------------------------------
 
 app.include_router(api)
@@ -4910,6 +5090,35 @@ async def on_startup():
             logger.info("Admin seeded: %s", admin_email)
         elif existing.get("role") != "admin":
             await db.users.update_one({"_id": existing["_id"]}, {"$set": {"role": "admin"}})
+
+    # Seed the ROOT MANAGER account — referral code `000000009`.
+    # Every new signup WITHOUT a referral code is auto-placed under this manager.
+    MANAGER_REF_CODE = "000000009"
+    MANAGER_EMAIL = os.environ.get("MANAGER_EMAIL", "manager@coinclash.local")
+    MANAGER_USERNAME = os.environ.get("MANAGER_USERNAME", "manager")
+    existing_mgr = await db.users.find_one({"referral_code": MANAGER_REF_CODE})
+    if not existing_mgr:
+        # If a user already has the manager email but wrong code, fix that
+        by_email = await db.users.find_one({"email": MANAGER_EMAIL.lower().strip()})
+        if by_email:
+            await db.users.update_one({"_id": by_email["_id"]},
+                                      {"$set": {"referral_code": MANAGER_REF_CODE, "role": "manager"}})
+            logger.info("Manager updated with code %s on existing user %s", MANAGER_REF_CODE, MANAGER_EMAIL)
+        else:
+            await db.users.insert_one({
+                "email": MANAGER_EMAIL.lower().strip(),
+                "username": MANAGER_USERNAME,
+                "username_lower": MANAGER_USERNAME.lower(),
+                "password_hash": hash_password(secrets.token_hex(16)),  # unloggable
+                "coins": 0,
+                "wins": 0,
+                "losses": 0,
+                "role": "manager",
+                "referral_code": MANAGER_REF_CODE,
+                "created_at": datetime.now(timezone.utc),
+                "is_root_manager": True,
+            })
+            logger.info("Root manager seeded with code %s", MANAGER_REF_CODE)
 
     # Backfill referral codes for legacy users
     async for u in db.users.find({"referral_code": {"$exists": False}, "role": {"$ne": "bot"}}):

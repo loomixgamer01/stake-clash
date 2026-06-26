@@ -17,7 +17,7 @@ export default function Privacy() {
 
       <div className="card-surface rounded-2xl p-6 space-y-5 text-sm text-slate-300 leading-relaxed">
         <Section title="What we collect">
-          • Account: email, username, password (hashed), referral chain.<br />
+          • Account: email, username, referral chain.<br />
           • Transactions: deposits, withdrawals, bets, UPI / bank / USDT payout details when you save them.<br />
           • Device & session: IP address, browser user-agent, login time, presence pings.<br />
           • Activity: bets placed, wins, losses, total wagered, VIP tier, daily-bonus streak.
@@ -34,7 +34,7 @@ export default function Privacy() {
           strictly to operate the service.
         </Section>
         <Section title="Security">
-          Passwords are hashed with bcrypt. Payment channel credentials are encrypted at rest.
+          We use industry-standard security practices. Payment channel credentials are encrypted at rest, and login attempts are rate-limited to block brute-force attacks.
           Admin access is IP-restricted and every privileged action is recorded in an immutable audit log.
         </Section>
         <Section title="Your rights">

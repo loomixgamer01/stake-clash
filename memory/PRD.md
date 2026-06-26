@@ -190,6 +190,56 @@
     1. Go to Admin → Payment channels → New channel → type `NOWPayments` → enter `gateway_config = {api_key: "...", ipn_secret: "..."}`
     2. Save & enable. Users will see it in their USDT tab immediately.
 
+## Iteration 20 — Light-themed admin · Manager role · Bank/UPI validation · Privacy cleanup · Games realignment (Feb 2026)
+
+### Light-themed admin panel
+- Admin page now uses a **plain white / slate** control surface (no casino branding).
+- Scoped CSS overrides (`[data-testid="admin-root"] .card-surface { background: #fff; ... }`) flip every embedded panel from dark glass to light cards/inputs/buttons without touching individual components.
+- Sticky table headers in admin tables. `.admin-sticky-actions` utility class for sticky save-bars.
+- Admin no longer wrapped in user `<Layout>` — renders its own light layout.
+- Admin role auto-redirects from `/login` to `/admin`. Manager role redirects to `/manager`.
+
+### Manager role
+- New endpoints:
+  - `POST /api/admin/users/{id}/promote-manager` — admin promotes any user → role `manager`.
+  - `POST /api/admin/users/{id}/demote-manager` — back to `user`. Root manager (`000000009`) cannot be demoted.
+  - `GET /api/manager/scope` — returns the user_ids in the current manager's downline (any depth, capped at 5 levels).
+  - `GET /api/manager/recharges?status=` — manual_payments filtered to manager's team (admin sees ALL).
+  - `GET /api/manager/withdrawals?status=` — same scoping.
+- New page `/app/frontend/src/pages/Manager.jsx` — light-themed manager dashboard with 2 tabs (Recharges / Withdrawals), Approve / Reject actions, team count badge in header.
+- New route `/manager` (ManagerOnly guard — accessible by manager or admin).
+- Promote / Demote buttons added to admin User editor modal.
+
+### Bank/UPI strict validation
+- `BankAccountIn` endpoint now enforces:
+  - Account holder name must start with a letter, contain a space (full name), letters/space/dot/hyphen only.
+  - Account number: 9–18 digits, numbers only (RBI guideline).
+  - IFSC: `^[A-Z]{4}0[A-Z0-9]{6}$` (e.g. `SBIN0001234`).
+  - UPI: `^[A-Za-z0-9.\-_]+@[A-Za-z]{2,}$`.
+- Same regexes applied to `/api/withdrawals/submit` so fake UPI/IFSC also blocked at withdrawal.
+- Verified end-to-end with 6 curl test cases (all pass).
+
+### Privacy policy cleanup
+- Removed "password" mention from "what we collect" — we don't tell users we collect their passwords.
+- Reworded "Passwords are hashed with bcrypt" → "industry-standard security practices · payment channel credentials encrypted · rate-limited logins".
+
+### Landing games realignment
+- Removed "Coin Flip" and "Dice Duel" mentions from Hero feature list, Games Showcase grid, Meta description, OG description.
+- Replaced with "1v1 Number Challenge" (the actual PvP feature) and "VIP win bonuses · +50%".
+
+### Files touched
+- `/app/backend/server.py` — manager endpoints, regex validators, get_manager_or_admin, _team_user_ids_of.
+- `/app/frontend/src/pages/Manager.jsx` — NEW.
+- `/app/frontend/src/pages/Admin.jsx` — light-themed sidebar layout, promote/demote buttons.
+- `/app/frontend/src/pages/Privacy.jsx` — cleanup.
+- `/app/frontend/src/pages/Landing.jsx` — games realignment.
+- `/app/frontend/src/index.css` — admin light-theme CSS overrides, sticky thead.
+- `/app/frontend/src/App.js` — `<ManagerOnly>`, `/manager` route, admin no longer wrapped in `<Layout>`.
+- `/app/frontend/src/pages/Login.jsx` — role-based post-login redirect.
+- `/app/frontend/public/index.html` — meta description updated.
+
+---
+
 ## Iteration 19 — Admin sidebar layout, API client multi-origin auto-detection, no-Basic-Auth on API path (Feb 2026)
 
 ### Admin sidebar navigation

@@ -32,6 +32,7 @@ import Privacy from "@/pages/Privacy";
 import HowToPlay from "@/pages/HowToPlay";
 import ForgotPassword from "@/pages/ForgotPassword";
 import Help from "@/pages/Help";
+import Manager from "@/pages/Manager";
 import FloatingSupport from "@/components/FloatingSupport";
 
 function Protected({ children }) {
@@ -49,7 +50,17 @@ function AdminOnly({ children }) {
   if (user === undefined) return null;  // still loading
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== "admin") return <Navigate to="/games" replace />;
-  return <Layout>{children}</Layout>;
+  // Admin renders its OWN layout (no top user nav) for a pure control surface
+  return children;
+}
+
+function ManagerOnly({ children }) {
+  const { user } = useAuth();
+  if (user === undefined) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== "manager" && user.role !== "admin") return <Navigate to="/games" replace />;
+  // Manager dashboard renders its own layout (light theme) — skip the user Layout
+  return children;
 }
 
 export default function App() {
@@ -85,6 +96,7 @@ export default function App() {
               <Route path="/help" element={<Protected><Help /></Protected>} />
               <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
               <Route path="/admin" element={<AdminOnly><Admin /></AdminOnly>} />
+              <Route path="/manager" element={<ManagerOnly><Manager /></ManagerOnly>} />
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
           </BrowserRouter>
