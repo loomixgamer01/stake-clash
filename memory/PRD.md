@@ -410,3 +410,38 @@
 - `/app/frontend/src/pages/Admin.jsx` — added `SupportConfigAdmin` panel + password-reset modal inside `UserEditorModal`.
 - `/app/frontend/src/pages/Help.jsx` — dynamic contact card using `/api/support-config`.
 - `/app/deployment/*` — entire deployment kit (NEW).
+
+---
+
+## Iteration 14 (Feb 2026) — Resend email, Manager commission, Mobile UI polish
+
+### Added
+- **Resend email provider** (`/api/admin/email-settings` now accepts `provider: "smtp"|"resend"`). New admin UI toggle (Resend HTTP / SMTP). Resend SDK installed (`resend==2.32.2`). `send_email()` dispatches via `_send_via_resend()` or `_send_via_smtp()` based on the configured provider. Secrets (`smtp_pass`, `resend_api_key`) are blanked in GET responses and preserved when PUT submits empty strings (UX-friendly partial saves).
+- **Manager commission engine** — non-root managers earn a configurable % of every team recharge they approve.
+  - New collection `manager_earnings` (`{manager_id, payment_id, team_user_id, recharge_amount, percent, commission, created_at}`).
+  - New admin settings doc `settings.manager_commission` (`{enabled, percent}`, default `{true, 2.0}`, range 0–20%).
+  - Endpoints: `GET/PUT /api/admin/manager-commission`, `GET /api/manager/earnings`.
+  - Manager approve endpoints: `POST /api/manager/recharges/{id}/{approve|reject}`, `POST /api/manager/withdrawals/{id}/{approve|reject}` — all validated by `_ensure_manager_can_decide` (403 if user not in manager's referral tree).
+  - Root manager (`referral_code=000000009`) is EXCLUDED from earning commission.
+  - Admin endpoint refactored to use shared `_credit_recharge_approval()` helper so admin and manager paths credit identically.
+- **Mobile UI overflow fixes** — `Promotions.jsx`, `ColorLottery.jsx`, `NumberLottery.jsx`, `GamePlay.jsx`: tightened heading sizes (`text-3xl sm:text-5xl`), reduced tracking on small screens, `truncate`/`min-w-0` on `CopyField`, smaller `RateCard` padding/font on mobile so all 3 referral-tier cards fit a 390px viewport without overflow.
+- **Resend setup guide** — new `/app/deployment/RESEND_EMAIL_SETUP.md` (Step-by-step: signup → API key → domain DNS → admin UI → test).
+
+### Testing
+- 16/16 backend pytest pass (`/app/backend/tests/test_iter14.py`).
+- End-to-end manager commission test: ₹200 recharge approved by promoted manager → +₹4 (2%) credited, ledger row inserted.
+- Mobile screenshot verification on 390×844 viewport for /promotions, /games/color, /games/number — no horizontal page overflow.
+
+### Files touched
+- `/app/backend/server.py` — EmailSettingsIn extended; `_send_via_resend`/`_send_via_smtp`; `_credit_recharge_approval` shared helper; manager-commission settings; `POST /api/manager/{recharges|withdrawals}/{id}/{approve|reject}`; `GET /api/manager/earnings`.
+- `/app/backend/requirements.txt` — added `resend==2.32.2`.
+- `/app/frontend/src/pages/Admin.jsx` — provider toggle on Email panel; new `ManagerCommissionAdmin` card on Settings section.
+- `/app/frontend/src/pages/Manager.jsx` — wired correct manager-scoped approve URLs; added "Commission earned" pill.
+- `/app/frontend/src/pages/Promotions.jsx` — responsive referral code + CopyField + RateCard.
+- `/app/frontend/src/pages/ColorLottery.jsx`, `NumberLottery.jsx`, `GamePlay.jsx` — header text sized for mobile.
+- `/app/deployment/RESEND_EMAIL_SETUP.md` — NEW.
+
+### Outstanding / Future
+- Razorpay live charge & webhook integration (admin keys UI exists; SDK calls deferred).
+- `server.py` refactor (5,400+ lines → routers/lottery.py, routers/admin.py, routers/manager.py).
+- Optional: registration email-OTP (gated by admin toggle).

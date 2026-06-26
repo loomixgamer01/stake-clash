@@ -227,9 +227,9 @@ export default function Promotions() {
 
 function RateCard({ label, rate, hint }) {
   return (
-    <div className="rounded-xl border border-white/10 p-2 sm:p-4 text-center bg-black/30 min-w-0 overflow-hidden">
+    <div className="rounded-lg sm:rounded-xl border border-white/10 px-1.5 py-2 sm:p-4 text-center bg-black/30 min-w-0 overflow-hidden">
       <div className="text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest text-slate-500 font-mono truncate">{label}</div>
-      <div className="font-heading text-xl sm:text-3xl font-black text-yellow-300 mt-1">{rate}</div>
+      <div className="font-heading text-lg sm:text-3xl font-black text-yellow-300 mt-1">{rate}</div>
       <div className="text-[9px] sm:text-[10px] font-mono text-slate-500 mt-1 truncate">{hint}</div>
     </div>
   );
