@@ -3,9 +3,22 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy, ArrowDownToLine, ArrowUpFromLine, Menu, X } from "lucide-react";
 import { toast } from "sonner";
 import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
+
+// Admin sidebar menu — each entry is a section name + component group
+const ADMIN_SECTIONS = [
+  { id: "dashboard", label: "Dashboard",  iconName: "BarChart3" },
+  { id: "live",      label: "Live games", iconName: "Dices" },
+  { id: "recharge",  label: "Recharges",  iconName: "ArrowDownToLine" },
+  { id: "withdraw",  label: "Withdrawals", iconName: "ArrowUpFromLine" },
+  { id: "users",     label: "Users",      iconName: "Users" },
+  { id: "wager",     label: "Wager points", iconName: "Award" },
+  { id: "referral",  label: "Referral tree", iconName: "Network" },
+  { id: "settings",  label: "Settings",   iconName: "Settings" },
+  { id: "audit",     label: "Audit logs", iconName: "FileText" },
+];
 
 export default function Admin() {
   const { user } = useAuth();
@@ -15,6 +28,15 @@ export default function Admin() {
   const [stripeKey, setStripeKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [savingStripe, setSavingStripe] = useState(false);
+  const [section, setSection] = useState(() => {
+    const h = (typeof window !== "undefined" && window.location.hash || "").replace("#", "");
+    return ADMIN_SECTIONS.find((s) => s.id === h) ? h : "dashboard";
+  });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") window.location.hash = section;
+  }, [section]);
 
   const load = async () => {
     try {
@@ -69,135 +91,214 @@ export default function Admin() {
   if (!data || !settings) return <div className="text-slate-400 font-mono">Loading admin…</div>;
 
   const s = data.stats;
+  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText };
 
   return (
-    <div>
-      <div className="flex items-end justify-between gap-4 mb-8">
-        <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// admin · private</span>
-          <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <Shield className="w-8 h-8 text-yellow-400" /> Control panel
-          </h1>
-        </div>
-        <button onClick={seed} data-testid="admin-seed-btn" className="px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-widest border border-white/10 text-slate-300 hover:bg-white/5">
-          Seed demos
-        </button>
-      </div>
+    <div className="flex min-h-screen relative">
+      {/* Mobile menu toggle */}
+      <button
+        onClick={() => setSidebarOpen((v) => !v)}
+        className="lg:hidden fixed top-3 left-3 z-50 w-10 h-10 rounded-lg bg-yellow-500 text-black flex items-center justify-center shadow-lg"
+        data-testid="admin-sidebar-toggle"
+      >
+        {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+      </button>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
-        <StatCard icon={<Users className="w-5 h-5" />} label="Users" value={s.users} testid="stat-users" />
-        <StatCard icon={<Dices className="w-5 h-5" />} label="Bets total" value={s.bets_total} testid="stat-bets" />
-        <StatCard icon={<TrendingUp className="w-5 h-5" />} label="House rake" value={formatINR(s.house_rake_total)} testid="stat-rake" />
-        <StatCard icon={<Coins className="w-5 h-5" />} label="Coins in play" value={formatINR(s.coins_in_circulation)} testid="stat-coins" />
-        <StatCard label="Open" value={s.bets_open} />
-        <StatCard label="Picking" value={s.bets_picking} />
-        <StatCard label="Completed" value={s.bets_completed} />
-        <StatCard label="Quickplay" value={s.bets_quickplay} />
-      </div>
-
-      {/* Stripe key */}
-      <div className="card-surface rounded-2xl p-6 mb-6">
-        <div className="flex items-center gap-2 mb-4">
-          <CreditCard className="w-4 h-4 text-yellow-400" />
-          <h2 className="font-heading font-bold text-lg">Stripe payments</h2>
-          {settings.stripe_configured ? (
-            <span className="ml-auto inline-flex items-center gap-1 text-xs text-emerald-400 font-mono">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Configured · {settings.stripe_key_masked}
-            </span>
-          ) : (
-            <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-400 font-mono">
-              <AlertCircle className="w-3.5 h-3.5" /> Not configured
-            </span>
-          )}
-        </div>
-        <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Stripe secret key</label>
-        <div className="mt-2 flex gap-3">
-          <input
-            type="password"
-            placeholder="sk_live_… or sk_test_…"
-            value={stripeKey}
-            onChange={(e) => setStripeKey(e.target.value)}
-            data-testid="admin-stripe-key"
-            className="flex-1 bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-sm outline-none focus:border-yellow-500"
-          />
-          <button onClick={saveStripe} disabled={savingStripe} data-testid="admin-stripe-save"
-                  className="btn-gold px-6 py-2.5 rounded-md text-sm">
-            {savingStripe ? "Saving…" : "Save"}
-          </button>
-        </div>
-        <p className="text-xs text-slate-500 mt-3 font-mono">
-          Used for INR top-ups. Stored encrypted at rest. Get yours at dashboard.stripe.com/apikeys.
-        </p>
-      </div>
-
-      {/* Payout factor */}
-      <div className="card-surface rounded-2xl p-6 mb-10">
-        <div className="flex items-center gap-2 mb-4">
-          <Settings className="w-4 h-4 text-yellow-400" />
-          <h2 className="font-heading font-bold text-lg">Payout factor</h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+      {/* Sidebar */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 h-screen w-64 bg-[#0A0A0F]/95 backdrop-blur border-r border-white/10 z-40 overflow-y-auto transition-transform ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        }`}
+        data-testid="admin-sidebar"
+      >
+        <div className="p-5 border-b border-white/5 flex items-center gap-2">
+          <Shield className="w-5 h-5 text-yellow-400" />
           <div>
-            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Multiplier (0.80–1.00)</label>
-            <div className="mt-2 flex items-center gap-3">
-              <input
-                type="number"
-                step="0.01"
-                min="0.80"
-                max="1.00"
-                value={rtpInput}
-                onChange={(e) => setRtpInput(e.target.value)}
-                data-testid="admin-rtp-input"
-                className="bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-lg w-32 outline-none focus:border-yellow-500"
-              />
-              <span className="text-slate-500 text-sm font-mono">winner gets {(parseFloat(rtpInput || 0) * 2 * 100).toFixed(0)}% of pot</span>
-            </div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// admin</div>
+            <div className="font-heading font-black text-lg leading-none mt-0.5">CoinClash</div>
           </div>
-          <button onClick={save} disabled={saving} data-testid="admin-rtp-save" className="btn-gold px-6 py-2.5 rounded-md text-sm">
-            {saving ? "Saving…" : "Save"}
+        </div>
+        <nav className="p-3 space-y-1">
+          {ADMIN_SECTIONS.map((sec) => {
+            const Icon = ICON_MAP[sec.iconName] || Settings;
+            const active = section === sec.id;
+            return (
+              <button
+                key={sec.id}
+                onClick={() => { setSection(sec.id); setSidebarOpen(false); }}
+                data-testid={`admin-nav-${sec.id}`}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                  active
+                    ? "bg-yellow-500/15 text-yellow-300 border border-yellow-500/40 font-semibold"
+                    : "text-slate-300 hover:bg-white/5 border border-transparent"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{sec.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="p-3 mt-2 border-t border-white/5">
+          <button onClick={seed} data-testid="admin-seed-btn"
+                  className="w-full px-3 py-2 rounded-md text-[10px] uppercase tracking-widest border border-white/10 text-slate-400 hover:bg-white/5">
+            Seed demos
           </button>
         </div>
-        <p className="text-xs text-slate-500 mt-4 font-mono">Default: {settings.default_rtp} · Currency: {settings.currency.toUpperCase()}</p>
-      </div>
+      </aside>
 
-      <div className="card-surface rounded-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-          <h2 className="font-heading font-bold text-lg">Recent bets</h2>
+      {sidebarOpen && (
+        <div onClick={() => setSidebarOpen(false)}
+             className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-30"
+             data-testid="admin-sidebar-overlay" />
+      )}
+
+      {/* Main content */}
+      <main className="flex-1 px-4 sm:px-8 py-6 lg:py-10 max-w-7xl mx-auto w-full" data-testid="admin-main">
+        <div className="flex items-end justify-between gap-4 mb-8 pl-12 lg:pl-0">
+          <div>
+            <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// admin · private</span>
+            <h1 className="font-heading text-3xl sm:text-4xl font-black mt-2 capitalize" data-testid="admin-section-title">
+              {ADMIN_SECTIONS.find((x) => x.id === section)?.label || "Dashboard"}
+            </h1>
+          </div>
         </div>
-        {data.recent_bets.length === 0 ? (
-          <div className="px-6 py-10 text-center text-slate-400 text-sm">No bets yet.</div>
-        ) : (
-          <div className="divide-y divide-white/5" data-testid="admin-recent-bets">
-            {data.recent_bets.map((b) => (
-              <div key={b.id} className="grid grid-cols-12 px-6 py-3 items-center text-sm gap-4">
-                <div className="col-span-2 font-mono text-xs text-slate-500 truncate">{b.id.slice(-8)}</div>
-                <div className="col-span-2 capitalize">{b.game}</div>
-                <div className="col-span-3 truncate">@{b.creator}{b.opponent ? ` vs @${b.opponent}` : ""}</div>
-                <div className="col-span-2 font-mono">{formatINR(b.stake)}</div>
-                <div className="col-span-2 font-mono text-emerald-400">{b.house_rake != null ? formatINR(b.house_rake) : "—"}</div>
-                <div className="col-span-1 text-xs font-mono uppercase text-right text-slate-400">{b.status}</div>
-              </div>
-            ))}
+
+        {section === "dashboard" && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10" data-testid="admin-dashboard-stats">
+            <StatCard icon={<Users className="w-5 h-5" />} label="Users" value={s.users} testid="stat-users" />
+            <StatCard icon={<Dices className="w-5 h-5" />} label="Bets total" value={s.bets_total} testid="stat-bets" />
+            <StatCard icon={<TrendingUp className="w-5 h-5" />} label="House rake" value={formatINR(s.house_rake_total)} testid="stat-rake" />
+            <StatCard icon={<Coins className="w-5 h-5" />} label="Coins in play" value={formatINR(s.coins_in_circulation)} testid="stat-coins" />
+            <StatCard label="Open" value={s.bets_open} />
+            <StatCard label="Picking" value={s.bets_picking} />
+            <StatCard label="Completed" value={s.bets_completed} />
+            <StatCard label="Quickplay" value={s.bets_quickplay} />
           </div>
         )}
-      </div>
 
-      <InviteTreeBrowser />
-      <GameProbabilityPanel />
-      <LiveBettingPanel />
-      <LiveOverridePanel />
-      <BotInflationPanel />
-      <AllUsersAdmin />
-      <PaymentChannelsAdmin />
-      <ManualPaymentsAdmin />
-      <FirstDepositBonusAdmin />
-      <EmailSettingsAdmin />
-      <SupportConfigAdmin />
-      <WagerPointsAdmin />
-      <ReferralTreeAdmin />
-      <UserEditorAdmin />
-      <WithdrawalsAdmin />
-      <AuditLogsAdmin />
+
+      {section === "dashboard" && (
+        <>
+          {/* Stripe key */}
+          <div className="card-surface rounded-2xl p-6 mb-6">
+            <div className="flex items-center gap-2 mb-4">
+              <CreditCard className="w-4 h-4 text-yellow-400" />
+              <h2 className="font-heading font-bold text-lg">Stripe payments</h2>
+              {settings.stripe_configured ? (
+                <span className="ml-auto inline-flex items-center gap-1 text-xs text-emerald-400 font-mono">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Configured · {settings.stripe_key_masked}
+                </span>
+              ) : (
+                <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-400 font-mono">
+                  <AlertCircle className="w-3.5 h-3.5" /> Not configured
+                </span>
+              )}
+            </div>
+            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Stripe secret key</label>
+            <div className="mt-2 flex gap-3">
+              <input type="password" placeholder="sk_live_… or sk_test_…" value={stripeKey}
+                     onChange={(e) => setStripeKey(e.target.value)} data-testid="admin-stripe-key"
+                     className="flex-1 bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-sm outline-none focus:border-yellow-500" />
+              <button onClick={saveStripe} disabled={savingStripe} data-testid="admin-stripe-save"
+                      className="btn-gold px-6 py-2.5 rounded-md text-sm">
+                {savingStripe ? "Saving…" : "Save"}
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mt-3 font-mono">Used for INR top-ups. Stored encrypted at rest. Get yours at dashboard.stripe.com/apikeys.</p>
+          </div>
+
+          {/* Payout factor */}
+          <div className="card-surface rounded-2xl p-6 mb-10">
+            <div className="flex items-center gap-2 mb-4">
+              <Settings className="w-4 h-4 text-yellow-400" />
+              <h2 className="font-heading font-bold text-lg">Payout factor</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+              <div>
+                <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Multiplier (0.80–1.00)</label>
+                <div className="mt-2 flex items-center gap-3">
+                  <input type="number" step="0.01" min="0.80" max="1.00" value={rtpInput}
+                         onChange={(e) => setRtpInput(e.target.value)} data-testid="admin-rtp-input"
+                         className="bg-black/40 border border-white/10 rounded-lg px-4 py-2 font-mono text-lg w-32 outline-none focus:border-yellow-500" />
+                  <span className="text-slate-500 text-sm font-mono">winner gets {(parseFloat(rtpInput || 0) * 2 * 100).toFixed(0)}% of pot</span>
+                </div>
+              </div>
+              <button onClick={save} disabled={saving} data-testid="admin-rtp-save" className="btn-gold px-6 py-2.5 rounded-md text-sm">
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mt-4 font-mono">Default: {settings.default_rtp} · Currency: {settings.currency.toUpperCase()}</p>
+          </div>
+
+          <div className="card-surface rounded-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
+              <h2 className="font-heading font-bold text-lg">Recent bets</h2>
+            </div>
+            {data.recent_bets.length === 0 ? (
+              <div className="px-6 py-10 text-center text-slate-400 text-sm">No bets yet.</div>
+            ) : (
+              <div className="divide-y divide-white/5" data-testid="admin-recent-bets">
+                {data.recent_bets.map((b) => (
+                  <div key={b.id} className="grid grid-cols-12 px-6 py-3 items-center text-sm gap-4">
+                    <div className="col-span-2 font-mono text-xs text-slate-500 truncate">{b.id.slice(-8)}</div>
+                    <div className="col-span-2 capitalize">{b.game}</div>
+                    <div className="col-span-3 truncate">@{b.creator}{b.opponent ? ` vs @${b.opponent}` : ""}</div>
+                    <div className="col-span-2 font-mono">{formatINR(b.stake)}</div>
+                    <div className="col-span-2 font-mono text-emerald-400">{b.house_rake != null ? formatINR(b.house_rake) : "—"}</div>
+                    <div className="col-span-1 text-xs font-mono uppercase text-right text-slate-400">{b.status}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {section === "live" && (
+        <div className="space-y-6">
+          <GameProbabilityPanel />
+          <LiveBettingPanel />
+          <LiveOverridePanel />
+          <BotInflationPanel />
+        </div>
+      )}
+
+      {section === "recharge" && (
+        <div className="space-y-6">
+          <PaymentChannelsAdmin />
+          <ManualPaymentsAdmin />
+          <FirstDepositBonusAdmin />
+        </div>
+      )}
+
+      {section === "withdraw" && <WithdrawalsAdmin />}
+
+      {section === "users" && (
+        <div className="space-y-6">
+          <AllUsersAdmin />
+          <UserEditorAdmin />
+        </div>
+      )}
+
+      {section === "wager" && <WagerPointsAdmin />}
+
+      {section === "referral" && (
+        <div className="space-y-6">
+          <ReferralTreeAdmin />
+          <InviteTreeBrowser />
+        </div>
+      )}
+
+      {section === "settings" && (
+        <div className="space-y-6">
+          <EmailSettingsAdmin />
+          <SupportConfigAdmin />
+        </div>
+      )}
+
+      {section === "audit" && <AuditLogsAdmin />}
+      </main>
     </div>
   );
 }
