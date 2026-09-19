@@ -1,11 +1,12 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../contexts/AuthContext";
 import api, { errorText } from "../lib/api";
 import { formatINR } from "../lib/format";
 import { toast } from "sonner";
-import { Bomb, Gem, ArrowLeft, Zap, Trophy } from "lucide-react";
+import { Bomb, Gem, ArrowLeft, Zap, Trophy, History } from "lucide-react";
 import { Link } from "react-router-dom";
+import { GemGridPreview } from "../components/game/GamePreviews";
 
 const CHIPS = [10, 50, 100, 500, 1000];
 const MINE_OPTIONS = [1, 3, 5, 7, 10, 15, 20, 24];
@@ -18,6 +19,18 @@ export default function MinesGame() {
   const [session, setSession] = useState(null); // { id, revealed: {index: 'gem'|'mine'}, multiplier, status }
   const [busy, setBusy] = useState(false);
   const [minePositions, setMinePositions] = useState([]); // final board reveal after end
+  const [tab, setTab] = useState("play"); // play | history
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "history") return;
+    setHistoryLoading(true);
+    api.get("/games/history?game=mines&limit=30")
+      .then((r) => setHistory(r.data.rows || []))
+      .catch(() => {})
+      .finally(() => setHistoryLoading(false));
+  }, [tab, session]);
 
   const start = async () => {
     if (busy) return;
@@ -69,25 +82,64 @@ export default function MinesGame() {
   const potential = session ? Math.round(stake * (session.multiplier || 1)) : 0;
 
   return (
-    <div className="max-w-3xl mx-auto pb-24" data-testid="mines-page">
-      <Link to="/games" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-6">
+    <div className="pb-8" data-testid="mines-page">
+      <Link to="/games" className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white mb-3">
         <ArrowLeft className="w-4 h-4" /> All games
       </Link>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// reveal gems · dodge the bombs</span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <Bomb className="w-7 h-7 sm:w-8 sm:h-8 text-rose-400" /> GemGrid
+      {/* Animated preview banner */}
+      <GemGridPreview />
+
+      <div className="flex items-end justify-between gap-3 mt-4 mb-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+            <Bomb className="w-6 h-6 text-rose-400" /> GemGrid
           </h1>
-        </div>
-        <div className="text-right">
-          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
-          <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">reveal gems · dodge bombs</p>
         </div>
       </div>
 
-      {/* Multiplier bar (only visible during round) */}
+      {/* Tabs */}
+      <div className="flex gap-1 mb-4 bg-black/40 border border-white/10 rounded-lg p-1">
+        <button onClick={() => setTab("play")} data-testid="mines-tab-play"
+                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+          Play
+        </button>
+        <button onClick={() => setTab("history")} data-testid="mines-tab-history"
+                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+          <History className="w-3.5 h-3.5" /> History
+        </button>
+      </div>
+
+      {tab === "history" ? (
+        <div data-testid="mines-history">
+          {historyLoading ? (
+            <div className="text-center text-slate-500 py-8 text-sm">Loading…</div>
+          ) : history.length === 0 ? (
+            <div className="text-center text-slate-500 py-8 text-sm">No plays yet. Go play some rounds!</div>
+          ) : (
+            <div className="space-y-2">
+              {history.map((h) => (
+                <div key={h.id} className="flex items-center justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs text-slate-400">{new Date(h.created_at).toLocaleString()}</div>
+                    <div className="text-xs mt-0.5">
+                      Stake <b className="text-yellow-300">₹{h.stake}</b>
+                      {h.multiplier > 0 && <> · <b className="text-emerald-400">{h.multiplier}×</b></>}
+                      <> · {h.status}</>
+                    </div>
+                  </div>
+                  <div className={`font-heading font-black text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                    {h.net > 0 ? "+" : ""}{formatINR(h.net)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Multiplier bar (only visible during round) */}
       {session && (
         <div className="mb-4 rounded-xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 to-slate-950 px-4 py-3 flex items-center justify-between" data-testid="mines-status">
           <div>
@@ -200,7 +252,7 @@ export default function MinesGame() {
           </button>
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="mt-4 grid grid-cols-2 gap-3">
           <button onClick={cashout}
                   disabled={busy || gemsPicked === 0}
                   data-testid="mines-cashout-btn"
@@ -214,6 +266,8 @@ export default function MinesGame() {
             Give up (keep board)
           </button>
         </div>
+      )}
+        </>
       )}
     </div>
   );

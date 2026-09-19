@@ -60,7 +60,7 @@ export default function Landing() {
       <HowItWorks />
       <GamesShowcase />
       <VipLadder />
-      <WhyCoinClash />
+      <WhyLoomix />
       <ReferralBlock />
       <StatsCounter />
       <FaqBlock />
@@ -78,7 +78,7 @@ function Header() {
     <header className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between sticky top-0 z-40 bg-[#0A0A0F]/70 backdrop-blur-md">
       <Link to="/" className="flex items-center gap-2" data-testid="landing-logo">
         <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black"><Swords className="w-5 h-5" /></div>
-        <span className="font-heading font-black text-lg tracking-tight">COIN<span className="text-yellow-400">CLASH</span></span>
+        <span className="font-heading font-black text-lg tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
       </Link>
       <div className="flex items-center gap-2">
         <Link to="/login" data-testid="cta-login" className="px-4 py-2 text-sm text-slate-300 hover:text-white">Sign in</Link>
@@ -315,9 +315,9 @@ function VipLadder() {
 }
 
 /* ────────────────────────────────────────────────────────────
-   WHY COINCLASH
+   WHY LOOMIX
    ──────────────────────────────────────────────────────────── */
-function WhyCoinClash() {
+function WhyLoomix() {
   const pillars = [
     { icon: <Zap className="w-6 h-6" />,    t: "Instant payouts",    d: "Withdrawals processed under 5 minutes. UPI, USDT, or bank transfer." },
     { icon: <Shield className="w-6 h-6" />, t: "Bank-grade security",d: "Bcrypt hashing, JWT auth, 5-attempt lockout, full audit logs." },
@@ -418,7 +418,7 @@ function StatsCounter() {
    ──────────────────────────────────────────────────────────── */
 function FaqBlock() {
   const faqs = [
-    { q: "Is CoinClash legal in India?",          a: "Skill-based games like color prediction and number lottery operate under Indian gaming laws. We restrict access in states where these games are explicitly prohibited (Andhra Pradesh, Telangana, Odisha, Assam, Nagaland, Sikkim). 18+ only." },
+    { q: "Is Loomix legal in India?",          a: "Skill-based games like color prediction and number lottery operate under Indian gaming laws. We restrict access in states where these games are explicitly prohibited (Andhra Pradesh, Telangana, Odisha, Assam, Nagaland, Sikkim). 18+ only." },
     { q: "How fast are withdrawals?",             a: "UPI withdrawals settle in under 5 minutes during banking hours. USDT TRC-20 withdrawals are processed within 15 minutes 24/7. Manual review may apply on first withdrawal." },
     { q: "What's the minimum deposit?",           a: "₹100 via UPI. $5 USDT (TRC-20). Crypto deposits get an automatic 2% bonus." },
     { q: "Are games fair?",                       a: "All game results use cryptographically secure random number generation. Period IDs and results are public — anyone can verify outcomes from our /history page." },
@@ -493,7 +493,7 @@ function Footer({ support }) {
         <div className="col-span-2 sm:col-span-1">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black"><Swords className="w-5 h-5" /></div>
-            <span className="font-heading font-black tracking-tight">COIN<span className="text-yellow-400">CLASH</span></span>
+            <span className="font-heading font-black tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
           </div>
           <p className="text-xs text-slate-500 mt-4 leading-relaxed">PvP betting arena. Lottery, dice, coin flip — settled in seconds. 18+ only.</p>
         </div>
@@ -528,7 +528,7 @@ function Footer({ support }) {
       </div>
       <div className="border-t border-white/5">
         <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
-          <div>© {new Date().getFullYear()} CoinClash. All rights reserved.</div>
+          <div>© {new Date().getFullYear()} Loomix. All rights reserved.</div>
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" /> SSL secured</span>
             <span className="inline-flex items-center gap-1"><Banknote className="w-3 h-3" /> UPI · USDT</span>

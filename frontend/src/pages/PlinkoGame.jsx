@@ -4,8 +4,9 @@ import { useAuth } from "../contexts/AuthContext";
 import api, { errorText } from "../lib/api";
 import { formatINR } from "../lib/format";
 import { toast } from "sonner";
-import { Triangle, ArrowLeft, Zap } from "lucide-react";
+import { Triangle, ArrowLeft, Zap, History } from "lucide-react";
 import { Link } from "react-router-dom";
+import { BeadFallPreview } from "../components/game/GamePreviews";
 
 const CHIPS = [10, 50, 100, 500, 1000];
 const ROWS_OPTIONS = [8, 12, 16];
@@ -28,12 +29,25 @@ export default function PlinkoGame() {
   const [balls, setBalls] = useState([]); // active animated balls
   const [busy, setBusy] = useState(false);
   const [lastResult, setLastResult] = useState(null);
+  const [tab, setTab] = useState("play"); // play | history
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const nextId = useRef(1);
 
   // Load multiplier table
   useEffect(() => {
     api.get(`/games/plinko/table?rows=${rows}&risk=${risk}`).then((r) => setTable(r.data.table)).catch(() => {});
   }, [rows, risk]);
+
+  // Load history on tab switch
+  useEffect(() => {
+    if (tab !== "history") return;
+    setHistoryLoading(true);
+    api.get("/games/history?game=plinko&limit=30")
+      .then((r) => setHistory(r.data.rows || []))
+      .catch(() => {})
+      .finally(() => setHistoryLoading(false));
+  }, [tab, lastResult]);
 
   const play = async () => {
     if (busy) return;
@@ -63,25 +77,61 @@ export default function PlinkoGame() {
   const pegRows = rows;
 
   return (
-    <div className="max-w-3xl mx-auto pb-24" data-testid="plinko-page">
-      <Link to="/games" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-6">
+    <div className="pb-8" data-testid="plinko-page">
+      <Link to="/games" className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white mb-3">
         <ArrowLeft className="w-4 h-4" /> All games
       </Link>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// drop the bead · pray for edges</span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <Triangle className="w-7 h-7 sm:w-8 sm:h-8 text-fuchsia-400" /> BeadFall
+      <BeadFallPreview />
+
+      <div className="flex items-end justify-between gap-3 mt-4 mb-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+            <Triangle className="w-6 h-6 text-fuchsia-400" /> BeadFall
           </h1>
-        </div>
-        <div className="text-right">
-          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
-          <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">drop the bead · up to 1000×</p>
         </div>
       </div>
 
-      {/* Plinko board */}
+      {/* Tabs */}
+      <div className="flex gap-1 mb-4 bg-black/40 border border-white/10 rounded-lg p-1">
+        <button onClick={() => setTab("play")} data-testid="plinko-tab-play"
+                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+          Play
+        </button>
+        <button onClick={() => setTab("history")} data-testid="plinko-tab-history"
+                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+          <History className="w-3.5 h-3.5" /> History
+        </button>
+      </div>
+
+      {tab === "history" ? (
+        <div data-testid="plinko-history">
+          {historyLoading ? (
+            <div className="text-center text-slate-500 py-8 text-sm">Loading…</div>
+          ) : history.length === 0 ? (
+            <div className="text-center text-slate-500 py-8 text-sm">No plays yet. Drop your first bead!</div>
+          ) : (
+            <div className="space-y-2">
+              {history.map((h) => (
+                <div key={h.id} className="flex items-center justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs text-slate-400">{new Date(h.created_at).toLocaleString()}</div>
+                    <div className="text-xs mt-0.5">
+                      Stake <b className="text-yellow-300">₹{h.stake}</b> · <b className="text-fuchsia-300">{h.multiplier}×</b>
+                    </div>
+                  </div>
+                  <div className={`font-heading font-black text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                    {h.net > 0 ? "+" : ""}{formatINR(h.net)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Plinko board */}
       <div className="aurora-stage relative rounded-2xl border border-fuchsia-500/20 p-4 sm:p-6 bg-slate-950/60">
         <div className="relative w-full mx-auto" style={{ aspectRatio: "1 / 1.05", maxWidth: 520 }}>
           {/* Pegs */}
@@ -220,6 +270,8 @@ export default function PlinkoGame() {
           <Zap className="w-5 h-5" /> {busy ? "Dropping…" : `Drop bead · ₹${stake}`}
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }

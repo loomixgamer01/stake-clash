@@ -25,7 +25,7 @@ export default function FakeRechargeTicker() {
   const isUsdt = event?.channel === "USDT";
 
   return (
-    <div className="fixed left-4 bottom-24 md:bottom-6 z-40 pointer-events-none" data-testid="fake-recharge-ticker">
+    <div className="fixed bottom-24 z-40 pointer-events-none" style={{left: 'calc(max(0px, (100vw - 430px) / 2) + 12px)'}} data-testid="fake-recharge-ticker">
       <AnimatePresence>
         {event && (
           <motion.div

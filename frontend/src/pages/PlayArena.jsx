@@ -123,7 +123,7 @@ function ArenaShell({ bet, children }) {
           <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black font-black">
             <Swords className="w-5 h-5" />
           </div>
-          <div className="font-heading font-black tracking-tight">COIN<span className="text-yellow-400">CLASH</span></div>
+          <div className="font-heading font-black tracking-tight">LOOM<span className="text-yellow-400">IX</span></div>
           {bet && (
             <span className="ml-3 text-xs font-mono uppercase tracking-widest text-slate-500">
               {bet.game === "coinflip" ? "coin flip" : "number guess"}

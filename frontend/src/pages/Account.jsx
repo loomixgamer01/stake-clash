@@ -198,7 +198,7 @@ export default function Account() {
       </div>
 
       <div className="text-center text-[10px] text-slate-600 mt-8 uppercase tracking-widest">
-        CoinClash · Provably Fair · v1.1 · Strictly 18+
+        Loomix · Provably Fair · v1.1 · Strictly 18+
       </div>
     </div>
   );

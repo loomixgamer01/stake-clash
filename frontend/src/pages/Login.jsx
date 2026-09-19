@@ -42,7 +42,7 @@ export default function Login() {
       <div className="w-full max-w-md">
         <Link to="/" className="flex items-center gap-2 mb-10 justify-center">
           <div className="w-9 h-9 rounded-lg bg-yellow-500 flex items-center justify-center text-black"><Swords className="w-5 h-5" /></div>
-          <span className="font-heading font-black text-xl">COIN<span className="text-yellow-400">CLASH</span></span>
+          <span className="font-heading font-black text-xl">LOOM<span className="text-yellow-400">IX</span></span>
         </Link>
         <div className="card-surface rounded-2xl p-8">
           <h1 className="font-heading text-3xl font-black mb-1" data-testid="login-title">Welcome back</h1>

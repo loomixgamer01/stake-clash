@@ -170,7 +170,7 @@ export default function Help() {
           <HelpCircle className="w-8 h-8 text-yellow-400" /> How everything works
         </h1>
         <p className="text-slate-400 mt-2 text-sm">
-          Tap any section to expand. Everything in CoinClash is explained here in plain language — no hidden rules.
+          Tap any section to expand. Everything in Loomix is explained here in plain language — no hidden rules.
         </p>
       </div>
 
@@ -258,7 +258,7 @@ export default function Help() {
       </div>
 
       <div className="text-center text-[10px] text-slate-600 mt-6 uppercase tracking-widest">
-        CoinClash · Provably fair · Play responsibly
+        Loomix · Provably fair · Play responsibly
       </div>
     </div>
   );

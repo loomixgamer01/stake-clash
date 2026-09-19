@@ -6,6 +6,7 @@ import useLiveEvents from "../hooks/useLiveEvents";
 import { formatINR, formatIST } from "../lib/format";
 import { ArrowLeft, Lock, Loader2, Sparkles, Info, History } from "lucide-react";
 import { toast } from "sonner";
+import { ColorPreview } from "../components/game/GamePreviews";
 import { motion, AnimatePresence } from "framer-motion";
 import StakeInput from "../components/StakeInput";
 import { sounds } from "../lib/sound";
@@ -191,20 +192,18 @@ export default function ColorLottery() {
 
   return (
     <div className="max-w-5xl mx-auto aurora-stage" data-testid="color-lottery-page">
-      <button onClick={() => navigate("/games")} className="press-haptic inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-6">
+      <button onClick={() => navigate("/games")} className="press-haptic inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white mb-3">
         <ArrowLeft className="w-4 h-4" /> All games
       </button>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// 30 second round · provably fair</span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 text-violet-400" /> Color Prediction
+      <div className="mb-4"><ColorPreview /></div>
+
+      <div className="flex items-end justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+            <Sparkles className="w-6 h-6 text-violet-400" /> Color Prediction
           </h1>
-        </div>
-        <div className="text-right">
-          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
-          <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">30s rounds · provably fair</p>
         </div>
       </div>
 

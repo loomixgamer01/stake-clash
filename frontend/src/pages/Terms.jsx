@@ -21,7 +21,7 @@ export default function Terms() {
           <div>
             <div className="font-heading font-bold text-red-200">Strictly 18+ only</div>
             <div className="text-xs text-red-200/80 mt-1">
-              CoinClash is intended exclusively for adults aged 18 years or older.
+              Loomix is intended exclusively for adults aged 18 years or older.
               By accessing this platform you confirm that you meet the legal age for online wagering
               in your jurisdiction and that such activity is not prohibited in your country, state or region.
               Underage use is strictly forbidden and may result in permanent account suspension.
@@ -32,7 +32,7 @@ export default function Terms() {
 
       <div className="card-surface rounded-2xl p-6 space-y-5 text-sm text-slate-300 leading-relaxed">
         <Section title="1. Acceptance of terms">
-          By creating an account, depositing funds, or placing any bet on CoinClash you accept these
+          By creating an account, depositing funds, or placing any bet on Loomix you accept these
           terms in full. If you do not agree with any clause, please discontinue use immediately.
         </Section>
         <Section title="2. Eligibility">
@@ -67,7 +67,7 @@ export default function Terms() {
           your account.
         </Section>
         <Section title="8. Limitation of liability">
-          To the maximum extent permitted by law, CoinClash and its operators shall not be liable
+          To the maximum extent permitted by law, Loomix and its operators shall not be liable
           for indirect, incidental or consequential damages arising from your use of the platform.
         </Section>
         <Section title="9. Changes to these terms">

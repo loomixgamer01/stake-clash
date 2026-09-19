@@ -117,7 +117,7 @@ export default function Admin() {
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">// admin</div>
-            <div className="font-bold text-base leading-none mt-0.5">CoinClash</div>
+            <div className="font-bold text-base leading-none mt-0.5">Loomix</div>
           </div>
         </div>
         <nav className="p-3 space-y-1">
@@ -930,7 +930,7 @@ function EmailSettingsAdmin() {
         use_tls: cfg.use_tls !== false,
         resend_api_key: resendKey, // empty means keep existing
         from_addr: cfg.from_addr,
-        from_name: cfg.from_name || "CoinClash",
+        from_name: cfg.from_name || "Loomix",
       });
       toast.success("Email settings saved");
       setPwd(""); setResendKey(""); load();

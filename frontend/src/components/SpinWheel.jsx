@@ -194,7 +194,7 @@ export default function SpinWheel({ onClose }) {
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? "Copied" : "Copy"}
           </button>
           {navigator.share && (
-            <button onClick={() => navigator.share?.({ url: shareUrl, title: "Join CoinClash" })}
+            <button onClick={() => navigator.share?.({ url: shareUrl, title: "Join Loomix" })}
                     className="px-3 py-2 rounded-md text-xs border border-white/10 text-slate-300 inline-flex items-center gap-1.5">
               <Share2 className="w-3.5 h-3.5" /> Share
             </button>

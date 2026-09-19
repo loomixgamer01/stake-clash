@@ -52,7 +52,7 @@ DEFAULT_RTP = 0.98
 BOT_USERNAME = "house"
 BOT_EMAIL = "house@coinclash.io"
 
-app = FastAPI(title="CoinClash API")
+app = FastAPI(title="Loomix API")
 api = APIRouter(prefix="/api")
 
 # In-memory pub/sub for SSE
@@ -533,7 +533,7 @@ class EmailSettingsIn(BaseModel):
     resend_api_key: str = Field(default="", max_length=200)
     # Shared
     from_addr: str = Field(min_length=3, max_length=200)
-    from_name: str = Field(default="CoinClash", max_length=80)
+    from_name: str = Field(default="Loomix", max_length=80)
 
 
 class EmailTestIn(BaseModel):
@@ -832,12 +832,12 @@ async def forgot_password_request(payload: PasswordResetRequestIn, request: Requ
             "created_at": now,
         })
         asyncio.create_task(send_email(
-            email, "Your CoinClash password reset code",
+            email, "Your Loomix password reset code",
             f"Your password reset code is {otp}. It expires in {PWD_RESET_OTP_LIFETIME} minutes. "
             f"If you did not request this, ignore this email.",
             _email_html(
                 "Reset your password",
-                f"Hi @{user.get('username')}, use the code below to reset your CoinClash password.<br/><br/>"
+                f"Hi @{user.get('username')}, use the code below to reset your Loomix password.<br/><br/>"
                 f"<div style='font-size:32px;font-weight:900;letter-spacing:8px;color:#facc15;padding:16px 0;'>{otp}</div>"
                 f"This code expires in <b>{PWD_RESET_OTP_LIFETIME} minutes</b>. If you didn't request this, ignore this email.",
             ),
@@ -1646,6 +1646,49 @@ async def plinko_table(rows: int = 12, risk: str = "medium"):
     if (rows, risk) not in PLINKO_MULTIPLIERS:
         raise HTTPException(status_code=400, detail="Invalid rows or risk")
     return {"rows": rows, "risk": risk, "table": PLINKO_MULTIPLIERS[(rows, risk)]}
+
+
+@api.get("/games/history")
+async def games_history(game: str = "", limit: int = 30, user=Depends(get_current_user)):
+    """Per-user history for the new instant games (aviator/plinko/mines).
+    - aviator/plinko rows live in game_plays.
+    - mines rows live in mines_sessions.
+    """
+    limit = max(1, min(100, int(limit)))
+    rows = []
+    if game == "mines":
+        async for s in db.mines_sessions.find({"user_id": str(user["_id"])}).sort([("_id", -1)]).limit(limit):
+            stake = int(s.get("stake", 0))
+            payout = int(s.get("payout", 0))
+            rows.append({
+                "id": str(s["_id"]),
+                "game": "mines",
+                "stake": stake,
+                "payout": payout,
+                "net": payout - stake,
+                "multiplier": float(s.get("multiplier", 0.0)) if s.get("status") == "cashed_out" else 0.0,
+                "status": s.get("status"),
+                "mines_count": s.get("mines_count"),
+                "created_at": (s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else None),
+            })
+        return {"rows": rows, "count": len(rows), "game": "mines"}
+    query: Dict[str, Any] = {"user_id": str(user["_id"])}
+    if game:
+        query["game"] = game
+    async for p in db.game_plays.find(query).sort([("_id", -1)]).limit(limit):
+        stake = int(p.get("stake", 0))
+        payout = int(p.get("payout", 0))
+        rows.append({
+            "id": str(p["_id"]),
+            "game": p.get("game"),
+            "stake": stake,
+            "payout": payout,
+            "net": payout - stake,
+            "multiplier": float(p.get("multiplier") if p.get("game") == "plinko" else (p.get("auto_cashout") if p.get("won") else p.get("crash", 0))),
+            "status": "won" if payout >= stake and p.get("won", payout > 0) else "lost",
+            "created_at": (p["created_at"].isoformat() if isinstance(p.get("created_at"), datetime) else None),
+        })
+    return {"rows": rows, "count": len(rows), "game": game or "all"}
 
 
 
@@ -3502,7 +3545,7 @@ async def nowpayments_create(payload: NowPaymentsCreateIn, request: Request, use
     body = {
         "price_amount": float(payload.amount), "price_currency": "usd",
         "pay_currency": payload.pay_currency, "order_id": order_id,
-        "order_description": f"CoinClash recharge for @{user['username']}",
+        "order_description": f"Loomix recharge for @{user['username']}",
         "ipn_callback_url": f"{base_url}/api/payments/nowpayments/ipn",
         "success_url": cfg.get("success_url") or f"{base_url}/wallet?tab=history",
         "cancel_url": cfg.get("cancel_url") or f"{base_url}/wallet?tab=recharge",
@@ -3732,7 +3775,7 @@ async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str |
         asyncio.create_task(send_email(
             deposited_user["email"],
             "Your recharge is in 💰",
-            f"₹{p['amount']} has been credited to your CoinClash balance." + (f" Plus ₹{bonus_credited} first-deposit bonus." if bonus_credited else ""),
+            f"₹{p['amount']} has been credited to your Loomix balance." + (f" Plus ₹{bonus_credited} first-deposit bonus." if bonus_credited else ""),
             _email_html(
                 "Recharge approved 💰",
                 f"Hey @{deposited_user.get('username')}, your <b>₹{p['amount']:,}</b> recharge has been credited to your balance." +
@@ -4745,7 +4788,7 @@ async def _send_via_resend(cfg: dict, to: str, subject: str, body_text: str, bod
         return False
     _resend.api_key = api_key
     params: dict = {
-        "from": f"{cfg.get('from_name', 'CoinClash')} <{cfg['from_addr']}>",
+        "from": f"{cfg.get('from_name', 'Loomix')} <{cfg['from_addr']}>",
         "to": [to],
         "subject": subject,
         "text": body_text,
@@ -4764,7 +4807,7 @@ async def _send_via_resend(cfg: dict, to: str, subject: str, body_text: str, bod
 
 async def _send_via_smtp(cfg: dict, to: str, subject: str, body_text: str, body_html: str | None) -> bool:
     msg = EmailMessage()
-    msg["From"] = f"{cfg.get('from_name', 'CoinClash')} <{cfg['from_addr']}>"
+    msg["From"] = f"{cfg.get('from_name', 'Loomix')} <{cfg['from_addr']}>"
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body_text)
@@ -4802,11 +4845,11 @@ def _email_html(title: str, body: str, cta_text: str | None = None, cta_url: str
         cta_html = f'<p style="margin:24px 0;"><a href="{cta_url}" style="background:#eab308;color:#0a0a0f;padding:12px 22px;border-radius:10px;font-weight:700;text-decoration:none;">{cta_text}</a></p>'
     return f"""<!doctype html><html><body style="background:#0a0a0f;font-family:Roboto,Arial,sans-serif;color:#f1f5f9;padding:24px;margin:0;">
   <div style="max-width:560px;margin:auto;background:#0e0e13;border-radius:18px;padding:28px;border:1px solid rgba(255,255,255,0.08);">
-    <div style="font-size:11px;letter-spacing:4px;color:#facc15;text-transform:uppercase;font-weight:700;">CoinClash</div>
+    <div style="font-size:11px;letter-spacing:4px;color:#facc15;text-transform:uppercase;font-weight:700;">Loomix</div>
     <h1 style="font-size:22px;margin:8px 0 16px;color:#facc15;">{title}</h1>
     <div style="font-size:14px;line-height:1.6;color:#e2e8f0;">{body}</div>
     {cta_html}
-    <p style="margin-top:32px;font-size:11px;color:#64748b;">CoinClash · Provably fair gaming arena · Play responsibly.</p>
+    <p style="margin-top:32px;font-size:11px;color:#64748b;">Loomix · Provably fair gaming arena · Play responsibly.</p>
   </div></body></html>"""
 
 
@@ -4819,7 +4862,7 @@ async def admin_get_email_settings(admin=Depends(get_admin_user)):
             "smtp_host": "", "smtp_port": 587, "smtp_user": "",
             "smtp_pass_set": False, "use_tls": True,
             "resend_api_key_set": False,
-            "from_addr": "", "from_name": "CoinClash",
+            "from_addr": "", "from_name": "Loomix",
         }
     return {
         **cfg,
@@ -4856,7 +4899,7 @@ async def admin_set_email_settings(payload: EmailSettingsIn, admin=Depends(get_a
 
 @api.post("/admin/email-test")
 async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
-    ok = await send_email(payload.to, "CoinClash test email",
+    ok = await send_email(payload.to, "Loomix test email",
                           "If you received this, your email provider is configured correctly.",
                           _email_html("Email works", "If you received this, your email provider is configured correctly."))
     if not ok:
@@ -5738,7 +5781,7 @@ async def on_startup():
             "display_order": 0,
             "qr_image_url": None,
             "upi_id": "your-upi@bank",
-            "account_name": "CoinClash",
+            "account_name": "Loomix",
             "instructions": "Scan the QR or pay to the UPI ID above, then enter the UTR (12-digit transaction ID) from your payment app. Coins will be credited after admin approval (usually within 5 minutes).",
             "min_amount": 100,
             "max_amount": 100000,

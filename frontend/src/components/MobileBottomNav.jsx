@@ -68,7 +68,7 @@ export default function MobileBottomNav() {
 
   return (
     <>
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40">
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40">
         <div className="relative h-[68px]">
           <div className="absolute inset-0 backdrop-blur-xl bg-[#0a0a0f]/95 border-t border-white/10" />
 
@@ -109,7 +109,7 @@ export default function MobileBottomNav() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur"
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur"
             onClick={() => setOpen(false)}
           >
             <motion.div

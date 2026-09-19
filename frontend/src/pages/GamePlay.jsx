@@ -7,6 +7,9 @@ import { formatINR } from "../lib/format";
 import { sounds } from "../lib/sound";
 import { Coins, Dices, Hash, ArrowLeft, Loader2, Trophy, RotateCcw, Info } from "lucide-react";
 import { toast } from "sonner";
+import { CoinPreview, DicePreview, NumberGuessPreview } from "../components/game/GamePreviews";
+
+const PREVIEWS = { coin: CoinPreview, dice: DicePreview, number: NumberGuessPreview };
 
 const GAME_INSTRUCTIONS = {
   coin: [
@@ -81,16 +84,16 @@ export default function GamePlay() {
         <ArrowLeft className="w-4 h-4" /> All games
       </button>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-        <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// vs house</span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <meta.icon className="w-7 h-7 sm:w-8 sm:h-8 text-yellow-400" /> {meta.title}
+      <div className="mb-4">
+        {(() => { const P = PREVIEWS[gameId]; return P ? <P /> : null; })()}
+      </div>
+
+      <div className="flex items-end justify-between gap-3 mb-6">
+        <div className="min-w-0">
+          <span className="text-[10px] uppercase tracking-[0.2em] text-yellow-400 font-bold font-mono">// vs house</span>
+          <h1 className="font-heading text-2xl font-black mt-1 inline-flex items-center gap-2">
+            <meta.icon className="w-6 h-6 text-yellow-400" /> {meta.title}
           </h1>
-        </div>
-        <div className="text-right">
-          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
-          <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
         </div>
       </div>
 

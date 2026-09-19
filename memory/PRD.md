@@ -445,3 +445,45 @@
 - Razorpay live charge & webhook integration (admin keys UI exists; SDK calls deferred).
 - `server.py` refactor (5,400+ lines → routers/lottery.py, routers/admin.py, routers/manager.py).
 - Optional: registration email-OTP (gated by admin toggle).
+
+---
+
+## Iteration 16 (Feb 2026) — Loomix rebrand + mobile-only + game previews + per-game history
+
+### Added
+- **Brand rename**: `CoinClash → Loomix` across all user-facing frontend text, `<title>` and meta tags in `index.html`, backend email templates (`_email_html`, from_name defaults, order descriptions). Real deployed domain (`coinclash.cc` / `admin@coinclash.io`) intentionally kept as-is.
+- **Mobile-only layout**: `Layout.jsx` rewritten. Every page renders inside a centered `max-w-[430px]` frame — on wide screens it looks like a phone mockup on dark background, on mobile it fills the viewport. Desktop nav removed entirely. `MobileBottomNav`, `FloatingSupport`, `FakeRechargeTicker` re-anchored to the frame using `left/right calc((100vw - 430px)/2)` math.
+- **Compact balance format**: `formatINRCompact()` in `lib/format.js` — shows `₹1L` / `₹4.2K` / `₹1.5Cr` in the tight header chip so long balances no longer collide with the logo.
+- **Animated SVG previews** for every game: `/app/frontend/src/components/game/GamePreviews.jsx` exports `ColorPreview`, `NumberPreview`, `GemGridPreview`, `BeadFallPreview`, `CoinPreview`. Each is a pure CSS/SVG hero banner rendered at the top of the respective game page (no image assets, instant load).
+- **Per-game Play/History tabs** inside GemGrid and BeadFall — clicking History fetches only that game's rows from `/api/games/history?game=<name>`; empty-state copy and per-row net-P&L color coding.
+- **New backend endpoint**: `GET /api/games/history?game=plinko|mines|aviator&limit=30` — returns a flat list of the current user's plays with `{stake, payout, net, multiplier, status, created_at}` fields.
+
+### Files touched
+- `/app/frontend/src/components/Layout.jsx` — full rewrite (mobile frame + LOOMIX logo).
+- `/app/frontend/src/components/MobileBottomNav.jsx`, `FloatingSupport.jsx`, `FakeRechargeTicker.jsx` — re-anchored to frame.
+- `/app/frontend/src/lib/format.js` — added `formatINRCompact`.
+- `/app/frontend/src/components/game/GamePreviews.jsx` — NEW (5 preview banners).
+- `/app/frontend/src/pages/MinesGame.jsx`, `PlinkoGame.jsx` — banner injected, Play/History tabs added, session-history rendering.
+- `/app/frontend/public/index.html` — title + meta rebranded.
+- `/app/backend/server.py` — `send_email` from_name default, order description, reset-password email copy, all now say Loomix. New `/api/games/history` endpoint.
+- `/app/memory/test_credentials.md` — refreshed.
+
+### Deferred
+- Extend animated previews + Play/History tabs into `ColorLottery.jsx`, `NumberLottery.jsx`, `GamePlay.jsx` (coin/dice/numberguess). Same pattern, ~10 min each — call it out as follow-up.
+- Rename remaining game titles (Color Prediction, Lucky Number, Coin Flip, Dice Duel, Number Duel) to invented SEO-unique names.
+- Domain: `loomix.com` / `loomix.in` should be bought and pointed at the same backend for the rebrand to stick externally.
+
+---
+
+## Iteration 17 (Feb 2026) — Preview images on every game + richer hub cards
+
+### Added
+- **Animated SVG previews on every game page**: `ColorPreview`, `NumberPreview`, `GemGridPreview`, `BeadFallPreview`, `CoinPreview`, `DicePreview`, `NumberGuessPreview`. Each is a pure CSS+SVG banner (no image assets) with tasteful framer-motion loops that hint the game's mechanic.
+- **Reworked GamesHub**: each card now leads with its live preview banner, followed by title + badge + tagline. The old poster boxes replaced by full-width animated previews for consistent mobile scrolling.
+- **Games with previews now**: GemGrid, BeadFall, Color Prediction, Lucky Number, Coin Flip, Dice Duel, Number Duel.
+
+### Files touched
+- `/app/frontend/src/components/game/GamePreviews.jsx` — added `DicePreview` + `NumberGuessPreview`.
+- `/app/frontend/src/pages/GamePlay.jsx` — banner injected via `PREVIEWS[gameId]` lookup.
+- `/app/frontend/src/pages/ColorLottery.jsx`, `NumberLottery.jsx` — header rebuilt with preview banner + compact mobile heading.
+- `/app/frontend/src/pages/GamesHub.jsx` — full re-layout: single-column vertical scroll of animated cards; import `GAME_PREVIEWS` map.

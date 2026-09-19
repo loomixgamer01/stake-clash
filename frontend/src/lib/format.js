@@ -3,6 +3,17 @@ export const formatINR = (n) => {
   return "₹" + Number(n).toLocaleString("en-IN");
 };
 
+// Compact ₹ format for small chips (header balance etc.). Shows K/L/Cr abbreviations.
+export const formatINRCompact = (n) => {
+  const v = Number(n);
+  if (!isFinite(v)) return "₹0";
+  const abs = Math.abs(v);
+  if (abs >= 1_00_00_000) return "₹" + (v / 1_00_00_000).toFixed(1).replace(/\.0$/, "") + "Cr";
+  if (abs >= 1_00_000) return "₹" + (v / 1_00_000).toFixed(1).replace(/\.0$/, "") + "L";
+  if (abs >= 10_000) return "₹" + (v / 1_000).toFixed(1).replace(/\.0$/, "") + "K";
+  return "₹" + Math.round(v).toLocaleString("en-IN");
+};
+
 export const RUPEE = "₹";
 
 // ---------------------------------------------------------------------------

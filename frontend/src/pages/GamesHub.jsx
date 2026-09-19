@@ -4,6 +4,25 @@ import { formatINR } from "../lib/format";
 import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Bomb, Triangle } from "lucide-react";
 import DailyBonusCard from "../components/DailyBonusCard";
 import WelcomeBonusReminder from "../components/WelcomeBonusReminder";
+import {
+  ColorPreview,
+  NumberPreview,
+  GemGridPreview,
+  BeadFallPreview,
+  CoinPreview,
+  DicePreview,
+  NumberGuessPreview,
+} from "../components/game/GamePreviews";
+
+const GAME_PREVIEWS = {
+  color: ColorPreview,
+  "number-lottery": NumberPreview,
+  gemgrid: GemGridPreview,
+  beadfall: BeadFallPreview,
+  coin: CoinPreview,
+  dice: DicePreview,
+  number: NumberGuessPreview,
+};
 
 const GAMES = [
   {
@@ -100,47 +119,38 @@ export default function GamesHub() {
 
   return (
     <div data-testid="games-hub">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-        <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
-          <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2">Pick a game</h1>
-          <p className="text-slate-400 mt-2 text-sm">24/7 timed rounds + instant matches. Provably fair, real money rewards.</p>
-        </div>
-        <div className="clay-gold px-6 py-4 min-w-[220px]">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 font-bold">Balance</div>
-          <div className="font-heading text-3xl text-yellow-200 font-black mt-1">{formatINR(user?.coins ?? 0)}</div>
+      <div className="flex items-end justify-between gap-3 mb-6">
+        <div className="min-w-0">
+          <span className="text-[10px] uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
+          <h1 className="font-heading text-3xl font-black mt-1">Pick a game</h1>
+          <p className="text-slate-400 mt-1 text-xs">24/7 rounds · instant matches · provably fair</p>
         </div>
       </div>
 
       <WelcomeBonusReminder />
 
-      <div className="mb-6 hidden md:block">
-        <DailyBonusCard />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 aurora-stage py-2">
+      <div className="grid grid-cols-1 gap-4 mt-4">
         {GAMES.map((g) => {
-          const Icon = g.icon;
+          const Preview = GAME_PREVIEWS[g.id];
           return (
             <Link
               key={g.id}
               to={g.to}
               data-testid={`game-tile-${g.id}`}
-              className="aurora-card aurora-ring press-haptic group relative p-7 overflow-hidden hover:-translate-y-1 transition-transform"
+              className="block rounded-2xl overflow-hidden border border-white/10 bg-slate-950/60 press-haptic hover:border-yellow-500/40 transition-colors"
             >
-              <div className={`absolute -top-20 -right-20 w-56 h-56 rounded-full bg-gradient-to-br ${g.accent} blur-3xl opacity-60 group-hover:opacity-100 transition-opacity pointer-events-none`} />
-              <div className="relative z-10">
-                <div className="flex items-start justify-between">
-                  <GamePoster game={g} />
-                  <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-1 rounded-full bg-black/40 border border-white/10 text-slate-300">
-                    <Clock className="w-3 h-3" /> {g.badge}
-                  </span>
+              {Preview ? <Preview /> : (
+                <div className={`aspect-[16/7] w-full bg-gradient-to-br ${g.accent}`} />
+              )}
+              <div className="p-3 flex items-center justify-between">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-heading text-lg font-black">{g.title}</h2>
+                    <span className="text-[9px] uppercase tracking-widest px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 font-bold">{g.badge}</span>
+                  </div>
+                  <p className="text-slate-400 text-[11px] mt-0.5 truncate">{g.tagline}</p>
                 </div>
-                <h2 className="font-heading text-2xl font-black mt-4">{g.title}</h2>
-                <p className="text-slate-400 text-sm mt-2">{g.tagline}</p>
-                <div className="mt-6 inline-flex items-center gap-2 text-yellow-400 text-xs uppercase tracking-widest font-bold">
-                  Play <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </div>
+                <ChevronRight className="w-5 h-5 text-yellow-400 flex-shrink-0" />
               </div>
             </Link>
           );

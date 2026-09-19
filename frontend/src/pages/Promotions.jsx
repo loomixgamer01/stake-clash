@@ -64,7 +64,7 @@ export default function Promotions() {
   const shareNative = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ title: "Join CoinClash", text: `Use my code ${code} for ₹1,000 bonus!`, url: shareUrl });
+        await navigator.share({ title: "Join Loomix", text: `Use my code ${code} for ₹1,000 bonus!`, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(shareUrl);
         toast.success("Link copied!");
