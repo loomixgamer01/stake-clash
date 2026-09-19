@@ -1,0 +1,63 @@
+{
+  "summary": "Frontend-only UI verification of Spribe-style multiplier/payout previews across Mines, BeadFall (Plinko), Coin, Dice and Number games at 390x844 mobile viewport. Logged in as player@coinclash.io. Every new data-testid renders with math-correct values and updates reactively to control changes.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "MinesGame mine-count chip row",
+        "issue": "On 390x844 initial render, the mine-count chip row (data-testid mines-count-1..10) is positioned at y≈818px with height 50px, which sits partially UNDER the fixed bottom nav bar. elementFromPoint at chip-10 center returned 'none' (offscreen) and a force-click bypass caused the click to fall through and navigate to /account. Regular click(without force) works only because Playwright scrolls the element into view; real mobile users may see the chip row obscured until they scroll. Consider adding pb-24 (or safe-area bottom padding) to the mines page container so bottom controls clear the fixed nav.",
+        "selector": "[data-testid=mines-count-10]",
+        "priority": "MEDIUM"
+      },
+      {
+        "component": "MinesGame payout curve max-picks label",
+        "issue": "For low mine counts the last curve column renders a silly value (e.g. mines=5 → '20 safe · 51536×'; mines=10 → '15 safe · 3170697×'). Math is correct per the compounding formula but the display is not user-friendly. Consider capping the last preview at ~10-12 safe picks or formatting >1000× as '1000×+'.",
+        "selector": "[data-testid=mines-curve]",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verifications": {
+    "mines_chip_multipliers": {
+      "1": "1.01×  ✓",
+      "3": "1.10×  ✓",
+      "5": "1.21×  ✓",
+      "7": "1.35×  ✓",
+      "10": "1.62×  ✓"
+    },
+    "mines_curve_default_mines_5": "1 safe·1.21× / 3 safe·1.96× / 5 safe·3.32× / 8 safe·8.33× / 20 safe·51536×  ✓ (updates when chip changes)",
+    "mines_curve_mines_10": "1 safe·1.62× / 3 safe·4.90× / 5 safe·17.2× / 8 safe·163× / 15 safe·3170697×",
+    "mines_next_tile_present": "data-testid=mines-next-mult renders inside data-testid=mines-status during active round ✓",
+    "beadfall_payout": {
+      "rows12_medium": "Max 33× · Best ₹330 · Min 0.3×",
+      "rows16_high":   "Max 1000× · Best ₹10,000 · Min 0.2×  ✓ (matches spec)",
+      "rows8_low":     "Max 5.6× · Best ₹56 · Min 0.5×  ✓ (matches spec)",
+      "rows8_high":    "Max 29× · Best ₹290 · Min 0.2×",
+      "stake_reactive": "stake=500 rows8-high → Best ₹14,500 (=500×29) ✓"
+    },
+    "payout_preview_instant_games": {
+      "coin_dice_number_stake50":   "2.00× · ₹100 ✓",
+      "coin_dice_number_stake200":  "2.00× · ₹400 ✓",
+      "coin_dice_number_stake1000": "2.00× · ₹2,000 ✓ (reactive to stake input)"
+    }
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(optional) Add bottom padding on MinesGame mobile view so mine-count chip row clears the fixed bottom nav.",
+    "(optional cosmetic) Cap the last column of Mines Payout Curve to avoid displaying six-figure multipliers (e.g. 51,536× / 3,170,697×). Formatting like '1000×+' would look cleaner."
+  ],
+  "critical_code_review_comments": [
+    "MinesGame.jsx calcMultiplier + fmtMult correctly mirror backend formula (verified 5 chip values). Consider caching calcMultiplier for the 5 curve points via useMemo to avoid recomputation on unrelated state changes.",
+    "PlinkoGame beadfall-payout uses Math.max/Math.min on table which can be empty briefly during rows/risk change; the '—' fallback is already handled — good.",
+    "GamePlay SetupCard hard-codes 2× multiplier for coin/dice/number payout preview. If backend rake ever changes (e.g., 1.98×), UI won't reflect it. Suggest exposing a /api/games/quickplay/config or reading multiplier from server."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "test_credentials": "player@coinclash.io / player123",
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All 6 review-request feature items verified on mobile viewport 390x844. Data-testids mines-count-{1,3,5,7,10}, mines-curve, mines-next-mult, mines-status, beadfall-payout, payout-preview all present and reactive. Only two minor cosmetic/UX suggestions (bottom-nav overlap + huge trailing multiplier)."
+}

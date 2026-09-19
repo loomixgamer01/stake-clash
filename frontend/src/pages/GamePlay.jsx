@@ -203,14 +203,14 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
         </div>
       </div>
 
-      {/* Spribe-style payout preview */}
+      {/* Winning potential preview */}
       <div className="rounded-lg bg-black/40 border border-yellow-500/20 px-4 py-3 flex items-center justify-between" data-testid="payout-preview">
         <div>
-          <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">Multiplier · payout on win</div>
-          <div className="font-heading text-xl font-black text-yellow-300 mt-0.5">2.00×</div>
+          <div className="text-[10px] uppercase tracking-widest text-slate-500">If you win</div>
+          <div className="font-heading text-xl font-black text-yellow-300 mt-0.5">2×</div>
         </div>
         <div className="text-right">
-          <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">You&apos;d receive</div>
+          <div className="text-[10px] uppercase tracking-widest text-slate-500">Winning potential</div>
           <div className="font-heading text-2xl font-black text-emerald-300 mt-0.5">{formatINR(stake * 2)}</div>
         </div>
       </div>

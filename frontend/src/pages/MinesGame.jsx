@@ -93,7 +93,7 @@ export default function MinesGame() {
   const potential = session ? Math.round(stake * (session.multiplier || 1)) : 0;
 
   return (
-    <div className="pb-8" data-testid="mines-page">
+    <div className="pb-24" data-testid="mines-page">
       <Link to="/games" className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white mb-3">
         <ArrowLeft className="w-4 h-4" /> All games
       </Link>
@@ -154,17 +154,17 @@ export default function MinesGame() {
       {session && (
         <div className="mb-4 rounded-xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 to-slate-950 px-4 py-3 flex items-center justify-between" data-testid="mines-status">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Current</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-400">Winning so far</div>
             <div className="font-heading text-2xl font-black text-emerald-300">{fmtMult(session.multiplier || 1)}×</div>
-            <div className="text-[10px] text-slate-500 font-mono">{formatINR(potential)} cash-out</div>
+            <div className="text-[10px] text-slate-500">Cash out {formatINR(potential)}</div>
           </div>
           <div className="text-slate-600 text-xl">→</div>
           <div className="text-right">
-            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Next tile</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-400">Next pick worth</div>
             <div className="font-heading text-2xl font-black text-yellow-300" data-testid="mines-next-mult">
               {fmtMult(calcMultiplier(gemsPicked + 1, mines))}×
             </div>
-            <div className="text-[10px] text-slate-500 font-mono">{gemsPicked} safe · {mines} bombs</div>
+            <div className="text-[10px] text-slate-500">{gemsPicked} safe · {mines} bombs</div>
           </div>
         </div>
       )}
@@ -256,16 +256,17 @@ export default function MinesGame() {
             </div>
             {/* Payout curve preview */}
             <div className="mt-3 bg-black/30 border border-white/5 rounded-lg p-3">
-              <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono mb-2">
-                Payout curve · {mines} {mines === 1 ? "bomb" : "bombs"}
+              <div className="text-[10px] uppercase tracking-widest text-slate-500 mb-2">
+                Winning potential · {mines} {mines === 1 ? "bomb" : "bombs"}
               </div>
               <div className="grid grid-cols-5 gap-1 text-center" data-testid="mines-curve">
-                {[1, 3, 5, 8, Math.min(24, 25 - mines)].map((picks, i) => {
+                {[1, 3, 5, 8, Math.min(12, 25 - mines)].map((picks, i) => {
                   const mul = calcMultiplier(picks, mines);
+                  const display = mul >= 10000 ? "10000×+" : fmtMult(mul) + "×";
                   return (
                     <div key={i}>
                       <div className="text-[9px] text-slate-500 font-mono">{picks} safe</div>
-                      <div className="text-sm font-heading font-black text-emerald-300">{fmtMult(mul)}×</div>
+                      <div className="text-sm font-heading font-black text-emerald-300">{display}</div>
                     </div>
                   );
                 })}
@@ -305,8 +306,8 @@ export default function MinesGame() {
           <button onClick={() => setSession(null)}
                   disabled={busy}
                   data-testid="mines-forfeit-btn"
-                  className="border border-white/10 py-3 rounded-lg font-bold text-base text-slate-300 hover:bg-white/5">
-            Give up (keep board)
+                  className="border-2 border-rose-500/40 py-3 rounded-lg font-bold text-base text-rose-300 hover:bg-rose-500/10">
+            Give up · −{formatINR(stake)}
           </button>
         </div>
       )}

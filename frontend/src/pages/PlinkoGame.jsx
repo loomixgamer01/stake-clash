@@ -270,22 +270,22 @@ export default function PlinkoGame() {
           <Zap className="w-5 h-5" /> {busy ? "Dropping…" : `Drop bead · ₹${stake}`}
         </button>
 
-        {/* Spribe-style payout summary */}
+        {/* Winning potential summary */}
         <div className="rounded-lg bg-black/40 border border-fuchsia-500/20 px-4 py-3 grid grid-cols-3 gap-2 text-center" data-testid="beadfall-payout">
           <div>
-            <div className="text-[9px] uppercase tracking-widest text-slate-500 font-mono">Max win</div>
+            <div className="text-[9px] uppercase tracking-widest text-slate-500">Best case</div>
             <div className="font-heading text-lg font-black text-yellow-300">
               {table.length > 0 ? Math.max(...table) : "—"}×
             </div>
           </div>
           <div>
-            <div className="text-[9px] uppercase tracking-widest text-slate-500 font-mono">Best payout</div>
+            <div className="text-[9px] uppercase tracking-widest text-slate-500">Winning potential</div>
             <div className="font-heading text-lg font-black text-emerald-300">
               {table.length > 0 ? formatINR(Math.round(stake * Math.max(...table))) : "—"}
             </div>
           </div>
           <div>
-            <div className="text-[9px] uppercase tracking-widest text-slate-500 font-mono">Min pay</div>
+            <div className="text-[9px] uppercase tracking-widest text-slate-500">Worst case</div>
             <div className="font-heading text-lg font-black text-rose-300">
               {table.length > 0 ? Math.min(...table) : "—"}×
             </div>
