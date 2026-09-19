@@ -32,7 +32,7 @@ const GAME_INSTRUCTIONS = {
 const GAME_META = {
   coin:   { backendId: "coinflip",    title: "Coin Flip",    icon: Coins, accent: "yellow" },
   dice:   { backendId: "dice",        title: "Dice Duel",    icon: Dices, accent: "rose" },
-  number: { backendId: "numberguess", title: "Lucky Number", icon: Hash,  accent: "sky" },
+  number: { backendId: "numberguess", title: "Number Duel", icon: Hash,  accent: "sky" },
 };
 
 const STAKE_PRESETS = [10, 50, 100, 500, 1000];
