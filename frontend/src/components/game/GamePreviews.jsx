@@ -43,18 +43,19 @@ export function NumberPreview() {
 
 export function MinesPreview() {
   return (
-    <div className={container} style={{ background: "linear-gradient(135deg,#3d0d1a 0%,#0f0206 100%)" }} data-testid="preview-mines">
+    <div className={container} style={{ background: "linear-gradient(135deg,#0f1e3d 0%,#050b1a 100%)" }} data-testid="preview-mines">
       <div className="absolute inset-0 grid grid-cols-5 gap-1.5 p-3">
         {[...Array(15)].map((_, i) => {
           const isMine = i === 4 || i === 11;
           return (
             <motion.div key={i}
                         className={`aspect-square rounded flex items-center justify-center text-sm font-black
-                                    ${isMine ? "bg-rose-600 text-white" : "bg-emerald-500/25 border border-emerald-400 text-emerald-300"}`}
+                                    ${isMine ? "bg-rose-600 text-white shadow-[0_0_12px_rgba(244,63,94,0.5)]"
+                                             : "bg-gradient-to-br from-emerald-400 to-emerald-600 text-emerald-950 shadow-[0_0_10px_rgba(52,211,153,0.4)]"}`}
                         initial={{ scale: 0, rotate: -180 }}
                         animate={{ scale: 1, rotate: 0 }}
                         transition={{ delay: i * 0.06, type: "spring", stiffness: 200 }}>
-              {isMine ? "💣" : "◆"}
+              {isMine ? "💣" : "💎"}
             </motion.div>
           );
         })}

@@ -1,0 +1,39 @@
+{
+  "summary": "Frontend-only verification of CollapsiblePreview UX fix across all 7 game routes and Mines chip-row overflow fix at 390x844. All checks pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_results": {
+    "collapsible_preview": {
+      "/games/mines": "PASS - preview-close visible initially; click hides preview; localStorage 'preview-mines'='1'; reload keeps closed (preview-open shown); reopen restores preview-close",
+      "/games/beadfall": "PASS (storageKey preview-beadfall)",
+      "/games/color": "PASS (storageKey preview-color)",
+      "/games/number-lottery": "PASS (storageKey preview-lucky)",
+      "/games/coin": "PASS (storageKey preview-coin, GamePlay.jsx)",
+      "/games/dice": "PASS (storageKey preview-dice, GamePlay.jsx)",
+      "/games/number": "PASS (storageKey preview-number, GamePlay.jsx)"
+    },
+    "mines_chip_overflow_390px": {
+      "count": 5,
+      "widths": [68.39, 68.41, 68.39, 68.41, 68.41],
+      "max_right_edge_px": 374.0,
+      "viewport_width_px": 390,
+      "fits_in_one_row": true
+    }
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "CollapsiblePreview.jsx uses SSR-safe localStorage guard. Clean, small, reusable. No issues."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not tested)", "frontend": "100%"},
+  "test_credentials": "player@coinclash.io / player123 (worked)",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "CollapsiblePreview works on all 7 game routes (mines, beadfall, color, number-lottery, coin, dice, number). Persists via localStorage keys preview-{mines|beadfall|color|lucky|coin|dice|number}. Mines chip row fits within 390px (rightmost chip ends at 374px)."
+}

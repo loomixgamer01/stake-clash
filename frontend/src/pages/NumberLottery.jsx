@@ -137,10 +137,10 @@ export default function NumberLottery() {
 
       <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
-            <Hash className="w-6 h-6 text-sky-400" /> Lucky Number
+          <h1 className="font-heading text-xl font-black inline-flex items-center gap-2">
+            <Hash className="w-5 h-5 text-sky-400" /> Lucky Number
           </h1>
-          <p className="text-xs text-slate-400 mt-1">15-second rounds. Pick a digit for a 9× payout.</p>
+          <p className="text-[11px] text-slate-400 mt-1">15-second rounds. Pick a digit for a 9× payout.</p>
         </div>
       </div>
 
@@ -160,7 +160,7 @@ export default function NumberLottery() {
       )}
 
       {/* Period header */}
-      <div className="card-surface rounded-2xl p-6 mb-6 relative overflow-hidden">
+      <div className="card-surface rounded-2xl p-4 mb-5 relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-44 h-44 bg-sky-500/15 blur-3xl rounded-full" />
 
         {/* Inline result splash */}
@@ -181,27 +181,27 @@ export default function NumberLottery() {
           )}
         </AnimatePresence>
 
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-xs uppercase tracking-widest text-slate-500">Period</div>
-            <div className="font-mono text-xl text-slate-100 mt-1 break-all" data-testid="number-period-id">{p.period_id}</div>
-            <div className="text-xs text-slate-500 mt-1 font-mono">{formatIST(p.started_at)}</div>
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">Period</div>
+            <div className="font-mono text-sm text-slate-100 mt-0.5 break-all" data-testid="number-period-id">{p.period_id}</div>
+            <div className="text-[10px] text-slate-500 mt-0.5 font-mono">{formatIST(p.started_at)}</div>
           </div>
           <div className="text-center">
-            <div className="text-xs uppercase tracking-widest text-slate-500">
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">
               {locked ? "Locked · drawing" : "Time left"}
             </div>
-            <div className={`font-mono text-6xl font-black mt-1 ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`} data-testid="number-countdown">
-              {secondsLeft}<span className="text-2xl text-slate-500">s</span>
+            <div className={`font-mono text-4xl font-black mt-0.5 ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`} data-testid="number-countdown">
+              {secondsLeft}<span className="text-lg text-slate-500">s</span>
             </div>
             {!locked && secondsToLock <= 5 && secondsToLock > 0 && (
-              <div className="text-xs text-amber-400 font-mono mt-1">locks in {secondsToLock}s</div>
+              <div className="text-[10px] text-amber-400 font-mono mt-0.5">locks in {secondsToLock}s</div>
             )}
           </div>
           <div className="text-right">
-            <div className="text-xs uppercase tracking-widest text-slate-500">Pool</div>
-            <div className="font-mono text-xl text-yellow-400 mt-1">{formatINR(p.total_stake || 0)}</div>
-            <div className="text-xs text-slate-500 font-mono mt-1">{p.total_bets || 0} bets</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">Pool</div>
+            <div className="font-mono text-sm text-yellow-400 mt-0.5">{formatINR(p.total_stake || 0)}</div>
+            <div className="text-[10px] text-slate-500 font-mono mt-0.5">{p.total_bets || 0} bets</div>
           </div>
         </div>
       </div>
@@ -216,7 +216,7 @@ export default function NumberLottery() {
           </div>
         )}
         <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-3">Pick a digit (0–9) · 9× payout</div>
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 mb-5">
+        <div className="grid grid-cols-5 gap-2 mb-5">
           {Array.from({ length: 10 }, (_, d) => {
             const info = data.picks[String(d)] || { count: 0, stake: 0 };
             const isPick = pick === d;
@@ -225,13 +225,13 @@ export default function NumberLottery() {
                 key={d}
                 onClick={() => setPick(d)}
                 data-testid={`number-pick-${d}`}
-                className={`relative rounded-xl border py-4 transition-all ${
+                className={`relative rounded-xl border py-2.5 transition-all ${
                   isPick ? "border-sky-500 bg-sky-500/10 text-sky-300" : "border-white/10 text-slate-200 hover:border-white/30"
                 }`}
               >
-                <div className="font-heading font-black text-3xl">{d}</div>
-                <div className="text-[10px] uppercase font-mono tracking-widest text-slate-500 mt-1">
-                  {info.count} · {formatINR(info.stake)}
+                <div className="font-heading font-black text-2xl leading-none">{d}</div>
+                <div className="text-[9px] uppercase font-mono tracking-widest text-slate-500 mt-1 truncate px-1">
+                  {info.count}·{formatINR(info.stake)}
                 </div>
               </button>
             );

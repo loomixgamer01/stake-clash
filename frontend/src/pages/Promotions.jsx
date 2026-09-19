@@ -74,32 +74,32 @@ export default function Promotions() {
 
   return (
     <div data-testid="promotions-page">
-      <div className="mb-6">
-        <h1 className="font-heading text-3xl font-black inline-flex items-center gap-2">
-          <Gift className="w-7 h-7 text-yellow-400" /> Promotions
+      <div className="mb-4">
+        <h1 className="font-heading text-xl font-black inline-flex items-center gap-2">
+          <Gift className="w-5 h-5 text-yellow-400" /> Promotions
         </h1>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-xs text-slate-400 mt-0.5">
           Earn commission every time someone in your team plays. Credits arrive automatically at midnight IST.
         </p>
       </div>
 
       {/* Hero referral card */}
       <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
-        className="card-surface rounded-2xl p-6 md:p-8 mb-6 relative overflow-hidden">
+        className="card-surface rounded-2xl p-4 mb-4 relative overflow-hidden">
         <div className="absolute -top-20 -right-20 w-72 h-72 bg-yellow-500/20 blur-3xl rounded-full" />
-        <div className="relative z-10 grid md:grid-cols-2 gap-6 items-center">
+        <div className="relative z-10">
           <div className="min-w-0">
-            <div className="text-xs uppercase tracking-widest text-slate-400">Your referral code</div>
-            <div className="font-heading text-3xl sm:text-5xl font-black mt-1 text-yellow-300 tracking-wider sm:tracking-widest break-all" data-testid="my-referral-code">{code}</div>
-            <div className="flex flex-wrap gap-2 mt-4 max-w-full">
+            <div className="text-[10px] uppercase tracking-widest text-slate-400">Your referral code</div>
+            <div className="font-heading text-2xl font-black mt-1 text-yellow-300 tracking-wider break-all" data-testid="my-referral-code">{code}</div>
+            <div className="flex flex-wrap gap-2 mt-3 max-w-full">
               <CopyField value={code} testid="copy-code-btn" />
               <CopyField value={shareUrl} testid="copy-link-btn" />
-              <button onClick={shareNative} data-testid="share-btn" className="inline-flex items-center gap-2 px-3 py-2 rounded-md btn-gold text-xs">
-                <Share2 className="w-4 h-4" /> Share
+              <button onClick={shareNative} data-testid="share-btn" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md btn-gold text-[11px]">
+                <Share2 className="w-3.5 h-3.5" /> Share
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
+          <div className="grid grid-cols-3 gap-2 min-w-0 mt-4">
             <RateCard label="L1 · Direct" rate="0.6%" hint="A→B" />
             <RateCard label="L2 · Sub" rate="0.2%" hint="B→C" />
             <RateCard label="L3 · Tail" rate="0.08%" hint="C→D" />
@@ -108,22 +108,22 @@ export default function Promotions() {
       </motion.div>
 
       {/* Summary stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <StatCard icon={<Calendar className="w-5 h-5" />} label="Today (pending)" value={formatINR(summary.today.pending_amount)} sub={`${summary.today.entries} plays`} testid="stat-today" />
-        <StatCard icon={<Crown className="w-5 h-5" />} label="Lifetime earned" value={formatINR(summary.lifetime_credited)} sub="all-time credited" testid="stat-lifetime" />
-        <StatCard icon={<Users className="w-5 h-5" />} label="Team size" value={summary.team.total} sub={`L1 ${summary.team.l1} · L2 ${summary.team.l2} · L3 ${summary.team.l3}`} testid="stat-team" />
-        <StatCard icon={<TrendingUp className="w-5 h-5" />} label="Next credit" value="00:00 IST" sub="auto every day" testid="stat-next-credit" />
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        <StatCard icon={<Calendar className="w-4 h-4" />} label="Today (pending)" value={formatINR(summary.today.pending_amount)} sub={`${summary.today.entries} plays`} testid="stat-today" />
+        <StatCard icon={<Crown className="w-4 h-4" />} label="Lifetime earned" value={formatINR(summary.lifetime_credited)} sub="all-time credited" testid="stat-lifetime" />
+        <StatCard icon={<Users className="w-4 h-4" />} label="Team size" value={summary.team.total} sub={`L1 ${summary.team.l1} · L2 ${summary.team.l2} · L3 ${summary.team.l3}`} testid="stat-team" />
+        <StatCard icon={<TrendingUp className="w-4 h-4" />} label="Next credit" value="00:00 IST" sub="auto every day" testid="stat-next-credit" />
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-white/5 mb-6">
+      <div className="flex gap-1 border-b border-white/5 mb-4">
         {[
-          { id: "overview", label: "Recent activity" },
-          { id: "team", label: "My team" },
-          { id: "earnings", label: "Daily earnings" },
+          { id: "overview", label: "Activity" },
+          { id: "team", label: "Team" },
+          { id: "earnings", label: "Earnings" },
         ].map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} data-testid={`promo-tab-${t.id}`}
-                  className={`px-4 py-2 text-sm font-mono uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
+                  className={`flex-1 px-2 py-2 text-[11px] font-mono uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
             {t.label}
           </button>
         ))}
@@ -236,11 +236,11 @@ function RateCard({ label, rate, hint }) {
 
 function StatCard({ icon, label, value, sub, testid }) {
   return (
-    <div className="card-surface rounded-xl p-5" data-testid={testid}>
-      <div className="text-yellow-400 mb-2">{icon}</div>
-      <div className="text-xs uppercase tracking-widest text-slate-500">{label}</div>
-      <div className="font-mono text-2xl text-slate-100 mt-1 font-semibold">{value}</div>
-      <div className="text-[10px] font-mono text-slate-500 mt-1">{sub}</div>
+    <div className="card-surface rounded-xl p-3" data-testid={testid}>
+      <div className="text-yellow-400 mb-1.5">{icon}</div>
+      <div className="text-[10px] uppercase tracking-widest text-slate-500 truncate">{label}</div>
+      <div className="font-mono text-lg text-slate-100 mt-0.5 font-semibold truncate">{value}</div>
+      <div className="text-[9px] font-mono text-slate-500 mt-0.5 truncate">{sub}</div>
     </div>
   );
 }

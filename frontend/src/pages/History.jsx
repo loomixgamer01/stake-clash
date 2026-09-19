@@ -4,6 +4,7 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { Coins, Dices, Trophy, Swords, Loader2 } from "lucide-react";
+import BonusesShowcase from "../components/BonusesShowcase";
 
 const PAGE_SIZE = 15;
 
@@ -35,13 +36,19 @@ export default function History() {
   };
 
   return (
-    <div>
-      <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// history</span>
-      <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 mb-8">Past clashes</h1>
+    <div data-testid="activity-page">
+      <span className="text-[10px] uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// activity</span>
+      <h1 className="font-heading text-xl font-black mt-1 mb-4">Your rewards & clashes</h1>
+
+      <BonusesShowcase />
+
+      <div className="flex items-baseline justify-between mb-2">
+        <div className="text-[10px] uppercase tracking-[0.25em] text-slate-400 font-bold font-mono">// past clashes</div>
+      </div>
       {err && <div className="text-red-400 font-mono">{err}</div>}
-      {!items ? <div className="text-slate-400 font-mono">Loading…</div> :
+      {!items ? <div className="text-slate-400 font-mono text-xs">Loading…</div> :
         items.length === 0 ? (
-          <div className="card-surface rounded-2xl p-12 text-center text-slate-400">No completed bets yet.</div>
+          <div className="card-surface rounded-2xl p-6 text-center text-slate-400 text-sm">No completed bets yet.</div>
         ) : (
           <>
             <div className="card-surface rounded-2xl divide-y divide-white/5 overflow-hidden" data-testid="history-list">

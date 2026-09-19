@@ -119,16 +119,16 @@ export default function GamesHub() {
 
   return (
     <div data-testid="games-hub">
-      <div className="flex items-end justify-between gap-3 mb-6">
+      <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-3xl font-black">Pick a game</h1>
-          <p className="text-slate-400 mt-1 text-sm">Timed rounds and instant matches. Play in seconds.</p>
+          <h1 className="font-heading text-xl font-black">Pick a game</h1>
+          <p className="text-slate-400 mt-0.5 text-xs">Timed rounds and instant matches. Play in seconds.</p>
         </div>
       </div>
 
       <WelcomeBonusReminder />
 
-      <div className="grid grid-cols-1 gap-4 mt-4">
+      <div className="grid grid-cols-1 gap-3 mt-3">
         {GAMES.map((g) => {
           const Preview = GAME_PREVIEWS[g.id];
           return (

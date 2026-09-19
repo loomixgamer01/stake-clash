@@ -45,31 +45,31 @@ export default function WelcomeBonusReminder() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
-          className="clay-gold p-5 mb-6 flex items-center gap-4 relative"
+          className="clay-gold px-3 py-2.5 mb-4 flex items-center gap-2.5 relative"
           data-testid="welcome-bonus-reminder"
         >
           <button onClick={dismiss}
-                  className="absolute top-2 right-2 text-yellow-200/60 hover:text-yellow-100"
+                  className="absolute top-1.5 right-1.5 text-yellow-200/60 hover:text-yellow-100"
                   data-testid="welcome-bonus-dismiss"
                   aria-label="dismiss">
-            <X className="w-4 h-4" />
+            <X className="w-3 h-3" />
           </button>
-          <div className="w-14 h-14 rounded-full bg-yellow-500/20 flex items-center justify-center shrink-0">
-            <Gift className="w-7 h-7 text-yellow-300" />
+          <div className="w-9 h-9 rounded-full bg-yellow-500/20 flex items-center justify-center shrink-0">
+            <Gift className="w-4 h-4 text-yellow-300" />
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/70 font-bold">Welcome bonus</div>
-            <div className="font-heading text-lg sm:text-xl font-black text-yellow-100 mt-0.5">
-              +{bonus.percent}% on first recharge <span className="text-yellow-300">— up to ₹{bonus.max_bonus.toLocaleString()}</span>
+          <div className="flex-1 min-w-0 pr-4">
+            <div className="text-[9px] uppercase tracking-[0.2em] text-yellow-300/70 font-bold leading-tight">Welcome bonus</div>
+            <div className="font-heading text-sm font-black text-yellow-100 mt-0.5 leading-tight truncate">
+              +{bonus.percent}% up to ₹{bonus.max_bonus.toLocaleString()}
             </div>
-            <div className="text-xs text-yellow-100/70 mt-1 flex items-center gap-1.5">
-              <Clock className="w-3 h-3" />
-              {bonus.days_left != null ? <>Expires in <b>{bonus.days_left} day{bonus.days_left === 1 ? "" : "s"}</b></> : "Limited time"}
+            <div className="text-[10px] text-yellow-100/70 mt-0.5 flex items-center gap-1 leading-tight">
+              <Clock className="w-2.5 h-2.5" />
+              {bonus.days_left != null ? <>Expires in {bonus.days_left}d</> : "Limited time"}
             </div>
           </div>
           <button onClick={goRecharge} data-testid="welcome-bonus-cta"
-                  className="btn-gold px-4 py-2 rounded-md text-xs inline-flex items-center gap-1.5 whitespace-nowrap">
-            Recharge <ChevronRight className="w-3.5 h-3.5" />
+                  className="btn-gold px-2.5 py-1.5 rounded-md text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            Recharge <ChevronRight className="w-3 h-3" />
           </button>
         </motion.div>
       )}
