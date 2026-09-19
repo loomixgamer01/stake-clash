@@ -1571,20 +1571,35 @@ PLINKO_MULTIPLIERS: dict[tuple[int, str], list[float]] = {
 
 
 def _plinko_pick_multiplier(rows: int, risk: str, win_p: float) -> tuple[int, float]:
-    """Return (slot_index, multiplier). Slot ranges 0..rows (inclusive)."""
+    """Real Plinko physics: simulate a `rows`-step random walk. Each step is
+    50/50 by default, gently tilted outward when the user is rigged to win
+    (honeymoon) or inward when rigged to lose.
+
+    - More rows → more possible slots → naturally more variance
+    - Higher risk → same slot spread but the MULTIPLIER table pays more at the edges
+    - Tilt scales with (win_p - 0.5): baseline win_p ~ 0.5 = fair Plinko (RTP ~99%);
+      honeymoon win_p ~ 0.78 = mild outward push (RTP briefly > 100%);
+      hostile win_p < 0.5 = mild inward push (RTP well below 100%).
+    """
     table = PLINKO_MULTIPLIERS[(rows, risk)]
-    slots = len(table)
-    center = slots // 2
-    if random.random() < win_p:
-        # Winning — bias toward outer slots (higher multipliers)
-        # sample distance from center: bigger distance more often
-        d = int(min(center, abs(random.gauss(center * 0.65, center * 0.35))))
-        idx = center - d if random.random() < 0.5 else center + d
-    else:
-        # Losing — bias toward center slots (low multipliers)
-        d = int(min(center, abs(random.gauss(0, center * 0.35))))
-        idx = center - d if random.random() < 0.5 else center + d
-    idx = max(0, min(slots - 1, idx))
+    # tilt: per-step probability shift away from center. Capped so no step goes < 10% or > 90%.
+    # Baseline (win_p 0.5) → tilt 0, fair walk, house edge 1-3%.
+    # Honeymoon (win_p 0.78) → tilt 0.056, RTP briefly > 100% so first plays feel lucky.
+    # After honeymoon returns to fair walk — house edge kicks in naturally.
+    tilt = max(-0.10, min(0.10, (win_p - 0.5) * 0.20))
+    idx = 0
+    for step in range(rows):
+        center = step / 2.0  # midpoint of possible positions after `step` moves
+        if idx < center:
+            p_right = 0.5 - tilt  # left of center → go left (further out)
+        elif idx > center:
+            p_right = 0.5 + tilt  # right of center → go right (further out)
+        else:
+            p_right = 0.5
+        p_right = max(0.05, min(0.95, p_right))
+        if random.random() < p_right:
+            idx += 1
+    idx = max(0, min(len(table) - 1, idx))
     return idx, float(table[idx])
 
 

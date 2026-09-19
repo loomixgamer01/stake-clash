@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 import { MinesPreview } from "../components/game/GamePreviews";
 
 const CHIPS = [10, 50, 100, 500, 1000];
-const MINE_OPTIONS = [1, 3, 5, 7, 10, 15, 20, 24];
+const MINE_OPTIONS = [1, 3, 5, 7, 10];
 const BOARD = 25;
 
 export default function MinesGame() {
