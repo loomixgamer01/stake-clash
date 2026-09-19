@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Triangle, ArrowLeft, Zap, History } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BeadFallPreview } from "../components/game/GamePreviews";
+import CollapsiblePreview from "../components/game/CollapsiblePreview";
 
 const CHIPS = [10, 50, 100, 500, 1000];
 const ROWS_OPTIONS = [8, 12, 16];
@@ -82,7 +83,7 @@ export default function PlinkoGame() {
         <ArrowLeft className="w-4 h-4" /> All games
       </Link>
 
-      <BeadFallPreview />
+      <div className="mb-3"><CollapsiblePreview storageKey="preview-beadfall"><BeadFallPreview /></CollapsiblePreview></div>
 
       <div className="flex items-end justify-between gap-3 mt-4 mb-4">
         <div className="min-w-0">

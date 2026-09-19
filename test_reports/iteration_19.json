@@ -1,0 +1,28 @@
+{
+  "summary": "Frontend-only verification of copy + styling fixes across Mines, Coin, Dice, Number Duel, and BeadFall on 390x844 mobile viewport. All 7 requested checks pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verifications": {
+    "coin_dice_number_payout_preview": "PASS — payout-preview shows 'IF YOU WIN' + '2×' and 'WINNING POTENTIAL' + '₹100' on all 3 games. No 'Multiplier · payout', 'You\\'d receive', or 'Payout on win' strings remain.",
+    "beadfall_payout": "PASS — beadfall-payout shows 'BEST CASE 33×', 'WINNING POTENTIAL ₹330', 'WORST CASE 0.3×'. No 'Max win', 'Best payout', or 'Min pay' remain.",
+    "mines_give_up_button": "PASS — text is 'Give up · −₹50' (correct minus sign + INR + stake). class contains border-rose-500/40, text-rose-300, hover:bg-rose-500/10.",
+    "mines_active_status_labels": "PASS — 'Winning so far' and 'Next pick worth' labels present with subtext 'Cash out ₹50' and '0 safe · 5 bombs'. Label classes are 'text-[10px] uppercase tracking-widest text-slate-400' — NO font-mono class.",
+    "mines_setup_curve_header": "PASS — Header text renders as 'WINNING POTENTIAL · 5 BOMBS' / 'WINNING POTENTIAL · 10 BOMBS' (uppercase via CSS). Old 'Payout curve' is completely gone.",
+    "mines_curve_cap": "PASS — With mines=10, the last curve column displays '10000×+' instead of a 6-figure multiplier. Curve columns for mines=10: 1.62×, 4.90×, 17.2×, 163×, 10000×+.",
+    "mines_pb_24": "PASS — Ancestor of mines-start-btn has 'pb-24'. Mine-count chips visible above fixed bottom nav on 390x844 viewport."
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "100% (7/7 checks pass)"},
+  "test_credentials": "player@coinclash.io / player123",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All plain-English label + red Give-up button changes verified on mobile 390x844 viewport. Login worked with player@coinclash.io. Mines first-tile safe honeymoon still active for this account (round started, no immediate bust, forfeit button rendered before any tile click)."
+}

@@ -7,6 +7,7 @@ import { formatINR, formatIST } from "../lib/format";
 import { ArrowLeft, Lock, Loader2, Sparkles, Info, History } from "lucide-react";
 import { toast } from "sonner";
 import { ColorPreview } from "../components/game/GamePreviews";
+import CollapsiblePreview from "../components/game/CollapsiblePreview";
 import { motion, AnimatePresence } from "framer-motion";
 import StakeInput from "../components/StakeInput";
 import { sounds } from "../lib/sound";
@@ -196,7 +197,7 @@ export default function ColorLottery() {
         <ArrowLeft className="w-4 h-4" /> All games
       </button>
 
-      <div className="mb-4"><ColorPreview /></div>
+      <div className="mb-4"><CollapsiblePreview storageKey="preview-color"><ColorPreview /></CollapsiblePreview></div>
 
       <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">

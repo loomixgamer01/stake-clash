@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Bomb, Gem, ArrowLeft, Zap, Trophy, History } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MinesPreview } from "../components/game/GamePreviews";
+import CollapsiblePreview from "../components/game/CollapsiblePreview";
 
 const CHIPS = [10, 50, 100, 500, 1000];
 const MINE_OPTIONS = [1, 3, 5, 7, 10];
@@ -98,8 +99,8 @@ export default function MinesGame() {
         <ArrowLeft className="w-4 h-4" /> All games
       </Link>
 
-      {/* Animated preview banner */}
-      <MinesPreview />
+      {/* Animated preview banner (collapsible) */}
+      <div className="mb-3"><CollapsiblePreview storageKey="preview-mines"><MinesPreview /></CollapsiblePreview></div>
 
       <div className="flex items-end justify-between gap-3 mt-4 mb-4">
         <div className="min-w-0">
@@ -238,16 +239,16 @@ export default function MinesGame() {
               <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Bombs on the board</div>
               <div className="text-[10px] text-slate-500">More bombs = bigger rewards</div>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-1">
               {MINE_OPTIONS.map((m) => {
                 const firstMult = calcMultiplier(1, m);
                 const active = mines === m;
                 return (
                   <button key={m} onClick={() => setMines(m)}
                           data-testid={`mines-count-${m}`}
-                          className={`flex flex-col items-center rounded-md py-2 px-1 transition-colors ${active ? "btn-gold" : "border border-white/10 hover:bg-white/5 bg-black/30"}`}>
-                    <span className={`font-heading text-lg font-black leading-none ${active ? "" : "text-white"}`}>{m}</span>
-                    <span className={`text-[10px] font-mono mt-1 leading-none ${active ? "opacity-80" : "text-emerald-400"}`}>
+                          className={`flex flex-col items-center rounded-md py-2 px-0 transition-colors ${active ? "btn-gold" : "border border-white/10 hover:bg-white/5 bg-black/30"}`}>
+                    <span className={`font-heading text-base font-black leading-none ${active ? "" : "text-white"}`}>{m}</span>
+                    <span className={`text-[9px] font-mono mt-1 leading-none ${active ? "opacity-80" : "text-emerald-400"}`}>
                       {fmtMult(firstMult)}×
                     </span>
                   </button>

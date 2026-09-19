@@ -8,8 +8,10 @@ import { sounds } from "../lib/sound";
 import { Coins, Dices, Hash, ArrowLeft, Loader2, Trophy, RotateCcw, Info } from "lucide-react";
 import { toast } from "sonner";
 import { CoinPreview, DicePreview, NumberGuessPreview } from "../components/game/GamePreviews";
+import CollapsiblePreview from "../components/game/CollapsiblePreview";
 
 const PREVIEWS = { coin: CoinPreview, dice: DicePreview, number: NumberGuessPreview };
+const PREVIEW_KEYS = { coin: "preview-coin", dice: "preview-dice", number: "preview-number" };
 
 const GAME_INSTRUCTIONS = {
   coin: [
@@ -85,7 +87,9 @@ export default function GamePlay() {
       </button>
 
       <div className="mb-4">
-        {(() => { const P = PREVIEWS[gameId]; return P ? <P /> : null; })()}
+        {(() => { const P = PREVIEWS[gameId]; return P ? (
+          <CollapsiblePreview storageKey={PREVIEW_KEYS[gameId]}><P /></CollapsiblePreview>
+        ) : null; })()}
       </div>
 
       <div className="flex items-end justify-between gap-3 mb-6">
