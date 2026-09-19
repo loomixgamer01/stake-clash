@@ -12,6 +12,17 @@ const CHIPS = [10, 50, 100, 500, 1000];
 const MINE_OPTIONS = [1, 3, 5, 7, 10];
 const BOARD = 25;
 
+// Fair Stake-style multiplier: product of (25-k)/(25-k-mines) with 3% house edge.
+function calcMultiplier(safePicks, mines) {
+  if (safePicks === 0) return 1;
+  let m = 1;
+  for (let k = 0; k < safePicks; k++) m *= (BOARD - k) / (BOARD - k - mines);
+  return m * 0.97;
+}
+function fmtMult(m) {
+  return m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2);
+}
+
 export default function MinesGame() {
   const { user, refresh } = useAuth();
   const [stake, setStake] = useState(50);
@@ -143,13 +154,17 @@ export default function MinesGame() {
       {session && (
         <div className="mb-4 rounded-xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 to-slate-950 px-4 py-3 flex items-center justify-between" data-testid="mines-status">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Current multiplier</div>
-            <div className="font-heading text-3xl font-black text-emerald-300">{(session.multiplier || 1).toFixed(4)}×</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Current</div>
+            <div className="font-heading text-2xl font-black text-emerald-300">{fmtMult(session.multiplier || 1)}×</div>
+            <div className="text-[10px] text-slate-500 font-mono">{formatINR(potential)} cash-out</div>
           </div>
+          <div className="text-slate-600 text-xl">→</div>
           <div className="text-right">
-            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Cash-out value</div>
-            <div className="font-mono text-xl text-yellow-300 font-bold">{formatINR(potential)}</div>
-            <div className="text-[10px] text-slate-500 font-mono">{gemsPicked} gems · {mines} mines</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Next tile</div>
+            <div className="font-heading text-2xl font-black text-yellow-300" data-testid="mines-next-mult">
+              {fmtMult(calcMultiplier(gemsPicked + 1, mines))}×
+            </div>
+            <div className="text-[10px] text-slate-500 font-mono">{gemsPicked} safe · {mines} bombs</div>
           </div>
         </div>
       )}
@@ -219,17 +234,45 @@ export default function MinesGame() {
       {!session || session.status !== "active" ? (
         <div className="mt-6 space-y-5">
           <div>
-            <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-2">Number of mines</div>
-            <div className="flex flex-wrap gap-2">
-              {MINE_OPTIONS.map((m) => (
-                <button key={m} onClick={() => setMines(m)}
-                        data-testid={`mines-count-${m}`}
-                        className={`px-3 py-2 rounded-md text-sm font-bold transition-colors ${mines === m ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
-                  {m}
-                </button>
-              ))}
+            <div className="flex items-baseline justify-between mb-2">
+              <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Bombs on the board</div>
+              <div className="text-[10px] text-slate-500">More bombs = bigger rewards</div>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {MINE_OPTIONS.map((m) => {
+                const firstMult = calcMultiplier(1, m);
+                const active = mines === m;
+                return (
+                  <button key={m} onClick={() => setMines(m)}
+                          data-testid={`mines-count-${m}`}
+                          className={`flex flex-col items-center rounded-md py-2 px-1 transition-colors ${active ? "btn-gold" : "border border-white/10 hover:bg-white/5 bg-black/30"}`}>
+                    <span className={`font-heading text-lg font-black leading-none ${active ? "" : "text-white"}`}>{m}</span>
+                    <span className={`text-[10px] font-mono mt-1 leading-none ${active ? "opacity-80" : "text-emerald-400"}`}>
+                      {fmtMult(firstMult)}×
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {/* Payout curve preview */}
+            <div className="mt-3 bg-black/30 border border-white/5 rounded-lg p-3">
+              <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono mb-2">
+                Payout curve · {mines} {mines === 1 ? "bomb" : "bombs"}
+              </div>
+              <div className="grid grid-cols-5 gap-1 text-center" data-testid="mines-curve">
+                {[1, 3, 5, 8, Math.min(24, 25 - mines)].map((picks, i) => {
+                  const mul = calcMultiplier(picks, mines);
+                  return (
+                    <div key={i}>
+                      <div className="text-[9px] text-slate-500 font-mono">{picks} safe</div>
+                      <div className="text-sm font-heading font-black text-emerald-300">{fmtMult(mul)}×</div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
           <div>
             <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-2">Stake</div>
             <div className="flex flex-wrap gap-2 items-center">
@@ -248,7 +291,7 @@ export default function MinesGame() {
           <button onClick={start} disabled={busy}
                   data-testid="mines-start-btn"
                   className="w-full btn-gold py-4 rounded-lg font-bold text-lg tracking-wide inline-flex items-center justify-center gap-2 disabled:opacity-50">
-            <Zap className="w-5 h-5" /> Start round · ₹{stake} · {mines} mines
+            <Zap className="w-5 h-5" /> Start · ₹{stake} · {mines} {mines === 1 ? "bomb" : "bombs"}
           </button>
         </div>
       ) : (
