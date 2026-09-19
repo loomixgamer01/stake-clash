@@ -176,17 +176,17 @@ export default function RewardsList({ onSalaryStub }) {
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCrown />
             <div className="flex-1 min-w-0">
-              <div className="text-[11px] text-yellow-400 font-semibold">VIP tier</div>
+              <div className="text-[11px] text-yellow-400 font-semibold">VIP status</div>
               <div className="text-sm text-slate-100 font-medium truncate">
-                {vip.current?.name || "Bronze"} · daily check-in ×{vip.current?.daily_bonus_multiplier || 1}
+                {vip.current?.name || "Bronze"} tier
               </div>
               <div className="text-[11px] text-slate-500 truncate">
                 {vip.next
-                  ? `Wager ${formatINR(vip.to_next)} more today → ${vip.next.name} (×${vip.next.perks?.daily_bonus_multiplier || 2})`
-                  : "Top tier · resets at 00:00 IST"}
+                  ? `Wager ${formatINR(vip.to_next)} more today → ${vip.next.name}`
+                  : "Top tier · fastest withdrawals"}
               </div>
             </div>
-            <div className="text-[10px] text-slate-500 shrink-0">Daily</div>
+            <div className="text-[10px] text-slate-500 shrink-0">{vip.current?.perks?.withdraw_priority ? "Priority" : "Status"}</div>
           </div>
           {vip.progress != null && vip.next && (
             <div className="px-3 pb-3">

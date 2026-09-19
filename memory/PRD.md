@@ -565,3 +565,23 @@ Every free credit (welcome bonus, daily check-in, spin prize, referral commissio
 - `/app/frontend/src/components/BonusesShowcase.jsx` — full rewrite (BDG rewards list + posters + spin sheet + agent salary).
 - `/app/frontend/src/components/Layout.jsx` — header tightened.
 - `/app/frontend/src/pages/Promotions.jsx` — inline StatColumn.
+
+---
+
+## Iteration 25 (Feb 2026) — Kill VIP loss-making perks + safe ladder
+
+### Business fix (unit economics)
+User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multiplier gave ₹4,500/day free coins even under 1× turnover — house edge (~2%) recovered only ₹90 per ₹4,500 wagered. Fixed:
+
+- **All VIP `daily_bonus_multiplier` = 1.0** (was 1.0/1.2/1.5/2.0/3.0). No more free-coin scaling by tier.
+- **All VIP `spin_extra_per_day` = 0** (was 0/1/2/3/5). No more free spin scaling.
+- **All VIP `win_bonus_pct` = 0** (was 0/5/10/25/50). No more win-payout scaling.
+- **`TIER_UP_REWARDS` zeroed** (was 0/50/200/500/1000/2500). No cash on tier-up.
+- **Only surviving perks**: `badge_color` (visual) + `withdraw_priority` (queue order, no cost).
+- **Daily bonus ladder reverted to safe amounts**: `[5, 10, 20, 40, 80, 150, 300]` = ₹605/week base. With mandatory 1× turnover, house edge (~2%) recovers most of the cost.
+- Frontend VIP card copy rewritten from "daily check-in ×1" (misleading) to "Platinum tier · Priority".
+- VIP tier-up email copy updated (no more "Daily bonus multiplier: N×" line).
+
+### Files touched
+- `/app/backend/server.py` — `VIP_TIERS` perks zeroed, `TIER_UP_REWARDS` zeroed, `DAILY_BONUS_LADDER` scaled down, VIP tier-up email copy fixed.
+- `/app/frontend/src/components/BonusesShowcase.jsx` — VIP card copy fixed.

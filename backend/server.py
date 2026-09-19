@@ -3184,7 +3184,7 @@ async def promotions_invitation_rules(user=Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 # Daily Bonus / login streak
 # ---------------------------------------------------------------------------
-DAILY_BONUS_LADDER = [10, 30, 60, 120, 300, 600, 1500]  # 7-day cycle — total ₹2,620/wk (bonus requires 1× turnover to unlock)
+DAILY_BONUS_LADDER = [5, 10, 20, 40, 80, 150, 300]  # 7-day cycle — total ₹605/wk (bonus is turnover-locked 1×)
 
 
 # ---------------------------------------------------------------------------
@@ -4683,11 +4683,13 @@ async def _expire_unused_first_deposit_bonuses():
 # Tiers triggered by total_wagered (sum across quickplay + lottery).
 # ---------------------------------------------------------------------------
 VIP_TIERS = [
-    {"level": 0, "name": "Bronze",   "min_wagered": 0,        "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "win_bonus_pct": 0,  "badge_color": "#a16207"}},
-    {"level": 1, "name": "Silver",   "min_wagered": 1000,     "perks": {"daily_bonus_multiplier": 1.2, "spin_extra_per_day": 1, "withdraw_priority": False, "win_bonus_pct": 5,  "badge_color": "#94a3b8"}},
-    {"level": 2, "name": "Gold",     "min_wagered": 5000,     "perks": {"daily_bonus_multiplier": 1.5, "spin_extra_per_day": 2, "withdraw_priority": False, "win_bonus_pct": 10, "badge_color": "#eab308"}},
-    {"level": 3, "name": "Platinum", "min_wagered": 25000,    "perks": {"daily_bonus_multiplier": 2.0, "spin_extra_per_day": 3, "withdraw_priority": True,  "win_bonus_pct": 25, "badge_color": "#60a5fa"}},
-    {"level": 4, "name": "Diamond",  "min_wagered": 100000,   "perks": {"daily_bonus_multiplier": 3.0, "spin_extra_per_day": 5, "withdraw_priority": True,  "win_bonus_pct": 50, "badge_color": "#22d3ee"}},
+    # VIP is STATUS ONLY — no cash-costing perks. Every multiplier is 1.0 and every
+    # extra-spin/win-bonus is 0. Higher tiers give badge colour + withdraw_priority.
+    {"level": 0, "name": "Bronze",   "min_wagered": 0,        "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "win_bonus_pct": 0, "badge_color": "#a16207"}},
+    {"level": 1, "name": "Silver",   "min_wagered": 1000,     "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "win_bonus_pct": 0, "badge_color": "#94a3b8"}},
+    {"level": 2, "name": "Gold",     "min_wagered": 5000,     "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": False, "win_bonus_pct": 0, "badge_color": "#eab308"}},
+    {"level": 3, "name": "Platinum", "min_wagered": 25000,    "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": True,  "win_bonus_pct": 0, "badge_color": "#60a5fa"}},
+    {"level": 4, "name": "Diamond",  "min_wagered": 100000,   "perks": {"daily_bonus_multiplier": 1.0, "spin_extra_per_day": 0, "withdraw_priority": True,  "win_bonus_pct": 0, "badge_color": "#22d3ee"}},
 ]
 
 # VIP tiers now reset DAILY at midnight IST (resets `daily_wagered` to 0).
@@ -4847,7 +4849,7 @@ async def vip_tiers_public():
 # Hook VIP into lottery wager tracking (quickplay already updates total_wagered)
 # Scaling tier-up rewards: Bronze stays 0, Silver ₹50, Gold ₹200, Platinum ₹500,
 # Diamond ₹1000, plus ₹2500 if ever a 5th tier is added.
-TIER_UP_REWARDS = {0: 0, 1: 50, 2: 200, 3: 500, 4: 1000, 5: 2500}
+TIER_UP_REWARDS = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}  # Tier ups grant status only — no cash reward
 
 
 # Withdrawal turnover lock — signup bonus must be wagered 2× before any withdrawal.
@@ -4994,8 +4996,7 @@ async def _record_wager(user_id: str, amount: int, *, game: Optional[str] = None
                     f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_daily:,} wagered today.<br/><br/>"
                     + (f"<b>Reward credited: ₹{reward}</b><br/><br/>" if reward else "")
                     + f"<b>Your new perks:</b><br/>"
-                    f"• Daily bonus multiplier: <b>{new_tier['perks']['daily_bonus_multiplier']}×</b><br/>"
-                    f"• Extra spins per day: <b>+{new_tier['perks']['spin_extra_per_day']}</b><br/>"
+                    f"• VIP badge: <b>{new_tier['name']}</b><br/>"
                     f"• Withdraw priority: <b>{'Yes' if new_tier['perks']['withdraw_priority'] else 'Standard'}</b><br/>"
                     f"Keep playing to climb higher!",
                 ),
