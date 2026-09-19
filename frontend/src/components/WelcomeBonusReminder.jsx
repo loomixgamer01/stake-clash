@@ -58,17 +58,17 @@ export default function WelcomeBonusReminder() {
             <Gift className="w-4 h-4 text-yellow-300" />
           </div>
           <div className="flex-1 min-w-0 pr-4">
-            <div className="text-[9px] uppercase tracking-[0.2em] text-yellow-300/70 font-bold leading-tight">Welcome bonus</div>
-            <div className="font-heading text-sm font-black text-yellow-100 mt-0.5 leading-tight truncate">
+            <div className="text-[11px] tracking-wide text-yellow-300/70 font-semibold leading-tight">Welcome bonus</div>
+            <div className="text-sm font-semibold text-yellow-100 mt-0.5 leading-tight truncate">
               +{bonus.percent}% up to ₹{bonus.max_bonus.toLocaleString()}
             </div>
-            <div className="text-[10px] text-yellow-100/70 mt-0.5 flex items-center gap-1 leading-tight">
+            <div className="text-[11px] text-yellow-100/70 mt-0.5 flex items-center gap-1 leading-tight">
               <Clock className="w-2.5 h-2.5" />
               {bonus.days_left != null ? <>Expires in {bonus.days_left}d</> : "Limited time"}
             </div>
           </div>
           <button onClick={goRecharge} data-testid="welcome-bonus-cta"
-                  className="btn-gold px-2.5 py-1.5 rounded-md text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                  className="btn-gold px-3 py-1.5 rounded-md text-xs inline-flex items-center gap-1 whitespace-nowrap shrink-0">
             Recharge <ChevronRight className="w-3 h-3" />
           </button>
         </motion.div>

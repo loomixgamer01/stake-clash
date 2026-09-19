@@ -121,8 +121,8 @@ export default function GamesHub() {
     <div data-testid="games-hub">
       <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-xl font-black">Pick a game</h1>
-          <p className="text-slate-400 mt-0.5 text-xs">Timed rounds and instant matches. Play in seconds.</p>
+          <h1 className="text-xl font-semibold text-slate-100">Pick a game</h1>
+          <p className="text-slate-400 mt-0.5 text-sm">Timed rounds and instant matches. Play in seconds.</p>
         </div>
       </div>
 
@@ -144,10 +144,10 @@ export default function GamesHub() {
               <div className="p-3 flex items-center justify-between">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="font-heading text-lg font-black">{g.title}</h2>
-                    <span className="text-[9px] uppercase tracking-widest px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 font-bold">{g.badge}</span>
+                    <h2 className="text-base font-semibold text-slate-100">{g.title}</h2>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 font-medium tracking-wide">{g.badge}</span>
                   </div>
-                  <p className="text-slate-400 text-[11px] mt-0.5 truncate">{g.tagline}</p>
+                  <p className="text-slate-400 text-xs mt-0.5 truncate">{g.tagline}</p>
                 </div>
                 <ChevronRight className="w-5 h-5 text-yellow-400 flex-shrink-0" />
               </div>

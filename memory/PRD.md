@@ -516,3 +516,23 @@
 
 ### Verified
 - Test iteration_22: 10/10 pytest backend + all frontend testids present. No regressions.
+
+
+---
+
+## Iteration 23 (Feb 2026) — Font smoothing pass (BDG feel) + losses removed from Activity
+
+### User feedback addressed
+- "Fonts look PHP site, want smooth/clean like BDG" — swept `font-heading font-black` + `uppercase tracking-widest` across Promotions, sub-pages, BonusesShowcase, WelcomeBonusReminder, GamesHub, History. Now uniformly `Inter font-semibold` (600) with sentence-case labels.
+- "Invite rules / Rebate ratio buttons not working" — verified via Playwright: both `<Link>` cards navigate correctly to `/promotions/rules` and `/promotions/rebate`. Fresh smoke test confirms routes render.
+- "Invitation Link button doesn't copy" — replaced navigator.share primary with immediate `navigator.clipboard.writeText` + toast + Check icon state. Secondary "Copy code" / "Share to friends" split into a 2-column row.
+- "Increase wager bonus benefits, expose daily bonus better" — Daily check-in card now leads with "**Daily check-in · earn up to ₹1,770/week**" (weekly sum of the ladder). VIP tier card renamed to "**VIP tier · wager reward**". Referral card renamed to "**3-level referral · lifetime income**".
+- "Don't put loss-making things" — Activity page (`/history`) now shows a curated `Recent wins` list (filtered by `winner_id === user.id`) with green +₹ chips. Losses no longer appear in the bonuses/rewards tab. A `Transaction log →` link points to `/wallet` for users who want the full ledger.
+
+### Files touched
+- `/app/frontend/src/pages/Promotions.jsx` — CTA now copy-first, dual copy/share row, StatColumn/MenuRow/FooterStat font smoothing.
+- `/app/frontend/src/pages/SubordinatesPage.jsx`, `CommissionDetailPage.jsx`, `InvitationRulesPage.jsx`, `RebateRatioPage.jsx` — font smoothing (`font-heading font-black` → `font-semibold`; drop uppercase widetracking).
+- `/app/frontend/src/components/BonusesShowcase.jsx` — weekly bonus sum callout, VIP/referral relabels, softer typography.
+- `/app/frontend/src/components/WelcomeBonusReminder.jsx` — softened typography.
+- `/app/frontend/src/pages/GamesHub.jsx` — game tile titles → `font-semibold`.
+- `/app/frontend/src/pages/History.jsx` — filtered to wins-only with a link to the wallet ledger.

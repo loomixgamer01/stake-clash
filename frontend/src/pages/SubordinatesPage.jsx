@@ -48,7 +48,7 @@ export default function SubordinatesPage() {
       </Link>
       <div className="flex items-center gap-2 mb-3">
         <Users className="w-5 h-5 text-yellow-400" />
-        <h1 className="font-heading text-xl font-black">Subordinate data</h1>
+        <h1 className="text-xl font-semibold text-slate-100">Subordinate data</h1>
       </div>
 
       {/* Scope tabs */}
@@ -59,7 +59,7 @@ export default function SubordinatesPage() {
           { id: "all", label: "All levels" },
         ].map((t) => (
           <button key={t.id} onClick={() => setScope(t.id)} data-testid={`sub-scope-${t.id}`}
-                  className={`py-2 rounded-lg text-[11px] font-bold uppercase tracking-widest border transition-colors ${
+                  className={`py-2 rounded-lg text-xs font-semibold border transition-colors ${
                     scope === t.id ? "border-yellow-500 bg-yellow-500/15 text-yellow-300"
                                     : "border-white/10 text-slate-400 hover:text-slate-200"}`}>
             {t.label}
@@ -73,12 +73,12 @@ export default function SubordinatesPage() {
         <input value={search} onChange={(e) => setSearch(e.target.value)}
                placeholder="Search username…"
                data-testid="sub-search"
-               className="w-full bg-black/40 border border-white/10 rounded-lg pl-8 pr-3 py-2 text-xs font-mono outline-none focus:border-yellow-500/50" />
+               className="w-full bg-black/40 border border-white/10 rounded-lg pl-8 pr-3 py-2 text-sm outline-none focus:border-yellow-500/50" />
       </div>
 
       {/* Totals bar */}
-      <div className="text-[10px] font-mono text-slate-500 mb-2 flex justify-between">
-        <span>Total: <span className="text-yellow-300">{total}</span></span>
+      <div className="text-xs text-slate-500 mb-2 flex justify-between">
+        <span>Total: <span className="text-yellow-300 font-semibold">{total}</span></span>
         <span>Showing: {filtered.length}</span>
       </div>
 
@@ -99,23 +99,23 @@ export default function SubordinatesPage() {
               <div key={r.id} className="rounded-xl border border-white/5 bg-black/30 p-3">
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${meta.bg} ${meta.color} border ${meta.border}`}>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${meta.bg} ${meta.color} border ${meta.border}`}>
                       {meta.label}
                     </span>
-                    <span className="text-sm font-semibold truncate">@{r.username}</span>
+                    <span className="text-sm font-medium truncate">@{r.username}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                  <span className="text-[11px] text-slate-500 shrink-0">
                     {new Date(r.joined_at).toLocaleDateString()}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <MetricPill label="Turnover" value={formatINR(r.total_wagered)} accent="text-yellow-300" />
                   <MetricPill label="Recharge" value={formatINR(r.total_recharge)} accent="text-emerald-300" />
                   <MetricPill label="Bets" value={r.bets_played} accent="text-slate-100" />
                   <MetricPill label="You earned" value={formatINR(r.commission_from)} accent="text-fuchsia-300" />
                 </div>
                 {r.first_deposit_received && (
-                  <div className="mt-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[9px] font-bold text-emerald-300 uppercase tracking-widest">
+                  <div className="mt-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300 tracking-wide">
                     <Wallet className="w-2.5 h-2.5" /> First deposit done
                   </div>
                 )}
@@ -144,8 +144,8 @@ export default function SubordinatesPage() {
 function MetricPill({ label, value, accent }) {
   return (
     <div className="rounded-lg bg-black/40 border border-white/5 px-2 py-1.5">
-      <div className="text-[9px] uppercase tracking-widest text-slate-500">{label}</div>
-      <div className={`font-mono text-sm font-bold ${accent} tabular-nums truncate`}>{value}</div>
+      <div className="text-[10px] text-slate-500 tracking-wide">{label}</div>
+      <div className={`text-sm font-semibold ${accent} tabular-nums truncate`}>{value}</div>
     </div>
   );
 }

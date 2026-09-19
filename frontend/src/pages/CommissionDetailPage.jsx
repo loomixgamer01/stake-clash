@@ -45,7 +45,7 @@ export default function CommissionDetailPage() {
       </Link>
       <div className="flex items-center gap-2 mb-3">
         <ScrollText className="w-5 h-5 text-yellow-400" />
-        <h1 className="font-heading text-xl font-black">Commission detail</h1>
+        <h1 className="text-xl font-semibold text-slate-100">Commission detail</h1>
       </div>
 
       {/* Filter tabs */}
@@ -57,7 +57,7 @@ export default function CommissionDetailPage() {
           { id: 3, label: "L3" },
         ].map((t) => (
           <button key={t.id} onClick={() => setLevel(t.id)} data-testid={`comm-level-${t.id}`}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-widest border transition-colors ${
+                  className={`py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                     level === t.id ? "border-yellow-500 bg-yellow-500/15 text-yellow-300"
                                    : "border-white/10 text-slate-400 hover:text-slate-200"}`}>
             {t.label}
@@ -67,12 +67,12 @@ export default function CommissionDetailPage() {
 
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div className="rounded-lg bg-black/40 border border-white/5 p-2.5 text-center">
-          <div className="text-[9px] uppercase tracking-widest text-slate-500">Entries shown</div>
-          <div className="font-mono text-lg font-bold text-slate-100">{rows.length} <span className="text-[10px] text-slate-500">/ {total}</span></div>
+          <div className="text-[10px] text-slate-400 tracking-wide">Entries shown</div>
+          <div className="text-lg font-semibold text-slate-100">{rows.length} <span className="text-[11px] text-slate-500">/ {total}</span></div>
         </div>
         <div className="rounded-lg bg-black/40 border border-yellow-500/20 p-2.5 text-center">
-          <div className="text-[9px] uppercase tracking-widest text-yellow-400/70">Sum shown</div>
-          <div className="font-mono text-lg font-bold text-yellow-300 tabular-nums">{formatINR(totalAmount)}</div>
+          <div className="text-[10px] text-yellow-400/80 tracking-wide">Sum shown</div>
+          <div className="text-lg font-semibold text-yellow-300 tabular-nums">{formatINR(totalAmount)}</div>
         </div>
       </div>
 
@@ -91,18 +91,18 @@ export default function CommissionDetailPage() {
             const meta = LEVEL_META[r.level] || LEVEL_META[1];
             return (
               <div key={i} className="px-3 py-2.5 flex items-center gap-2">
-                <span className={`text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${meta.bg} ${meta.color} border ${meta.border} shrink-0`}>
+                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${meta.bg} ${meta.color} border ${meta.border} shrink-0`}>
                   {meta.label}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs truncate">@{r.from_username}</div>
-                  <div className="text-[10px] font-mono text-slate-500 truncate">
+                  <div className="text-sm truncate">@{r.from_username}</div>
+                  <div className="text-[11px] text-slate-500 truncate">
                     {r.source} · wager {formatINR(r.wager)} · {r.date_key}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-sm font-bold text-yellow-300 tabular-nums">+{formatINR(r.amount)}</div>
-                  <div className="text-[9px] font-mono text-slate-500 uppercase">{r.credited ? "credited" : "pending"}</div>
+                  <div className="text-sm font-semibold text-yellow-300 tabular-nums">+{formatINR(r.amount)}</div>
+                  <div className="text-[10px] text-slate-500">{r.credited ? "credited" : "pending"}</div>
                 </div>
               </div>
             );

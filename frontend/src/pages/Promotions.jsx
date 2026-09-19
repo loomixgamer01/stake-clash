@@ -68,10 +68,10 @@ export default function Promotions() {
         <div className="absolute inset-0 opacity-30 pointer-events-none"
              style={{ background: "radial-gradient(circle at 80% 0%, rgba(255,255,255,0.45) 0%, transparent 60%)" }} />
         <div className="relative px-5 py-5 text-center text-[#2a1a05]">
-          <div className="font-heading text-4xl font-black tabular-nums drop-shadow-[0_2px_0_rgba(255,255,255,0.25)]">
+          <div className="text-3xl font-bold tabular-nums tracking-tight">
             {formatINR(ov.yesterday.amount)}
           </div>
-          <div className="inline-block mt-1 px-3 py-0.5 rounded-full bg-black/40 text-yellow-200 text-[10px] font-bold uppercase tracking-widest">
+          <div className="inline-block mt-1.5 px-3 py-0.5 rounded-full bg-black/40 text-yellow-200 text-[10px] font-semibold uppercase tracking-wider">
             Yesterday's total commission
           </div>
           <div className="text-[10px] mt-1 text-[#3a2408]/80 font-medium">
@@ -106,27 +106,25 @@ export default function Promotions() {
 
       {/* Invitation link CTA */}
       <button
-        onClick={share}
+        onClick={() => copy(shareUrl, "Invitation link")}
         data-testid="agency-invite-cta"
-        className="w-full py-3 rounded-2xl font-heading text-sm font-black tracking-widest uppercase text-[#2a1a05] mb-3 press-haptic"
+        className="w-full py-3 rounded-2xl text-sm font-bold tracking-wide uppercase text-[#2a1a05] mb-3 press-haptic inline-flex items-center justify-center gap-2"
         style={{ background: "linear-gradient(90deg, #e6b53a 0%, #f6d366 50%, #b98524 100%)",
                  boxShadow: "0 4px 14px rgba(217,154,30,0.35), inset 0 -2px 4px rgba(0,0,0,0.15)" }}
       >
-        Invitation Link
+        {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+        {copied ? "Link copied!" : "Copy invitation link"}
       </button>
 
-      {/* Copy invitation code row */}
-      <div className="rounded-xl bg-black/40 border border-yellow-500/30 px-3 py-2.5 flex items-center gap-3 mb-3" data-testid="agency-code-row">
-        <div className="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center shrink-0">
-          <Copy className="w-4 h-4 text-yellow-300" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Copy invitation code</div>
-          <div className="font-mono text-yellow-300 text-sm font-bold truncate" data-testid="agency-code-value">{code}</div>
-        </div>
+      {/* Secondary share row */}
+      <div className="grid grid-cols-2 gap-2 mb-3">
         <button onClick={() => copy(code, "Code")} data-testid="agency-code-copy"
-                className="px-2.5 py-1.5 rounded-md text-[11px] font-bold border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 inline-flex items-center gap-1 shrink-0">
-          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copied ? "Copied" : "Copy"}
+                className="py-2 rounded-lg text-[11px] font-semibold border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 inline-flex items-center justify-center gap-1.5">
+          <Copy className="w-3.5 h-3.5" /> Copy code · {code}
+        </button>
+        <button onClick={share} data-testid="agency-share-btn"
+                className="py-2 rounded-lg text-[11px] font-semibold border border-white/10 bg-black/40 text-slate-200 inline-flex items-center justify-center gap-1.5">
+          <Share2 className="w-3.5 h-3.5" /> Share to friends
         </button>
       </div>
 
@@ -143,7 +141,7 @@ export default function Promotions() {
       <div className="rounded-xl border border-white/10 bg-black/30 p-3" data-testid="agency-footer">
         <div className="flex items-center gap-2 mb-2">
           <Award className="w-3.5 h-3.5 text-yellow-400" />
-          <div className="text-[11px] uppercase tracking-widest font-bold">Promotion data</div>
+          <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-300">Promotion data</div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <FooterStat label="This week" value={formatINR(ov.week.amount)} />
@@ -159,12 +157,12 @@ export default function Promotions() {
 function StatColumn({ title, testid, rows }) {
   return (
     <div className="px-3 py-3" data-testid={testid}>
-      <div className="text-[10px] uppercase tracking-widest text-yellow-400 font-bold text-center mb-2">{title}</div>
+      <div className="text-[11px] tracking-wider text-yellow-400 font-semibold text-center mb-2">{title}</div>
       <div className="space-y-1.5">
         {rows.map(([label, value, color]) => (
           <div key={label} className="text-center">
-            <div className={`font-mono font-bold text-sm ${color || "text-slate-100"} tabular-nums`}>{value}</div>
-            <div className="text-[9px] text-slate-400 leading-tight">{label}</div>
+            <div className={`font-semibold text-base ${color || "text-slate-100"} tabular-nums`}>{value}</div>
+            <div className="text-[10px] text-slate-400 leading-tight">{label}</div>
           </div>
         ))}
       </div>
@@ -175,13 +173,13 @@ function StatColumn({ title, testid, rows }) {
 function MenuRow({ to, icon: Icon, label, hint, testid }) {
   return (
     <Link to={to} data-testid={testid}
-          className="flex items-center gap-3 rounded-xl px-3 py-3 bg-black/30 border border-white/5 hover:border-yellow-500/30 press-haptic transition-colors">
-      <div className="w-8 h-8 rounded-lg bg-yellow-500/15 flex items-center justify-center shrink-0">
-        <Icon className="w-4 h-4 text-yellow-300" />
+          className="flex items-center gap-3 rounded-xl px-3 py-3 bg-black/30 border border-white/5 hover:border-yellow-500/30 active:bg-white/5 press-haptic transition-colors">
+      <div className="w-9 h-9 rounded-lg bg-yellow-500/15 flex items-center justify-center shrink-0">
+        <Icon className="w-4.5 h-4.5 text-yellow-300" />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold truncate">{label}</div>
-        {hint && <div className="text-[10px] font-mono text-slate-500 truncate">{hint}</div>}
+        <div className="text-sm font-medium text-slate-100 truncate">{label}</div>
+        {hint && <div className="text-[11px] text-slate-500 truncate">{hint}</div>}
       </div>
       <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
     </Link>
@@ -191,8 +189,8 @@ function MenuRow({ to, icon: Icon, label, hint, testid }) {
 function FooterStat({ label, value }) {
   return (
     <div className="rounded-lg bg-black/40 border border-white/5 px-2 py-2 text-center">
-      <div className="font-mono text-base font-bold text-yellow-300 tabular-nums truncate">{value}</div>
-      <div className="text-[9px] text-slate-500 uppercase tracking-widest">{label}</div>
+      <div className="text-base font-semibold text-yellow-300 tabular-nums truncate">{value}</div>
+      <div className="text-[10px] text-slate-400 tracking-wide">{label}</div>
     </div>
   );
 }

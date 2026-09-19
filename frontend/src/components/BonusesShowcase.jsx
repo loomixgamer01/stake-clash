@@ -55,8 +55,8 @@ export default function BonusesShowcase() {
   return (
     <div className="space-y-3 mb-5" data-testid="bonuses-showcase">
       <div className="flex items-baseline justify-between">
-        <div className="text-[10px] uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// your bonuses</div>
-        <div className="text-[10px] text-slate-500 font-mono">tap to claim / details</div>
+        <div className="text-xs tracking-wide text-yellow-400 font-semibold">Your bonuses</div>
+        <div className="text-[11px] text-slate-500">tap to claim / details</div>
       </div>
 
       {/* Welcome bonus (first recharge) */}
@@ -72,11 +72,11 @@ export default function BonusesShowcase() {
               <Gift className="w-5 h-5 text-yellow-300" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[9px] uppercase tracking-widest text-yellow-300/80 font-bold">Welcome bonus</div>
-              <div className="font-heading text-sm font-black text-yellow-100 leading-tight truncate">
+              <div className="text-[11px] tracking-wide text-yellow-300/80 font-semibold">Welcome bonus</div>
+              <div className="text-sm font-semibold text-yellow-100 leading-tight truncate">
                 +{welcome.percent}% on first recharge · up to ₹{welcome.max_bonus.toLocaleString()}
               </div>
-              <div className="text-[10px] text-yellow-100/70 mt-0.5">
+              <div className="text-[11px] text-yellow-100/70 mt-0.5">
                 {welcome.days_left != null ? `Expires in ${welcome.days_left}d` : "Limited time"} · Min ₹{welcome.min_recharge?.toLocaleString?.() ?? "100"}
               </div>
             </div>
@@ -93,19 +93,19 @@ export default function BonusesShowcase() {
               <CalendarCheck2 className="w-5 h-5 text-emerald-300" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[9px] uppercase tracking-widest text-emerald-300/80 font-bold">Daily check-in</div>
-              <div className="font-heading text-sm font-black text-emerald-100 leading-tight truncate">
+              <div className="text-[11px] tracking-wide text-emerald-300/80 font-semibold">Daily check-in · earn up to ₹{(daily.ladder || []).reduce((a, b) => a + b, 0)}/week</div>
+              <div className="text-sm font-semibold text-emerald-100 leading-tight truncate">
                 {daily.claimable ? <>Day {daily.next_day} · +{formatINR(daily.next_amount)} ready</> : <>Streak {daily.streak}d · come back tomorrow</>}
               </div>
-              <div className="text-[10px] text-emerald-100/70 mt-0.5">
-                7-day cycle · {daily.vip_multiplier > 1 ? `${daily.vip_tier_name} ${daily.vip_multiplier}× VIP boost` : "VIP tiers earn multiplier"}
+              <div className="text-[11px] text-emerald-100/70 mt-0.5">
+                Free daily coins · {daily.vip_multiplier > 1 ? `${daily.vip_tier_name} ${daily.vip_multiplier}× VIP boost active` : "higher VIP tier → bigger daily coins"}
               </div>
             </div>
             <button
               onClick={claimDaily}
               disabled={claimBusy || !daily.claimable}
               data-testid="bonus-daily-claim"
-              className={`px-3 py-1.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 shrink-0 ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 shrink-0 ${
                 daily.claimable ? "btn-gold" : "border border-white/10 text-slate-400"
               } disabled:opacity-60`}
             >
@@ -123,13 +123,13 @@ export default function BonusesShowcase() {
                 return (
                   <div key={i}
                     data-testid={`bonus-daily-day-${pos}`}
-                    className={`rounded-md py-1 text-center border text-[9px] font-mono ${
+                    className={`rounded-md py-1 text-center border ${
                       completed ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200" :
                       isToday ? "border-yellow-500 bg-yellow-500/20 text-yellow-200" :
                       "border-white/5 bg-black/20 text-slate-500"
                     }`}>
-                    <div className="text-[8px]">D{pos}</div>
-                    <div className="font-black">₹{amt}</div>
+                    <div className="text-[9px]">D{pos}</div>
+                    <div className="text-[11px] font-semibold tabular-nums">₹{amt}</div>
                   </div>
                 );
               })}
@@ -155,14 +155,14 @@ export default function BonusesShowcase() {
               <Zap className="w-5 h-5 text-fuchsia-300" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[9px] uppercase tracking-widest text-fuchsia-300/80 font-bold">Lucky spin</div>
-              <div className="font-heading text-sm font-black text-fuchsia-100 leading-tight truncate">
+              <div className="text-[11px] tracking-wide text-fuchsia-300/80 font-semibold">Lucky spin</div>
+              <div className="text-sm font-semibold text-fuchsia-100 leading-tight truncate">
                 {(spin.free_spins_today + spin.bonus_spins) > 0
-                  ? <>{spin.free_spins_today + spin.bonus_spins} spin{(spin.free_spins_today + spin.bonus_spins) === 1 ? "" : "s"} available</>
+                  ? <>{spin.free_spins_today + spin.bonus_spins} spin{(spin.free_spins_today + spin.bonus_spins) === 1 ? "" : "s"} available now</>
                   : <>Free spin resets at 00:00 IST</>}
               </div>
-              <div className="text-[10px] text-fuchsia-100/70 mt-0.5">
-                Prizes ₹5 – ₹5,000 · earn bonus spins from recharges
+              <div className="text-[11px] text-fuchsia-100/70 mt-0.5">
+                Prizes ₹5 – ₹5,000 · earn bonus spins from friend recharges
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-fuchsia-300 shrink-0" />
@@ -181,11 +181,11 @@ export default function BonusesShowcase() {
             <Users className="w-5 h-5 text-sky-300" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[9px] uppercase tracking-widest text-sky-300/80 font-bold">3-level referral</div>
-            <div className="font-heading text-sm font-black text-sky-100 leading-tight truncate">
+            <div className="text-[11px] tracking-wide text-sky-300/80 font-semibold">3-level referral · lifetime income</div>
+            <div className="text-sm font-semibold text-sky-100 leading-tight truncate">
               0.6% / 0.2% / 0.08% team commission
             </div>
-            <div className="text-[10px] text-sky-100/70 mt-0.5">
+            <div className="text-[11px] text-sky-100/70 mt-0.5">
               {promo ? <>Team {promo.team.total} · Lifetime {formatINR(promo.lifetime_credited)}</> : "Auto-credited daily at 00:00 IST"}
             </div>
           </div>
@@ -201,11 +201,11 @@ export default function BonusesShowcase() {
               <Crown className="w-5 h-5 text-amber-300" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[9px] uppercase tracking-widest text-amber-300/80 font-bold">VIP tier</div>
-              <div className="font-heading text-sm font-black text-amber-100 leading-tight truncate">
+              <div className="text-[11px] tracking-wide text-amber-300/80 font-semibold">VIP tier · wager reward</div>
+              <div className="text-sm font-semibold text-amber-100 leading-tight truncate">
                 {vip.current?.name || "Bronze"} · {vip.current?.daily_bonus_multiplier || 1}× daily bonus
               </div>
-              <div className="text-[10px] text-amber-100/70 mt-0.5">
+              <div className="text-[11px] text-amber-100/70 mt-0.5">
                 {vip.next
                   ? <>Wager {formatINR(vip.to_next)} more today → {vip.next.name}</>
                   : "Top tier reached · resets at 00:00 IST"}
@@ -218,7 +218,7 @@ export default function BonusesShowcase() {
                 <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-300"
                      style={{ width: `${Math.round((vip.progress || 0) * 100)}%` }} />
               </div>
-              <div className="mt-1 flex justify-between text-[9px] font-mono text-amber-100/60">
+              <div className="mt-1 flex justify-between text-[10px] text-amber-100/60 tabular-nums">
                 <span>{formatINR(vip.daily_wagered || 0)} today</span>
                 <span>{formatINR(vip.next.min_wagered)} → {vip.next.name}</span>
               </div>
