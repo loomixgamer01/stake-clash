@@ -79,7 +79,7 @@ export default function App() {
               <Route path="/games" element={<Protected><GamesHub /></Protected>} />
               <Route path="/games/color" element={<Protected><ColorLottery /></Protected>} />
               <Route path="/games/number-lottery" element={<Protected><NumberLottery /></Protected>} />
-              <Route path="/games/gemgrid" element={<Protected><MinesGame /></Protected>} />
+              <Route path="/games/mines" element={<Protected><MinesGame /></Protected>} />
               <Route path="/games/beadfall" element={<Protected><PlinkoGame /></Protected>} />
               <Route path="/games/lottery" element={<Protected><ColorLottery /></Protected>} />
               <Route path="/games/:gameId" element={<Protected><GamePlay /></Protected>} />

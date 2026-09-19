@@ -7,7 +7,7 @@ import WelcomeBonusReminder from "../components/WelcomeBonusReminder";
 import {
   ColorPreview,
   NumberPreview,
-  GemGridPreview,
+  MinesPreview,
   BeadFallPreview,
   CoinPreview,
   DicePreview,
@@ -17,7 +17,7 @@ import {
 const GAME_PREVIEWS = {
   color: ColorPreview,
   "number-lottery": NumberPreview,
-  gemgrid: GemGridPreview,
+  mines: MinesPreview,
   beadfall: BeadFallPreview,
   coin: CoinPreview,
   dice: DicePreview,
@@ -26,9 +26,9 @@ const GAME_PREVIEWS = {
 
 const GAMES = [
   {
-    id: "gemgrid",
-    to: "/games/gemgrid",
-    title: "GemGrid",
+    id: "mines",
+    to: "/games/mines",
+    title: "Mines",
     tagline: "Reveal gems, dodge the bombs. Cash out anytime.",
     badge: "New",
     icon: Bomb,
@@ -121,8 +121,7 @@ export default function GamesHub() {
     <div data-testid="games-hub">
       <div className="flex items-end justify-between gap-3 mb-6">
         <div className="min-w-0">
-          <span className="text-[10px] uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
-          <h1 className="font-heading text-3xl font-black mt-1">Pick a game</h1>
+          <h1 className="font-heading text-3xl font-black">Pick a game</h1>
           <p className="text-slate-400 mt-1 text-xs">24/7 rounds · instant matches · provably fair</p>
         </div>
       </div>

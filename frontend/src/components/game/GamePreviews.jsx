@@ -20,7 +20,6 @@ export function ColorPreview() {
                       transition={{ duration: 2.4, delay: i * 0.3, repeat: Infinity }} />
         ))}
       </div>
-      <div className="absolute top-3 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase">// 30s round</div>
     </div>
   );
 }
@@ -38,14 +37,13 @@ export function NumberPreview() {
           </motion.div>
         ))}
       </div>
-      <div className="absolute top-3 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase">// pick 0-9</div>
     </div>
   );
 }
 
-export function GemGridPreview() {
+export function MinesPreview() {
   return (
-    <div className={container} style={{ background: "linear-gradient(135deg,#3d0d1a 0%,#0f0206 100%)" }} data-testid="preview-gemgrid">
+    <div className={container} style={{ background: "linear-gradient(135deg,#3d0d1a 0%,#0f0206 100%)" }} data-testid="preview-mines">
       <div className="absolute inset-0 grid grid-cols-5 gap-1.5 p-3">
         {[...Array(15)].map((_, i) => {
           const isMine = i === 4 || i === 11;
@@ -61,7 +59,6 @@ export function GemGridPreview() {
           );
         })}
       </div>
-      <div className="absolute top-2 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase z-10">// dodge bombs</div>
     </div>
   );
 }
@@ -90,7 +87,6 @@ export function BeadFallPreview() {
           <div key={i} className="flex-1 rounded-t" style={{ background: c }} />
         ))}
       </div>
-      <div className="absolute top-2 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase z-10">// up to 1000×</div>
     </div>
   );
 }
@@ -110,7 +106,6 @@ export function CoinPreview() {
           ₹
         </div>
       </motion.div>
-      <div className="absolute top-3 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase">// 50/50 flip</div>
     </div>
   );
 }
@@ -136,7 +131,6 @@ export function DicePreview() {
           <div className={dot} /><div /><div className={dot} />
         </motion.div>
       </div>
-      <div className="absolute top-3 left-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase">// high or low</div>
     </div>
   );
 }
@@ -155,10 +149,6 @@ export function NumberGuessPreview() {
           </motion.span>
         </motion.div>
       </div>
-      <div className="absolute inset-y-0 left-4 flex flex-col justify-around text-[9px] font-mono text-sky-400/70">
-        <div>· 1</div><div>· 25</div><div>· 50</div><div>· 75</div><div>· 100</div>
-      </div>
-      <div className="absolute top-3 right-4 text-[10px] font-mono tracking-widest text-yellow-400 uppercase">// closer wins</div>
     </div>
   );
 }

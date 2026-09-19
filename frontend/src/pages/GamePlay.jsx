@@ -90,10 +90,10 @@ export default function GamePlay() {
 
       <div className="flex items-end justify-between gap-3 mb-6">
         <div className="min-w-0">
-          <span className="text-[10px] uppercase tracking-[0.2em] text-yellow-400 font-bold font-mono">// vs house</span>
-          <h1 className="font-heading text-2xl font-black mt-1 inline-flex items-center gap-2">
+          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <meta.icon className="w-6 h-6 text-yellow-400" /> {meta.title}
           </h1>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">vs house · instant match</p>
         </div>
       </div>
 

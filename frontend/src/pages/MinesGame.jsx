@@ -6,7 +6,7 @@ import { formatINR } from "../lib/format";
 import { toast } from "sonner";
 import { Bomb, Gem, ArrowLeft, Zap, Trophy, History } from "lucide-react";
 import { Link } from "react-router-dom";
-import { GemGridPreview } from "../components/game/GamePreviews";
+import { MinesPreview } from "../components/game/GamePreviews";
 
 const CHIPS = [10, 50, 100, 500, 1000];
 const MINE_OPTIONS = [1, 3, 5, 7, 10, 15, 20, 24];
@@ -88,12 +88,12 @@ export default function MinesGame() {
       </Link>
 
       {/* Animated preview banner */}
-      <GemGridPreview />
+      <MinesPreview />
 
       <div className="flex items-end justify-between gap-3 mt-4 mb-4">
         <div className="min-w-0">
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
-            <Bomb className="w-6 h-6 text-rose-400" /> GemGrid
+            <Bomb className="w-6 h-6 text-rose-400" /> Mines
           </h1>
           <p className="text-[11px] text-slate-500 font-mono mt-0.5">reveal gems · dodge bombs</p>
         </div>
