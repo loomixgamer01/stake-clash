@@ -2851,7 +2851,7 @@ async def _credit_commissions_for_date(date_key: str) -> dict:
             uid_obj = ObjectId(uid)
         except Exception:
             continue
-        await db.users.update_one({"_id": uid_obj}, {"$inc": {"coins": total, "commission_earned_total": total}})
+        await _credit_bonus_with_turnover(uid_obj, total, extra_inc={"commission_earned_total": total})
         await db.commission_ledger.update_many(
             {"_id": {"$in": row["entries"]}},
             {"$set": {"credited": True, "credited_at": datetime.now(timezone.utc), "credited_amount": total}},
@@ -3184,7 +3184,39 @@ async def promotions_invitation_rules(user=Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 # Daily Bonus / login streak
 # ---------------------------------------------------------------------------
-DAILY_BONUS_LADDER = [5, 10, 20, 50, 100, 200, 500]  # 7-day cycle
+DAILY_BONUS_LADDER = [10, 30, 60, 120, 300, 600, 1500]  # 7-day cycle — total ₹2,620/wk (bonus requires 1× turnover to unlock)
+
+
+# ---------------------------------------------------------------------------
+# Bonus turnover locking
+# ---------------------------------------------------------------------------
+async def _credit_bonus_with_turnover(user_id, amount: int, *, extra_inc: dict | None = None, extra_set: dict | None = None):
+    """Credit `amount` free coins to `user_id` and extend their withdraw
+    turnover requirement by the same amount (1× wagering rule).
+
+    Every free credit — welcome bonus, daily check-in, spin, referral
+    commission, VIP tier reward, admin gift — flows through this helper so
+    the house never loses on unwagered bonus money.
+    """
+    if not amount or amount <= 0:
+        return
+    if isinstance(user_id, str):
+        try:
+            uid = ObjectId(user_id)
+        except Exception:
+            return
+    else:
+        uid = user_id
+    inc = {"coins": int(amount), "withdraw_unlock_required": int(amount)}
+    if extra_inc:
+        for k, v in extra_inc.items():
+            inc[k] = inc.get(k, 0) + int(v) if isinstance(v, (int, float)) else v
+    update = {"$inc": inc}
+    if extra_set:
+        update["$set"] = extra_set
+    await db.users.update_one({"_id": uid}, update)
+
+
 
 
 @api.get("/daily-bonus/status")
@@ -3245,7 +3277,7 @@ async def daily_bonus_claim(user=Depends(get_current_user)):
         }},
         upsert=True,
     )
-    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": amount}})
+    await _credit_bonus_with_turnover(user["_id"], amount)
     return {
         "ok": True, "amount": amount, "base_amount": base_amount,
         "vip_multiplier": vip_mult, "vip_tier_name": tier["name"],
@@ -3927,10 +3959,10 @@ async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str |
             if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
                 bonus_credited = min(int(round(p["amount"] * cfg["percent"] / 100)), cfg["max_bonus"])
                 if bonus_credited > 0:
-                    await db.users.update_one({"_id": uid}, {
-                        "$inc": {"coins": bonus_credited},
-                        "$set": {"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
-                    })
+                    await _credit_bonus_with_turnover(
+                        uid, bonus_credited,
+                        extra_set={"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
+                    )
                     await create_notification(
                         p["user_id"], "first_deposit_bonus",
                         f"🎁 First-deposit bonus credited: +₹{bonus_credited} ({int(cfg['percent'])}% on ₹{p['amount']})",
@@ -4561,8 +4593,8 @@ async def spin_now(user=Depends(get_current_user)):
     jackpot_unlocked = qualified >= JACKPOT_QUALIFIED_THRESHOLD
     idx = _choose_spin_segment(jackpot_unlocked)
     seg = SPIN_SEGMENTS[idx]
-    # Credit
-    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": int(seg["value"])}})
+    # Credit — bonus wagering rule applies (must be turned over 1× before withdrawal)
+    await _credit_bonus_with_turnover(user["_id"], int(seg["value"]))
     # Log
     await db.spin_log.insert_one({
         "user_id": str(user["_id"]),
@@ -4930,11 +4962,8 @@ async def _record_wager(user_id: str, amount: int, *, game: Optional[str] = None
         # Keep only last 60 keys to avoid unbounded growth
         claimed_list = claimed_list[-60:]
         if reward > 0:
-            await db.users.update_one(
-                {"_id": uid},
-                {"$inc": {"coins": reward},
-                 "$set": {"vip_tier_rewards_claimed": claimed_list}},
-            )
+            await _credit_bonus_with_turnover(uid, reward,
+                extra_set={"vip_tier_rewards_claimed": claimed_list})
         else:
             await db.users.update_one(
                 {"_id": uid},
@@ -5516,7 +5545,11 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
         raise HTTPException(status_code=404, detail="User not found")
     sets, incs = {}, {}
     if payload.coins_delta is not None:
-        incs["coins"] = int(payload.coins_delta)
+        delta = int(payload.coins_delta)
+        incs["coins"] = delta
+        # Positive admin credits count as a bonus and must be wagered before withdrawal
+        if delta > 0:
+            incs["withdraw_unlock_required"] = delta
     if payload.role is not None:
         sets["role"] = payload.role
     if payload.banned is not None:
@@ -5539,6 +5572,30 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
             f"Admin {'credited' if payload.coins_delta > 0 else 'debited'} ₹{abs(payload.coins_delta)} to your balance" + (f" ({payload.reason})" if payload.reason else ""),
             {"amount": payload.coins_delta, "reason": payload.reason})
     return {"ok": True}
+
+
+@api.post("/admin/users/{user_id}/clear-turnover")
+async def admin_clear_turnover(user_id: str, request: Request = None, admin=Depends(get_admin_user)):
+    """Waive the outstanding turnover requirement for one user — sets
+    wager_progress == withdraw_unlock_required so the withdrawal check passes.
+    Used by admins to release honeymoon/goodwill payouts."""
+    try:
+        u = await db.users.find_one({"_id": ObjectId(user_id)})
+    except Exception:
+        u = None
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    required = int(u.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED))
+    await db.users.update_one(
+        {"_id": u["_id"]},
+        {"$set": {"wager_progress": required}},
+    )
+    await _audit_log(admin, "clear_turnover", {"user_id": user_id, "required": required},
+                     ip=(request.client.host if request and request.client else None))
+    await create_notification(user_id, "turnover_cleared",
+        "Admin cleared your wagering requirement — you can withdraw now.",
+        {"required": required})
+    return {"ok": True, "cleared_amount": required}
 
 
 @api.post("/admin/users/{user_id}/promote-manager")

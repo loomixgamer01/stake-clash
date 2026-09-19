@@ -536,3 +536,32 @@
 - `/app/frontend/src/components/WelcomeBonusReminder.jsx` — softened typography.
 - `/app/frontend/src/pages/GamesHub.jsx` — game tile titles → `font-semibold`.
 - `/app/frontend/src/pages/History.jsx` — filtered to wins-only with a link to the wallet ledger.
+
+---
+
+## Iteration 24 (Feb 2026) — Turnover-locked bonuses + BDG rewards list + inline stats
+
+### Business rule change
+Every free credit (welcome bonus, daily check-in, spin prize, referral commission, VIP tier reward, admin gift) now flows through a single helper `_credit_bonus_with_turnover()` which increments both `coins` AND `withdraw_unlock_required` by the same amount. Users must wager the bonus 1× before withdrawal. Existing `wager_progress` per-bet counter unlocks it naturally as they play. Admin can waive via `POST /api/admin/users/{id}/clear-turnover`.
+
+### Daily bonus ladder bumped
+`[5, 10, 20, 50, 100, 200, 500]` → `[10, 30, 60, 120, 300, 600, 1500]` — ₹2,620/week base, ₹5,240/week for 2× VIP tiers, ₹7,860/week for 3× tiers. Safe because bonus is turnover-locked.
+
+### UI overhaul — Activity tab
+- **Rebuilt BonusesShowcase.jsx as a BDG-style rewards list** — every card shares the same layout: gold poster tile + title + amount + subtitle + chevron. Colours locked to gold-on-dark (`#141416` cards, `border-yellow-500/20`) — no more rainbow palette.
+- **New "Agent salary" card** — shows a monthly commission projection unlocked at team ≥ 10.
+- **Lucky spin card opens a bottom sheet** with the full SpinWheel modal (used to just navigate away).
+- **7-day ladder** repainted monochrome yellow instead of green/yellow mix.
+- **VIP tier copy fixed** — "Platinum · daily check-in ×1" + "Wager ₹X more today → Diamond (×3)" so the multiplier meaning is explicit.
+
+### Other polish
+- Header (`Layout.jsx`) — balance pill max-width capped + tighter gaps so LOOMIX brand and ₹ amount never overlap.
+- Promotions `StatColumn` switched from stacked (value above label) to inline (`label ····· value`) for cleaner scannability.
+
+### Backend files touched
+- `/app/backend/server.py` — new helper `_credit_bonus_with_turnover`, admin `POST /admin/users/{id}/clear-turnover`, updated daily-bonus/spin/referral/first-deposit/VIP-tier crediting paths, ladder amounts bumped, admin coins-delta now locks positive credits.
+
+### Frontend files touched
+- `/app/frontend/src/components/BonusesShowcase.jsx` — full rewrite (BDG rewards list + posters + spin sheet + agent salary).
+- `/app/frontend/src/components/Layout.jsx` — header tightened.
+- `/app/frontend/src/pages/Promotions.jsx` — inline StatColumn.

@@ -157,12 +157,12 @@ export default function Promotions() {
 function StatColumn({ title, testid, rows }) {
   return (
     <div className="px-3 py-3" data-testid={testid}>
-      <div className="text-[11px] tracking-wider text-yellow-400 font-semibold text-center mb-2">{title}</div>
+      <div className="text-[11px] tracking-wide text-yellow-400 font-semibold text-center mb-2.5 pb-2 border-b border-white/5">{title}</div>
       <div className="space-y-1.5">
         {rows.map(([label, value, color]) => (
-          <div key={label} className="text-center">
-            <div className={`font-semibold text-base ${color || "text-slate-100"} tabular-nums`}>{value}</div>
-            <div className="text-[10px] text-slate-400 leading-tight">{label}</div>
+          <div key={label} className="flex items-center justify-between gap-2">
+            <div className="text-[11px] text-slate-400 leading-tight truncate">{label}</div>
+            <div className={`text-sm font-semibold ${color || "text-slate-100"} tabular-nums shrink-0`}>{value}</div>
           </div>
         ))}
       </div>
