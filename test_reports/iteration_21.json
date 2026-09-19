@@ -1,0 +1,22 @@
+{
+  "summary": "Frontend-only mobile (390x844) testing for Loomix: verified NumberLottery digit picker layout, StakeInput layout, WelcomeBonusReminder compact card, /history BonusesShowcase, daily-bonus claim flow, H1 sizing, and Promotions page. All requested flows PASS.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "StakeInput.set() calls sounds.coinTick() before onChange. If sounds throws (e.g., missing user-gesture AudioContext), stake state won't update. Wrap sounds.coinTick() in try/catch for robustness.",
+    "BonusesShowcase.jsx Lucky Spin card uses a toast to instruct the user to tap SPIN in the bottom nav — this is a UX shortcut that could be replaced by directly opening the SpinWheel sheet."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "None. Used existing player@coinclash.io.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Verified at 390x844 mobile viewport: (1) number-pick-0..4 render top row (y=655) and number-pick-5..9 bottom row (y=727), 2-rows-of-5 confirmed. Clicking number-pick-7 selects and Bet btn label becomes 'BET ON 7 FOR ₹10'. (2) All StakeInput chips (preset-10/100/1000/10000) fit within 308px card (widths ~72px), half/max on separate row (y=964 vs preset y=929) — no overflow. Preset-1000 click updates stake to 1000. (3) welcome-bonus-reminder on /games renders at height 67px (≤90px), text '+50% up to ₹500 · Expires in 29d · RECHARGE'. (4) /history renders bonuses-showcase at y=154 above history-list at y=732 with bonus-welcome-card, bonus-daily-claim, bonus-spin-card, bonus-referral-card, bonus-vip-card and full 7-day ladder (bonus-daily-day-1..7). (5) Daily claim POST /api/daily-bonus/claim credited ₹10, toast shown, button flipped to 'Done' + disabled. (6) All H1 fontSize = 20px (text-xl) on /games, /history, /promotions. (7) Promotions page: my-referral-code, copy-code-btn, copy-link-btn, stat-today, stat-lifetime, stat-team, stat-next-credit, promo-tab-overview/team/earnings all render and tabs switch cleanly.",
+  "test_credentials": "player@coinclash.io / player123"
+}

@@ -25,6 +25,10 @@ import NumberLottery from "@/pages/NumberLottery";
 import MinesGame from "@/pages/MinesGame";
 import PlinkoGame from "@/pages/PlinkoGame";
 import Promotions from "@/pages/Promotions";
+import SubordinatesPage from "@/pages/SubordinatesPage";
+import CommissionDetailPage from "@/pages/CommissionDetailPage";
+import InvitationRulesPage from "@/pages/InvitationRulesPage";
+import RebateRatioPage from "@/pages/RebateRatioPage";
 import Friends from "@/pages/Friends";
 import Account from "@/pages/Account";
 import BankAccounts from "@/pages/BankAccounts";
@@ -90,6 +94,10 @@ export default function App() {
               <Route path="/history" element={<Protected><History /></Protected>} />
               <Route path="/leaderboard" element={<Protected><Leaderboard /></Protected>} />
               <Route path="/promotions" element={<Protected><Promotions /></Protected>} />
+              <Route path="/promotions/subordinates" element={<Protected><SubordinatesPage /></Protected>} />
+              <Route path="/promotions/commission" element={<Protected><CommissionDetailPage /></Protected>} />
+              <Route path="/promotions/rules" element={<Protected><InvitationRulesPage /></Protected>} />
+              <Route path="/promotions/rebate" element={<Protected><RebateRatioPage /></Protected>} />
               <Route path="/friends" element={<Protected><Friends /></Protected>} />
               <Route path="/account" element={<Protected><Account /></Protected>} />
               <Route path="/account/bank" element={<Protected><BankAccounts /></Protected>} />

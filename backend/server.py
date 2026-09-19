@@ -2986,6 +2986,202 @@ async def promotions_recent(limit: int = 30, user=Depends(get_current_user)):
 
 
 # ---------------------------------------------------------------------------
+# Agency (BDG-style) promotion analytics
+# ---------------------------------------------------------------------------
+
+async def _sum_recharges(user_ids: list[str]) -> tuple[int, int, int]:
+    """Return (approved_count, total_amount, unique_depositors_count) for a list of user ids."""
+    if not user_ids:
+        return 0, 0, 0
+    pipe = [
+        {"$match": {"user_id": {"$in": user_ids}, "status": "approved"}},
+        {"$group": {"_id": "$user_id", "cnt": {"$sum": 1}, "total": {"$sum": "$amount"}}},
+    ]
+    per_user = [r async for r in db.manual_payments.aggregate(pipe)]
+    total_amount = sum(r["total"] for r in per_user)
+    total_count = sum(r["cnt"] for r in per_user)
+    depositors = len(per_user)
+    return total_count, int(total_amount), depositors
+
+
+@api.get("/promotions/agency-overview")
+async def promotions_agency_overview(user=Depends(get_current_user)):
+    """BDG-style agency dashboard: yesterday commission, direct vs team stats,
+    lifetime rollups. Everything is computed live from ledgers/payments."""
+    uid = str(user["_id"])
+    IST = timezone(timedelta(hours=5, minutes=30))
+    today = _date_key()
+    yesterday = (datetime.now(timezone.utc).astimezone(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+    week_start = (datetime.now(timezone.utc).astimezone(IST) - timedelta(days=6)).strftime("%Y-%m-%d")
+
+    # Fetch direct (L1) and deep (L2+L3) subordinate ids
+    l1_ids = [str(u["_id"]) async for u in db.users.find({"referred_by_user_id": uid}, {"_id": 1})]
+    l2_ids = [str(u["_id"]) async for u in db.users.find({"upline_l2_user_id": uid}, {"_id": 1})]
+    l3_ids = [str(u["_id"]) async for u in db.users.find({"upline_l3_user_id": uid}, {"_id": 1})]
+    team_ids = l2_ids + l3_ids
+
+    l1_dep_count, l1_dep_amount, l1_first_depositors = await _sum_recharges(l1_ids)
+    team_dep_count, team_dep_amount, team_first_depositors = await _sum_recharges(team_ids)
+
+    # Commission rollups (from ledger)
+    async def _sum_by_dates(match_extra=None):
+        pipe = [{"$match": {"user_id": uid}}]
+        if match_extra:
+            pipe[0]["$match"].update(match_extra)
+        pipe.append({"$group": {"_id": None, "total": {"$sum": "$amount_float"}, "cnt": {"$sum": 1}}})
+        r = await db.commission_ledger.aggregate(pipe).to_list(length=1)
+        return (int(round(r[0]["total"])) if r else 0), (r[0]["cnt"] if r else 0)
+
+    yday_total, yday_entries = await _sum_by_dates({"date_key": yesterday})
+    week_total, week_entries = await _sum_by_dates({"date_key": {"$gte": week_start, "$lte": today}})
+    today_total, today_entries = await _sum_by_dates({"date_key": today})
+    lifetime_total = int(user.get("commission_earned_total", 0))
+
+    return {
+        "referral_code": user.get("referral_code"),
+        "yesterday": {"date_key": yesterday, "amount": yday_total, "entries": yday_entries},
+        "today": {"date_key": today, "amount": today_total, "entries": today_entries},
+        "week": {"amount": week_total, "entries": week_entries, "since": week_start},
+        "lifetime": {"amount": lifetime_total},
+        "direct": {
+            "registered": len(l1_ids),
+            "deposit_count": l1_dep_count,
+            "deposit_amount": l1_dep_amount,
+            "first_deposit_count": l1_first_depositors,
+        },
+        "team": {
+            "registered": len(team_ids),
+            "deposit_count": team_dep_count,
+            "deposit_amount": team_dep_amount,
+            "first_deposit_count": team_first_depositors,
+            "l2": len(l2_ids),
+            "l3": len(l3_ids),
+        },
+        "rates": {"l1": 0.6, "l2": 0.2, "l3": 0.08},
+    }
+
+
+@api.get("/promotions/subordinates")
+async def promotions_subordinates(
+    scope: str = "direct",  # 'direct' | 'team' | 'all'
+    skip: int = 0,
+    limit: int = 20,
+    user=Depends(get_current_user),
+):
+    """Paginated per-player analytics — each row has turnover, recharge, bets, first-deposit."""
+    uid = str(user["_id"])
+    skip = max(0, skip)
+    limit = max(1, min(100, limit))
+
+    if scope == "direct":
+        query = {"referred_by_user_id": uid}
+    elif scope == "team":
+        query = {"$or": [{"upline_l2_user_id": uid}, {"upline_l3_user_id": uid}]}
+    else:
+        query = {"$or": [
+            {"referred_by_user_id": uid},
+            {"upline_l2_user_id": uid},
+            {"upline_l3_user_id": uid},
+        ]}
+
+    total = await db.users.count_documents(query)
+    rows = []
+    cursor = db.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
+    async for u in cursor:
+        uid_s = str(u["_id"])
+        # Level relative to viewer
+        if u.get("referred_by_user_id") == uid:
+            lvl = 1
+        elif u.get("upline_l2_user_id") == uid:
+            lvl = 2
+        else:
+            lvl = 3
+        stats = await _user_money_stats(uid_s)
+        # Commission earned FROM this subordinate
+        comm = await db.commission_ledger.aggregate([
+            {"$match": {"user_id": uid, "from_user_id": uid_s}},
+            {"$group": {"_id": None, "total": {"$sum": "$amount_float"}}},
+        ]).to_list(length=1)
+        commission_from = int(round(comm[0]["total"])) if comm else 0
+        rows.append({
+            "id": uid_s,
+            "username": u.get("username"),
+            "level": lvl,
+            "joined_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
+            "bets_played": u.get("bets_played", 0),
+            "total_wagered": u.get("total_wagered", 0),
+            "total_recharge": stats["deposited"],
+            "total_withdrawn": stats["withdrawn"],
+            "first_deposit_received": bool(u.get("first_deposit_bonus_received") or stats["deposited"] > 0),
+            "commission_from": commission_from,
+        })
+    return {"items": rows, "total": total, "skip": skip, "limit": limit}
+
+
+@api.get("/promotions/commission-detail")
+async def promotions_commission_detail(
+    skip: int = 0,
+    limit: int = 30,
+    level: int = 0,  # 0 = all levels
+    user=Depends(get_current_user),
+):
+    """Detailed per-entry commission ledger (with source game and from_user)."""
+    uid = str(user["_id"])
+    skip = max(0, skip)
+    limit = max(1, min(100, limit))
+    q = {"user_id": uid}
+    if level in (1, 2, 3):
+        q["level"] = level
+
+    total = await db.commission_ledger.count_documents(q)
+    rows = []
+    async for r in db.commission_ledger.find(q).sort("created_at", -1).skip(skip).limit(limit):
+        rows.append({
+            "from_username": r.get("from_username"),
+            "level": r.get("level"),
+            "wager": r.get("wager"),
+            "amount": r.get("amount"),
+            "amount_float": r.get("amount_float", r.get("amount")),
+            "source": r.get("source"),
+            "date_key": r.get("date_key"),
+            "credited": r.get("credited"),
+            "created_at": r["created_at"].isoformat() if isinstance(r.get("created_at"), datetime) else r.get("created_at"),
+        })
+    return {"items": rows, "total": total, "skip": skip, "limit": limit}
+
+
+@api.get("/promotions/rebate-ratios")
+async def promotions_rebate_ratios(user=Depends(get_current_user)):
+    """Static ratios — kept as an endpoint so admin can change them later."""
+    return {
+        "levels": [
+            {"level": 1, "label": "Direct (L1)", "rate": "0.6%", "hint": "Users who register with your code"},
+            {"level": 2, "label": "Sub (L2)", "rate": "0.2%", "hint": "Users your direct referrals bring in"},
+            {"level": 3, "label": "Tail (L3)", "rate": "0.08%", "hint": "Third-level extended network"},
+        ],
+        "note": "Commission is calculated on the wager amount of each game and auto-credited to your wallet every day at 00:00 IST.",
+    }
+
+
+@api.get("/promotions/invitation-rules")
+async def promotions_invitation_rules(user=Depends(get_current_user)):
+    return {
+        "code": user.get("referral_code"),
+        "rules": [
+            "Share your referral code or invitation link with friends.",
+            "When a friend registers using your code, they are placed on your Level 1 team.",
+            "You earn 0.6% commission on every wager they make — for life.",
+            "Their referrals become your Level 2 (0.2%) and Level 3 (0.08%) team.",
+            "Commission is credited automatically to your wallet every day at 00:00 IST.",
+            "There is no cap on referral commission — invite as many as you like.",
+            "Fake, duplicate or self-referred accounts will be excluded and may result in ban.",
+        ],
+    }
+
+
+
+
+# ---------------------------------------------------------------------------
 # Daily Bonus / login streak
 # ---------------------------------------------------------------------------
 DAILY_BONUS_LADDER = [5, 10, 20, 50, 100, 200, 500]  # 7-day cycle

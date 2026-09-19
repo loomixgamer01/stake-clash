@@ -1,246 +1,198 @@
 import { useEffect, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
-  Gift, Users, Copy, Check, TrendingUp, Layers, Share2, Calendar, ChevronRight, Crown,
+  Copy, Check, Share2, ChevronRight, Users, ScrollText, Percent,
+  BookOpen, HeadphonesIcon, Wallet, TrendingUp, Award, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { motion } from "framer-motion";
 
-function CopyField({ value, testid }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Copy failed");
-    }
-  };
-  return (
-    <button onClick={copy} data-testid={testid}
-            className="flex items-center gap-2 px-3 py-2 rounded-md bg-black/40 border border-yellow-500/30 font-mono text-xs sm:text-sm hover:bg-black/60 transition-colors w-full sm:w-auto sm:max-w-[260px] min-w-0 overflow-hidden">
-      <span className="text-yellow-300 truncate flex-1 text-left">{value}</span>
-      {copied ? <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" /> : <Copy className="w-4 h-4 text-slate-400 flex-shrink-0" />}
-    </button>
-  );
-}
-
-const LEVEL_META = {
-  1: { label: "Level 1", rate: "0.6%", color: "text-emerald-300", border: "border-emerald-500/30", bg: "bg-emerald-500/10" },
-  2: { label: "Level 2", rate: "0.2%", color: "text-sky-300", border: "border-sky-500/30", bg: "bg-sky-500/10" },
-  3: { label: "Level 3", rate: "0.08%", color: "text-violet-300", border: "border-violet-500/30", bg: "bg-violet-500/10" },
-};
-
+/**
+ * BDG-style "Agency" dashboard.
+ *
+ * - Gold hero: yesterday's total commission
+ * - Direct vs Team stat split (register / deposit count / amount / first-deposits)
+ * - Big gold INVITATION LINK CTA
+ * - Menu rows to sub-pages: Subordinates, Commission detail, Invitation rules, Rebate ratio
+ * - Promotion data footer (This Week / Total / Direct / Team)
+ */
 export default function Promotions() {
   const { user } = useAuth();
-  const [summary, setSummary] = useState(null);
-  const [team, setTeam] = useState(null);
-  const [earnings, setEarnings] = useState(null);
-  const [recent, setRecent] = useState(null);
-  const [tab, setTab] = useState("overview"); // overview | team | earnings
+  const [ov, setOv] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [s, t, e, r] = await Promise.all([
-        api.get("/promotions/summary"),
-        api.get("/promotions/team"),
-        api.get("/promotions/earnings?limit=30"),
-        api.get("/promotions/recent?limit=20"),
-      ]);
-      setSummary(s.data); setTeam(t.data); setEarnings(e.data); setRecent(r.data);
+      const { data } = await api.get("/promotions/agency-overview");
+      setOv(data);
     } catch (e) { toast.error(errorText(e)); }
   }, []);
-
   useEffect(() => { load(); }, [load]);
 
-  if (!summary) return <div className="text-slate-400 font-mono">Loading…</div>;
+  if (!ov) return (
+    <div className="flex items-center justify-center py-16 text-slate-400 font-mono text-xs">
+      <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading agency…
+    </div>
+  );
 
-  const code = summary.referral_code;
+  const code = ov.referral_code;
   const shareUrl = `${window.location.origin}/register?ref=${code}`;
 
-  const shareNative = async () => {
+  const copy = async (text, label = "code") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+      toast.success(`${label} copied`);
+    } catch { toast.error("Copy failed"); }
+  };
+
+  const share = async () => {
     try {
       if (navigator.share) {
         await navigator.share({ title: "Join Loomix", text: `Use my code ${code} for ₹1,000 bonus!`, url: shareUrl });
       } else {
-        await navigator.clipboard.writeText(shareUrl);
-        toast.success("Link copied!");
+        await copy(shareUrl, "Invitation link");
       }
     } catch { /* user cancelled */ }
   };
 
   return (
-    <div data-testid="promotions-page">
-      <div className="mb-4">
-        <h1 className="font-heading text-xl font-black inline-flex items-center gap-2">
-          <Gift className="w-5 h-5 text-yellow-400" /> Promotions
-        </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Earn commission every time someone in your team plays. Credits arrive automatically at midnight IST.
-        </p>
-      </div>
-
-      {/* Hero referral card */}
-      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
-        className="card-surface rounded-2xl p-4 mb-4 relative overflow-hidden">
-        <div className="absolute -top-20 -right-20 w-72 h-72 bg-yellow-500/20 blur-3xl rounded-full" />
-        <div className="relative z-10">
-          <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-widest text-slate-400">Your referral code</div>
-            <div className="font-heading text-2xl font-black mt-1 text-yellow-300 tracking-wider break-all" data-testid="my-referral-code">{code}</div>
-            <div className="flex flex-wrap gap-2 mt-3 max-w-full">
-              <CopyField value={code} testid="copy-code-btn" />
-              <CopyField value={shareUrl} testid="copy-link-btn" />
-              <button onClick={shareNative} data-testid="share-btn" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md btn-gold text-[11px]">
-                <Share2 className="w-3.5 h-3.5" /> Share
-              </button>
-            </div>
+    <div data-testid="promotions-page" className="pb-4">
+      {/* Gold hero — Yesterday's total commission */}
+      <div className="relative rounded-2xl overflow-hidden mb-4"
+           style={{ background: "linear-gradient(135deg, #f6c341 0%, #d99a1e 45%, #a86a0f 100%)" }}
+           data-testid="agency-hero">
+        <div className="absolute inset-0 opacity-30 pointer-events-none"
+             style={{ background: "radial-gradient(circle at 80% 0%, rgba(255,255,255,0.45) 0%, transparent 60%)" }} />
+        <div className="relative px-5 py-5 text-center text-[#2a1a05]">
+          <div className="font-heading text-4xl font-black tabular-nums drop-shadow-[0_2px_0_rgba(255,255,255,0.25)]">
+            {formatINR(ov.yesterday.amount)}
           </div>
-          <div className="grid grid-cols-3 gap-2 min-w-0 mt-4">
-            <RateCard label="L1 · Direct" rate="0.6%" hint="A→B" />
-            <RateCard label="L2 · Sub" rate="0.2%" hint="B→C" />
-            <RateCard label="L3 · Tail" rate="0.08%" hint="C→D" />
+          <div className="inline-block mt-1 px-3 py-0.5 rounded-full bg-black/40 text-yellow-200 text-[10px] font-bold uppercase tracking-widest">
+            Yesterday's total commission
+          </div>
+          <div className="text-[10px] mt-1 text-[#3a2408]/80 font-medium">
+            Upgrade the level to increase commission income
           </div>
         </div>
-      </motion.div>
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 gap-2 mb-4">
-        <StatCard icon={<Calendar className="w-4 h-4" />} label="Today (pending)" value={formatINR(summary.today.pending_amount)} sub={`${summary.today.entries} plays`} testid="stat-today" />
-        <StatCard icon={<Crown className="w-4 h-4" />} label="Lifetime earned" value={formatINR(summary.lifetime_credited)} sub="all-time credited" testid="stat-lifetime" />
-        <StatCard icon={<Users className="w-4 h-4" />} label="Team size" value={summary.team.total} sub={`L1 ${summary.team.l1} · L2 ${summary.team.l2} · L3 ${summary.team.l3}`} testid="stat-team" />
-        <StatCard icon={<TrendingUp className="w-4 h-4" />} label="Next credit" value="00:00 IST" sub="auto every day" testid="stat-next-credit" />
+        {/* Stats split: Direct | Team */}
+        <div className="grid grid-cols-2 divide-x divide-white/10 bg-black/85 text-slate-100">
+          <StatColumn
+            title="Direct subordinates"
+            testid="agency-direct"
+            rows={[
+              ["Number of register", ov.direct.registered],
+              ["Deposit number", ov.direct.deposit_count],
+              ["Deposit amount", formatINR(ov.direct.deposit_amount), "text-yellow-300"],
+              ["First deposit", ov.direct.first_deposit_count, "text-emerald-300"],
+            ]}
+          />
+          <StatColumn
+            title="Team subordinates"
+            testid="agency-team"
+            rows={[
+              ["Number of register", ov.team.registered],
+              ["Deposit number", ov.team.deposit_count],
+              ["Deposit amount", formatINR(ov.team.deposit_amount), "text-yellow-300"],
+              ["First deposit", ov.team.first_deposit_count, "text-emerald-300"],
+            ]}
+          />
+        </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 border-b border-white/5 mb-4">
-        {[
-          { id: "overview", label: "Activity" },
-          { id: "team", label: "Team" },
-          { id: "earnings", label: "Earnings" },
-        ].map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} data-testid={`promo-tab-${t.id}`}
-                  className={`flex-1 px-2 py-2 text-[11px] font-mono uppercase tracking-widest border-b-2 transition-colors ${tab === t.id ? "border-yellow-500 text-yellow-300" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
-            {t.label}
-          </button>
+      {/* Invitation link CTA */}
+      <button
+        onClick={share}
+        data-testid="agency-invite-cta"
+        className="w-full py-3 rounded-2xl font-heading text-sm font-black tracking-widest uppercase text-[#2a1a05] mb-3 press-haptic"
+        style={{ background: "linear-gradient(90deg, #e6b53a 0%, #f6d366 50%, #b98524 100%)",
+                 boxShadow: "0 4px 14px rgba(217,154,30,0.35), inset 0 -2px 4px rgba(0,0,0,0.15)" }}
+      >
+        Invitation Link
+      </button>
+
+      {/* Copy invitation code row */}
+      <div className="rounded-xl bg-black/40 border border-yellow-500/30 px-3 py-2.5 flex items-center gap-3 mb-3" data-testid="agency-code-row">
+        <div className="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center shrink-0">
+          <Copy className="w-4 h-4 text-yellow-300" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Copy invitation code</div>
+          <div className="font-mono text-yellow-300 text-sm font-bold truncate" data-testid="agency-code-value">{code}</div>
+        </div>
+        <button onClick={() => copy(code, "Code")} data-testid="agency-code-copy"
+                className="px-2.5 py-1.5 rounded-md text-[11px] font-bold border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 inline-flex items-center gap-1 shrink-0">
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+
+      {/* Menu rows */}
+      <div className="space-y-2 mb-4">
+        <MenuRow to="/promotions/subordinates" icon={Users} label="Subordinate data" hint={`${ov.direct.registered + ov.team.registered} members`} testid="agency-menu-subordinates" />
+        <MenuRow to="/promotions/commission" icon={ScrollText} label="Commission detail" hint={`${ov.week.entries} entries this week`} testid="agency-menu-commission" />
+        <MenuRow to="/promotions/rules" icon={BookOpen} label="Invitation rules" hint="How referral works" testid="agency-menu-rules" />
+        <MenuRow to="/promotions/rebate" icon={Percent} label="Rebate ratio" hint="0.6% / 0.2% / 0.08%" testid="agency-menu-rebate" />
+        <MenuRow to="/help" icon={HeadphonesIcon} label="Agent line customer service" hint="Contact support" testid="agency-menu-support" />
+      </div>
+
+      {/* Promotion data footer */}
+      <div className="rounded-xl border border-white/10 bg-black/30 p-3" data-testid="agency-footer">
+        <div className="flex items-center gap-2 mb-2">
+          <Award className="w-3.5 h-3.5 text-yellow-400" />
+          <div className="text-[11px] uppercase tracking-widest font-bold">Promotion data</div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <FooterStat label="This week" value={formatINR(ov.week.amount)} />
+          <FooterStat label="Total commission" value={formatINR(ov.lifetime.amount)} />
+          <FooterStat label="Direct subordinate" value={ov.direct.registered} />
+          <FooterStat label="Team subordinates" value={ov.team.registered} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatColumn({ title, testid, rows }) {
+  return (
+    <div className="px-3 py-3" data-testid={testid}>
+      <div className="text-[10px] uppercase tracking-widest text-yellow-400 font-bold text-center mb-2">{title}</div>
+      <div className="space-y-1.5">
+        {rows.map(([label, value, color]) => (
+          <div key={label} className="text-center">
+            <div className={`font-mono font-bold text-sm ${color || "text-slate-100"} tabular-nums`}>{value}</div>
+            <div className="text-[9px] text-slate-400 leading-tight">{label}</div>
+          </div>
         ))}
       </div>
-
-      {tab === "overview" && (
-        <div className="card-surface rounded-2xl overflow-hidden" data-testid="promo-recent">
-          {recent && recent.items.length === 0 && (
-            <div className="px-6 py-10 text-center text-slate-500 text-sm font-mono">
-              No commission yet. Share your code with friends — when they play, you earn 0.6% of every bet they make.
-            </div>
-          )}
-          {recent && recent.items.map((r, i) => {
-            const meta = LEVEL_META[r.level];
-            return (
-              <div key={i} className="flex items-center justify-between px-5 py-3 border-b border-white/5 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <span className={`text-[10px] font-mono uppercase tracking-widest px-2 py-1 rounded-full ${meta.bg} ${meta.color} border ${meta.border}`}>
-                    {meta.label} · {meta.rate}
-                  </span>
-                  <div>
-                    <div className="text-sm">@{r.from_username}</div>
-                    <div className="text-[10px] font-mono text-slate-500">{r.source} · wagered {formatINR(r.wager)}</div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-mono text-yellow-300 font-bold">+{formatINR(r.amount || Math.round(r.amount_float))}</div>
-                  <div className="text-[10px] font-mono text-slate-500">{r.credited ? "credited" : "pending"} · {r.date_key}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {tab === "team" && team && (
-        <div className="space-y-4" data-testid="promo-team">
-          {[1, 2, 3].map((lvl) => {
-            const meta = LEVEL_META[lvl];
-            const list = lvl === 1 ? team.l1 : lvl === 2 ? team.l2 : team.l3;
-            return (
-              <div key={lvl} className="card-surface rounded-2xl p-5">
-                <div className="flex items-center gap-3 mb-3">
-                  <span className={`text-xs font-mono uppercase tracking-widest px-2.5 py-1 rounded-full ${meta.bg} ${meta.color} border ${meta.border}`}>
-                    <Layers className="inline w-3 h-3 mr-1" /> {meta.label} · {meta.rate}
-                  </span>
-                  <span className="text-slate-500 font-mono text-sm">{list.length} members</span>
-                </div>
-                {list.length === 0 && <div className="text-xs text-slate-500 font-mono">No members yet at this level.</div>}
-                {list.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {list.map((m) => (
-                      <div key={m.id} className="flex items-center justify-between p-3 rounded-lg border border-white/5 bg-black/20">
-                        <div>
-                          <div className="text-sm">@{m.username}</div>
-                          <div className="text-[10px] font-mono text-slate-500">
-                            joined {new Date(m.joined_at).toLocaleDateString()}
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-mono text-xs text-slate-300">{m.bets_played || 0} bets</div>
-                          <div className="font-mono text-[10px] text-slate-500">{formatINR(m.total_wagered || 0)}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {tab === "earnings" && earnings && (
-        <div className="card-surface rounded-2xl overflow-hidden" data-testid="promo-earnings">
-          <div className="px-5 py-3 border-b border-white/5 text-xs uppercase tracking-widest text-slate-400 font-mono flex items-center justify-between">
-            <span>Daily earnings ledger</span>
-            <span className="text-slate-600">credits arrive at 00:00 IST</span>
-          </div>
-          {earnings.days.length === 0 && (
-            <div className="px-6 py-10 text-center text-slate-500 text-sm font-mono">No earnings yet.</div>
-          )}
-          {earnings.days.map((d) => (
-            <div key={d.date_key} className="flex items-center justify-between px-5 py-3 border-b border-white/5 last:border-b-0">
-              <div>
-                <div className="text-sm font-mono">{d.date_key}</div>
-                <div className="text-[10px] font-mono text-slate-500">{d.entries} plays · {d.credited ? "credited" : "pending"}</div>
-              </div>
-              <div className="text-right">
-                <div className="font-mono text-yellow-300 font-bold text-lg">{formatINR(d.amount)}</div>
-                {d.credited && <ChevronRight className="inline w-3 h-3 text-emerald-400" />}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
 
-function RateCard({ label, rate, hint }) {
+function MenuRow({ to, icon: Icon, label, hint, testid }) {
   return (
-    <div className="rounded-lg sm:rounded-xl border border-white/10 px-1.5 py-2 sm:p-4 text-center bg-black/30 min-w-0 overflow-hidden">
-      <div className="text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest text-slate-500 font-mono truncate">{label}</div>
-      <div className="font-heading text-lg sm:text-3xl font-black text-yellow-300 mt-1">{rate}</div>
-      <div className="text-[9px] sm:text-[10px] font-mono text-slate-500 mt-1 truncate">{hint}</div>
-    </div>
+    <Link to={to} data-testid={testid}
+          className="flex items-center gap-3 rounded-xl px-3 py-3 bg-black/30 border border-white/5 hover:border-yellow-500/30 press-haptic transition-colors">
+      <div className="w-8 h-8 rounded-lg bg-yellow-500/15 flex items-center justify-center shrink-0">
+        <Icon className="w-4 h-4 text-yellow-300" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold truncate">{label}</div>
+        {hint && <div className="text-[10px] font-mono text-slate-500 truncate">{hint}</div>}
+      </div>
+      <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+    </Link>
   );
 }
 
-function StatCard({ icon, label, value, sub, testid }) {
+function FooterStat({ label, value }) {
   return (
-    <div className="card-surface rounded-xl p-3" data-testid={testid}>
-      <div className="text-yellow-400 mb-1.5">{icon}</div>
-      <div className="text-[10px] uppercase tracking-widest text-slate-500 truncate">{label}</div>
-      <div className="font-mono text-lg text-slate-100 mt-0.5 font-semibold truncate">{value}</div>
-      <div className="text-[9px] font-mono text-slate-500 mt-0.5 truncate">{sub}</div>
+    <div className="rounded-lg bg-black/40 border border-white/5 px-2 py-2 text-center">
+      <div className="font-mono text-base font-bold text-yellow-300 tabular-nums truncate">{value}</div>
+      <div className="text-[9px] text-slate-500 uppercase tracking-widest">{label}</div>
     </div>
   );
 }
