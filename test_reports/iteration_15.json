@@ -1,0 +1,25 @@
+{
+  "summary": "Tested new games (Aviator, Mines, Plinko) end-to-end. Backend: 16/16 pytest cases passed covering honeymoon guarantees, validation, balance flow, wager tracking, cross-user isolation. Frontend: GamesHub cards render with correct badges; each game's UI plays a full round with animations, balance & VIP total_wagered update correctly.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_new_games.py",
+    "/app/test_reports/pytest/iter15_newgames.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is now 5955 lines — should be modularised into per-feature routers (games, vip, referrals, bets, lottery) for maintainability.",
+    "Aviator: potential-win display uses stake*auto_cashout (int) but payout uses round(); a rare 1-coin rounding delta between UI 'Potential win' and actual payout is possible for fractional multipliers like 1.5 with odd stakes — cosmetic only.",
+    "Mines cashout returns multiplier that is 0.97 house-edged; front-end formats to 4 decimals which is fine but the mines-status shows raw multiplier only after a reveal (initial 1.0000× flash for a moment is acceptable).",
+    "Plinko: SVG viewBox ball path animation is decorative — actual slot is server-driven, so the ball may not visually align exactly to path[]. Acceptable, but consider a more deterministic peg-grid to path-index mapping.",
+    "/games/plinko/table returns 400 for invalid rows/risk (not 422) — inconsistent with POST /play which uses Pydantic Literal (422). Minor consistency nit."
+  ],
+  "updated_files": ["/app/backend/tests/test_new_games.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "Admin: admin@coinclash.io / admin123. Fresh test users registered per test run.",
+  "seed_data_creation": "Registered fresh TEST_<uuid>@ex.com users via /api/auth/register for each test. Consumed 1 registered user each on aviator/mines/plinko UI flow.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend test suite at /app/backend/tests/test_new_games.py covers aviator/mines/plinko. auth/me returns {user:{...}} wrapper (no direct coins at root). total_wagered is exposed via /api/vip/status, not /api/auth/me. Honeymoon window is bets_played<3 for aviator and mines; Aviator forces crash>=auto_cashout+0.2, Mines shifts a mine on hit during first 3 games AND first 3 reveals of a session started while bets_played<3.",
+  "rca of the issue": "N/A — no issues found."
+}

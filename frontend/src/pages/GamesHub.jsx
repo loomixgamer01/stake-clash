@@ -1,29 +1,17 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
-import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Plane, Bomb, Triangle } from "lucide-react";
+import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Bomb, Triangle } from "lucide-react";
 import DailyBonusCard from "../components/DailyBonusCard";
 import WelcomeBonusReminder from "../components/WelcomeBonusReminder";
 
 const GAMES = [
   {
-    id: "aviator",
-    to: "/games/aviator",
-    title: "Aviator",
-    tagline: "Take off, cash out before it crashes. Up to 100× wins.",
-    badge: "Hot",
-    icon: Plane,
-    accent: "from-emerald-500/30 to-teal-700/10",
-    iconColor: "text-white",
-    iconBg: "from-emerald-500 to-teal-600",
-    deco: null,
-  },
-  {
-    id: "mines",
-    to: "/games/mines",
-    title: "Mines",
-    tagline: "Pick tiles, dodge the bombs. Cash out anytime.",
-    badge: "Skill",
+    id: "gemgrid",
+    to: "/games/gemgrid",
+    title: "GemGrid",
+    tagline: "Reveal gems, dodge the bombs. Cash out anytime.",
+    badge: "New",
     icon: Bomb,
     accent: "from-rose-500/30 to-pink-700/10",
     iconColor: "text-white",
@@ -31,10 +19,10 @@ const GAMES = [
     deco: null,
   },
   {
-    id: "plinko",
-    to: "/games/plinko",
-    title: "Plinko",
-    tagline: "Drop the ball, pray for the edge. Up to 1000×.",
+    id: "beadfall",
+    to: "/games/beadfall",
+    title: "BeadFall",
+    tagline: "Drop the bead, pray for the edge. Up to 1000×.",
     badge: "New",
     icon: Triangle,
     accent: "from-fuchsia-500/30 to-purple-700/10",

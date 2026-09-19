@@ -76,9 +76,9 @@ export default function MinesGame() {
 
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
-          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// pick tiles · avoid the bombs</span>
+          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// reveal gems · dodge the bombs</span>
           <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <Bomb className="w-7 h-7 sm:w-8 sm:h-8 text-rose-400" /> Mines
+            <Bomb className="w-7 h-7 sm:w-8 sm:h-8 text-rose-400" /> GemGrid
           </h1>
         </div>
         <div className="text-right">

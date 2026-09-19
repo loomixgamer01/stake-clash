@@ -66,9 +66,9 @@ def fresh_user(mongo_db):
     yield {"session": s, "id": uid, "username": username, "email": email}
     # cleanup
     try:
-        mongo_db.users.delete_one({"_id": ObjectId(me["id"])})
-        mongo_db.lottery_bets.delete_many({"user_id": me["id"]})
-        mongo_db.daily_bonus.delete_one({"user_id": me["id"]})
+        mongo_db.users.delete_one({"_id": ObjectId(uid)})
+        mongo_db.lottery_bets.delete_many({"user_id": uid})
+        mongo_db.daily_bonus.delete_one({"user_id": uid})
     except Exception:
         pass
 
