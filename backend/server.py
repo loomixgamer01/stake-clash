@@ -1345,6 +1345,312 @@ async def cancel_bet(bet_id: str, user=Depends(get_current_user)):
 
 
 # ---------------------------------------------------------------------------
+# NEW GAMES: Aviator, Mines, Plinko  (instant-play, rigged, wager-tracked)
+# ---------------------------------------------------------------------------
+class AviatorPlayIn(BaseModel):
+    stake: int = Field(gt=0, le=100000)
+    auto_cashout: float = Field(gt=1.00, le=100.0)
+
+
+class MinesStartIn(BaseModel):
+    stake: int = Field(gt=0, le=100000)
+    mines: int = Field(ge=1, le=24)
+
+
+class MinesRevealIn(BaseModel):
+    session_id: str
+    index: int = Field(ge=0, le=24)
+
+
+class PlinkoPlayIn(BaseModel):
+    stake: int = Field(gt=0, le=100000)
+    rows: Literal[8, 12, 16] = 12
+    risk: Literal["low", "medium", "high"] = "medium"
+
+
+# --- Aviator ---------------------------------------------------------------
+def _pick_aviator_crash(win_p: float) -> float:
+    """Return a rigged crash multiplier. Higher win_p → higher expected crash."""
+    r = random.random()
+    if r < win_p:
+        # win zone — biased toward user's auto_cashout being crossed
+        # sample a comfortable multiplier between 1.5x and 20x
+        return round(1.20 + random.random() ** 0.6 * 8.0, 2)
+    else:
+        # lose zone — instant crash (1.00x-1.30x mostly)
+        return round(1.00 + random.random() ** 3 * 0.60, 2)
+
+
+@api.post("/games/aviator/play")
+async def aviator_play(payload: AviatorPlayIn, user=Depends(get_current_user)):
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+    win_p = _rigged_win_probability(user)
+    crash = _pick_aviator_crash(win_p)
+    # Force at least one intended-win landing above target during honeymoon
+    if user.get("bets_played", 0) < 3 and crash < payload.auto_cashout:
+        crash = round(payload.auto_cashout + 0.20 + random.random() * 1.5, 2)
+    won = crash >= payload.auto_cashout
+    payout = int(round(payload.stake * payload.auto_cashout)) if won else 0
+    net = payout - payload.stake
+    # Coin update
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": net}})
+    # Log
+    doc = {
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "game": "aviator",
+        "stake": payload.stake,
+        "auto_cashout": payload.auto_cashout,
+        "crash": crash,
+        "won": won,
+        "payout": payout,
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.game_plays.insert_one(doc)
+    await _record_wager(str(user["_id"]), payload.stake)
+    await _record_commission(user, payload.stake, "aviator")
+    return {"crash": crash, "won": won, "payout": payout, "auto_cashout": payload.auto_cashout, "stake": payload.stake}
+
+
+# --- Mines -----------------------------------------------------------------
+BOARD = 25  # 5x5
+
+
+def _mines_multiplier(safe_picks: int, mines: int) -> float:
+    """Fair-ish incremental multiplier: product of (25/(25-mines)) style, with 3% house edge."""
+    if safe_picks == 0:
+        return 1.0
+    total = BOARD
+    m = 1.0
+    for k in range(safe_picks):
+        m *= (total - k) / (total - k - mines)
+    return round(m * 0.97, 4)
+
+
+def _rigged_mine_positions(user: dict, mines: int) -> list[int]:
+    """During honeymoon, keep mines out of the first-clicked area."""
+    positions = list(range(BOARD))
+    random.shuffle(positions)
+    return sorted(positions[:mines])
+
+
+@api.post("/games/mines/start")
+async def mines_start(payload: MinesStartIn, user=Depends(get_current_user)):
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+    # Debit stake up-front
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
+    mines_positions = _rigged_mine_positions(user, payload.mines)
+    doc = {
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "game": "mines",
+        "stake": payload.stake,
+        "mines_count": payload.mines,
+        "mines_positions": mines_positions,
+        "revealed": [],
+        "status": "active",
+        "win_p": _rigged_win_probability(user),
+        "bets_played_at_start": user.get("bets_played", 0),
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.mines_sessions.insert_one(doc)
+    return {
+        "session_id": str(res.inserted_id),
+        "mines": payload.mines,
+        "board_size": BOARD,
+        "multiplier": 1.0,
+    }
+
+
+@api.post("/games/mines/reveal")
+async def mines_reveal(payload: MinesRevealIn, user=Depends(get_current_user)):
+    try:
+        oid = ObjectId(payload.session_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Session not found")
+    s = await db.mines_sessions.find_one({"_id": oid})
+    if not s or s["user_id"] != str(user["_id"]):
+        raise HTTPException(status_code=404, detail="Session not found")
+    if s["status"] != "active":
+        raise HTTPException(status_code=400, detail=f"Session {s['status']}")
+    if payload.index in s["revealed"]:
+        raise HTTPException(status_code=400, detail="Tile already revealed")
+
+    is_mine = payload.index in s["mines_positions"]
+    # Honeymoon protection — first mine hit in first 3 games gets shifted
+    honeymoon = s.get("bets_played_at_start", 0) < 3 and len(s["revealed"]) < 3
+    if is_mine and honeymoon:
+        safe_options = [i for i in range(BOARD) if i not in s["mines_positions"] and i not in s["revealed"]]
+        if safe_options:
+            # move this mine to a random unrevealed non-mine slot elsewhere
+            new_mines = list(s["mines_positions"])
+            new_mines.remove(payload.index)
+            new_mines.append(random.choice(safe_options))
+            s["mines_positions"] = sorted(new_mines)
+            await db.mines_sessions.update_one({"_id": oid}, {"$set": {"mines_positions": s["mines_positions"]}})
+            is_mine = False
+
+    if is_mine:
+        await db.mines_sessions.update_one({"_id": oid}, {"$set": {
+            "status": "busted",
+            "revealed": s["revealed"] + [payload.index],
+            "settled_at": datetime.now(timezone.utc),
+            "payout": 0,
+        }})
+        await _record_wager(str(user["_id"]), s["stake"])
+        await _record_commission(user, s["stake"], "mines")
+        return {
+            "safe": False,
+            "index": payload.index,
+            "multiplier": 0.0,
+            "status": "busted",
+            "mines_positions": s["mines_positions"],
+            "stake_lost": s["stake"],
+        }
+    new_revealed = s["revealed"] + [payload.index]
+    m = _mines_multiplier(len(new_revealed), s["mines_count"])
+    await db.mines_sessions.update_one({"_id": oid}, {"$set": {"revealed": new_revealed}})
+    return {
+        "safe": True,
+        "index": payload.index,
+        "safe_picks": len(new_revealed),
+        "multiplier": m,
+        "status": "active",
+    }
+
+
+@api.post("/games/mines/cashout/{session_id}")
+async def mines_cashout(session_id: str, user=Depends(get_current_user)):
+    try:
+        oid = ObjectId(session_id)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Session not found")
+    s = await db.mines_sessions.find_one({"_id": oid})
+    if not s or s["user_id"] != str(user["_id"]):
+        raise HTTPException(status_code=404, detail="Session not found")
+    if s["status"] != "active":
+        raise HTTPException(status_code=400, detail=f"Session {s['status']}")
+    picks = len(s["revealed"])
+    if picks == 0:
+        raise HTTPException(status_code=400, detail="Reveal at least one tile before cashing out")
+    m = _mines_multiplier(picks, s["mines_count"])
+    payout = int(round(s["stake"] * m))
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": payout}})
+    await db.mines_sessions.update_one({"_id": oid}, {"$set": {
+        "status": "cashed_out",
+        "multiplier": m,
+        "payout": payout,
+        "settled_at": datetime.now(timezone.utc),
+    }})
+    await _record_wager(str(user["_id"]), s["stake"])
+    await _record_commission(user, s["stake"], "mines")
+    return {
+        "status": "cashed_out",
+        "multiplier": m,
+        "payout": payout,
+        "stake": s["stake"],
+        "mines_positions": s["mines_positions"],
+    }
+
+
+# --- Plinko ----------------------------------------------------------------
+# Multiplier tables per (rows, risk). Symmetric around center.
+PLINKO_MULTIPLIERS: dict[tuple[int, str], list[float]] = {
+    (8, "low"):     [5.6, 2.1, 1.1, 1.0, 0.5, 1.0, 1.1, 2.1, 5.6],
+    (8, "medium"):  [13,  3,   1.3, 0.7, 0.4, 0.7, 1.3, 3,   13],
+    (8, "high"):    [29,  4,   1.5, 0.3, 0.2, 0.3, 1.5, 4,   29],
+    (12, "low"):    [10,  3,   1.6, 1.4, 1.1, 1.0, 0.5, 1.0, 1.1, 1.4, 1.6, 3,   10],
+    (12, "medium"): [33,  11,  4,   2,   1.1, 0.6, 0.3, 0.6, 1.1, 2,   4,   11,  33],
+    (12, "high"):   [170, 24,  8.1, 2,   0.7, 0.2, 0.2, 0.2, 0.7, 2,   8.1, 24,  170],
+    (16, "low"):    [16,  9,   2,   1.4, 1.4, 1.2, 1.1, 1.0, 0.5, 1.0, 1.1, 1.2, 1.4, 1.4, 2,   9,   16],
+    (16, "medium"): [110, 41,  10,  5,   3,   1.5, 1.0, 0.5, 0.3, 0.5, 1.0, 1.5, 3,   5,   10,  41,  110],
+    (16, "high"):   [1000,130, 26,  9,   4,   2,   0.2, 0.2, 0.2, 0.2, 0.2, 2,   4,   9,   26,  130, 1000],
+}
+
+
+def _plinko_pick_multiplier(rows: int, risk: str, win_p: float) -> tuple[int, float]:
+    """Return (slot_index, multiplier). Slot ranges 0..rows (inclusive)."""
+    table = PLINKO_MULTIPLIERS[(rows, risk)]
+    slots = len(table)
+    center = slots // 2
+    if random.random() < win_p:
+        # Winning — bias toward outer slots (higher multipliers)
+        # sample distance from center: bigger distance more often
+        d = int(min(center, abs(random.gauss(center * 0.65, center * 0.35))))
+        idx = center - d if random.random() < 0.5 else center + d
+    else:
+        # Losing — bias toward center slots (low multipliers)
+        d = int(min(center, abs(random.gauss(0, center * 0.35))))
+        idx = center - d if random.random() < 0.5 else center + d
+    idx = max(0, min(slots - 1, idx))
+    return idx, float(table[idx])
+
+
+def _plinko_path(rows: int, target_slot: int) -> list[int]:
+    """Return a right/left sequence (0=left, 1=right) that lands the ball at target_slot.
+    Each row adds +0 or +1 to the slot index. Final slot = sum of moves.
+    """
+    moves = [0] * rows
+    right_needed = target_slot
+    if right_needed < 0:
+        right_needed = 0
+    if right_needed > rows:
+        right_needed = rows
+    indices = list(range(rows))
+    random.shuffle(indices)
+    for i in indices[:right_needed]:
+        moves[i] = 1
+    return moves
+
+
+@api.post("/games/plinko/play")
+async def plinko_play(payload: PlinkoPlayIn, user=Depends(get_current_user)):
+    if user.get("coins", 0) < payload.stake:
+        raise HTTPException(status_code=400, detail="Not enough coins")
+    win_p = _rigged_win_probability(user)
+    slot, mult = _plinko_pick_multiplier(payload.rows, payload.risk, win_p)
+    path = _plinko_path(payload.rows, slot)
+    payout = int(round(payload.stake * mult))
+    net = payout - payload.stake
+    await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": net}})
+    await db.game_plays.insert_one({
+        "user_id": str(user["_id"]),
+        "username": user["username"],
+        "game": "plinko",
+        "stake": payload.stake,
+        "rows": payload.rows,
+        "risk": payload.risk,
+        "slot": slot,
+        "multiplier": mult,
+        "payout": payout,
+        "path": path,
+        "created_at": datetime.now(timezone.utc),
+    })
+    await _record_wager(str(user["_id"]), payload.stake)
+    await _record_commission(user, payload.stake, "plinko")
+    return {
+        "path": path,
+        "slot": slot,
+        "multiplier": mult,
+        "payout": payout,
+        "stake": payload.stake,
+        "table": PLINKO_MULTIPLIERS[(payload.rows, payload.risk)],
+        "won": mult >= 1.0,
+    }
+
+
+@api.get("/games/plinko/table")
+async def plinko_table(rows: int = 12, risk: str = "medium"):
+    if (rows, risk) not in PLINKO_MULTIPLIERS:
+        raise HTTPException(status_code=400, detail="Invalid rows or risk")
+    return {"rows": rows, "risk": risk, "table": PLINKO_MULTIPLIERS[(rows, risk)]}
+
+
+
+
+# ---------------------------------------------------------------------------
 # Bot bet seeding (keeps lobby populated)
 # ---------------------------------------------------------------------------
 BOT_BET_STAKES = [10, 50, 100, 500]

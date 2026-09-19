@@ -1,0 +1,220 @@
+import { useState, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "../contexts/AuthContext";
+import api, { errorText } from "../lib/api";
+import { formatINR } from "../lib/format";
+import { toast } from "sonner";
+import { Bomb, Gem, ArrowLeft, Zap, Trophy } from "lucide-react";
+import { Link } from "react-router-dom";
+
+const CHIPS = [10, 50, 100, 500, 1000];
+const MINE_OPTIONS = [1, 3, 5, 7, 10, 15, 20, 24];
+const BOARD = 25;
+
+export default function MinesGame() {
+  const { user, refresh } = useAuth();
+  const [stake, setStake] = useState(50);
+  const [mines, setMines] = useState(5);
+  const [session, setSession] = useState(null); // { id, revealed: {index: 'gem'|'mine'}, multiplier, status }
+  const [busy, setBusy] = useState(false);
+  const [minePositions, setMinePositions] = useState([]); // final board reveal after end
+
+  const start = async () => {
+    if (busy) return;
+    if (stake <= 0 || stake > (user?.coins || 0)) return toast.error("Not enough coins");
+    setBusy(true);
+    try {
+      const r = await api.post("/games/mines/start", { stake, mines });
+      setSession({ id: r.data.session_id, revealed: {}, multiplier: 1.0, status: "active" });
+      setMinePositions([]);
+      await refresh();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  const reveal = async (idx) => {
+    if (!session || session.status !== "active" || session.revealed[idx] !== undefined || busy) return;
+    setBusy(true);
+    try {
+      const r = await api.post("/games/mines/reveal", { session_id: session.id, index: idx });
+      if (r.data.safe) {
+        setSession({ ...session, revealed: { ...session.revealed, [idx]: "gem" }, multiplier: r.data.multiplier });
+      } else {
+        setSession({ ...session, revealed: { ...session.revealed, [idx]: "mine" }, status: "busted", multiplier: 0 });
+        setMinePositions(r.data.mines_positions || []);
+        toast.error(`Boom! −${formatINR(r.data.stake_lost || stake)}`);
+        await refresh();
+      }
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  const cashout = async () => {
+    if (!session || session.status !== "active" || busy) return;
+    setBusy(true);
+    try {
+      const r = await api.post(`/games/mines/cashout/${session.id}`);
+      setSession({ ...session, status: "cashed_out", multiplier: r.data.multiplier });
+      setMinePositions(r.data.mines_positions || []);
+      toast.success(`Cashed out ${r.data.multiplier}× = ${formatINR(r.data.payout)}`);
+      await refresh();
+    } catch (e) { toast.error(errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  const gemsPicked = useMemo(
+    () => session ? Object.values(session.revealed).filter((v) => v === "gem").length : 0,
+    [session]
+  );
+  const potential = session ? Math.round(stake * (session.multiplier || 1)) : 0;
+
+  return (
+    <div className="max-w-3xl mx-auto pb-24" data-testid="mines-page">
+      <Link to="/games" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-6">
+        <ArrowLeft className="w-4 h-4" /> All games
+      </Link>
+
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+          <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// pick tiles · avoid the bombs</span>
+          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
+            <Bomb className="w-7 h-7 sm:w-8 sm:h-8 text-rose-400" /> Mines
+          </h1>
+        </div>
+        <div className="text-right">
+          <div className="text-xs uppercase tracking-widest text-slate-500">Balance</div>
+          <div className="font-mono text-2xl text-yellow-400 font-bold mt-1">{formatINR(user?.coins ?? 0)}</div>
+        </div>
+      </div>
+
+      {/* Multiplier bar (only visible during round) */}
+      {session && (
+        <div className="mb-4 rounded-xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 to-slate-950 px-4 py-3 flex items-center justify-between" data-testid="mines-status">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Current multiplier</div>
+            <div className="font-heading text-3xl font-black text-emerald-300">{(session.multiplier || 1).toFixed(4)}×</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] uppercase tracking-widest text-slate-400 font-mono">Cash-out value</div>
+            <div className="font-mono text-xl text-yellow-300 font-bold">{formatINR(potential)}</div>
+            <div className="text-[10px] text-slate-500 font-mono">{gemsPicked} gems · {mines} mines</div>
+          </div>
+        </div>
+      )}
+
+      {/* Board 5x5 */}
+      <div className="aurora-stage relative rounded-2xl border border-rose-500/20 p-3 sm:p-5 bg-slate-950/60">
+        <div className="grid grid-cols-5 gap-2 sm:gap-3 max-w-sm sm:max-w-md mx-auto">
+          {[...Array(BOARD)].map((_, i) => {
+            const rev = session?.revealed[i];
+            const isMineFinal = session && session.status !== "active" && minePositions.includes(i);
+            const state = rev || (isMineFinal ? "mine" : null);
+            const clickable = session?.status === "active" && !rev && !busy;
+            return (
+              <motion.button
+                key={i}
+                data-testid={`mines-tile-${i}`}
+                whileTap={clickable ? { scale: 0.9 } : {}}
+                whileHover={clickable ? { scale: 1.05 } : {}}
+                onClick={() => reveal(i)}
+                disabled={!clickable}
+                className={`aspect-square rounded-lg flex items-center justify-center font-bold text-lg sm:text-xl transition-colors
+                  ${state === "gem" ? "bg-emerald-500/20 border-2 border-emerald-400 text-emerald-300"
+                    : state === "mine" ? (rev === "mine" ? "bg-rose-600 border-2 border-rose-300 text-white"
+                                                          : "bg-rose-500/20 border-2 border-rose-400/60 text-rose-300")
+                    : clickable ? "bg-slate-800 border border-white/10 hover:border-yellow-500/40 cursor-pointer"
+                    : "bg-slate-800/40 border border-white/5 opacity-60"}`}
+              >
+                <AnimatePresence mode="wait">
+                  {state === "gem" && (
+                    <motion.div key="g" initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }}
+                                transition={{ type: "spring", stiffness: 300 }}>
+                      <Gem className="w-6 h-6 sm:w-7 sm:h-7" />
+                    </motion.div>
+                  )}
+                  {state === "mine" && (
+                    <motion.div key="m" initial={{ scale: 0 }} animate={{ scale: 1 }}
+                                transition={{ type: "spring", stiffness: 400 }}>
+                      <Bomb className="w-6 h-6 sm:w-7 sm:h-7" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {/* End state overlay */}
+        {session && session.status === "cashed_out" && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                      className="mt-4 text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold text-sm">
+              <Trophy className="w-4 h-4" /> Won {formatINR(potential)} at {session.multiplier}×
+            </div>
+          </motion.div>
+        )}
+        {session && session.status === "busted" && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                      className="mt-4 text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-500/20 border border-rose-400 text-rose-300 font-bold text-sm">
+              <Bomb className="w-4 h-4" /> Busted · lost {formatINR(stake)}
+            </div>
+          </motion.div>
+        )}
+      </div>
+
+      {/* Controls */}
+      {!session || session.status !== "active" ? (
+        <div className="mt-6 space-y-5">
+          <div>
+            <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-2">Number of mines</div>
+            <div className="flex flex-wrap gap-2">
+              {MINE_OPTIONS.map((m) => (
+                <button key={m} onClick={() => setMines(m)}
+                        data-testid={`mines-count-${m}`}
+                        className={`px-3 py-2 rounded-md text-sm font-bold transition-colors ${mines === m ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-2">Stake</div>
+            <div className="flex flex-wrap gap-2 items-center">
+              {CHIPS.map((c) => (
+                <button key={c} onClick={() => setStake(c)} data-testid={`mines-chip-${c}`}
+                        className={`px-4 py-2 rounded-md text-sm font-bold transition-colors ${stake === c ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
+                  ₹{c}
+                </button>
+              ))}
+              <input type="number" min="1" max="100000" value={stake}
+                     onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
+                     data-testid="mines-stake-input"
+                     className="w-24 bg-black/40 border border-white/10 rounded-md px-3 py-2 text-sm font-mono outline-none focus:border-yellow-500" />
+            </div>
+          </div>
+          <button onClick={start} disabled={busy}
+                  data-testid="mines-start-btn"
+                  className="w-full btn-gold py-4 rounded-lg font-bold text-lg tracking-wide inline-flex items-center justify-center gap-2 disabled:opacity-50">
+            <Zap className="w-5 h-5" /> Start round · ₹{stake} · {mines} mines
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button onClick={cashout}
+                  disabled={busy || gemsPicked === 0}
+                  data-testid="mines-cashout-btn"
+                  className="btn-gold py-3 rounded-lg font-bold text-base disabled:opacity-40">
+            Cash out {gemsPicked > 0 ? `${formatINR(potential)}` : "(pick a tile first)"}
+          </button>
+          <button onClick={() => setSession(null)}
+                  disabled={busy}
+                  data-testid="mines-forfeit-btn"
+                  className="border border-white/10 py-3 rounded-lg font-bold text-base text-slate-300 hover:bg-white/5">
+            Give up (keep board)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
