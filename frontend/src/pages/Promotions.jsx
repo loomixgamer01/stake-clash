@@ -74,13 +74,12 @@ export default function Promotions() {
 
   return (
     <div data-testid="promotions-page">
-      <div className="mb-8">
-        <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// promotion</span>
-        <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-          <Gift className="w-8 h-8 text-yellow-400" /> Promotion centre
+      <div className="mb-6">
+        <h1 className="font-heading text-3xl font-black inline-flex items-center gap-2">
+          <Gift className="w-7 h-7 text-yellow-400" /> Promotions
         </h1>
-        <p className="text-slate-400 mt-2 text-sm">
-          Earn commission every time someone in your team plays. Credits arrive automatically at <b className="text-yellow-300">midnight (IST)</b>.
+        <p className="text-sm text-slate-400 mt-1">
+          Earn commission every time someone in your team plays. Credits arrive automatically at midnight IST.
         </p>
       </div>
 

@@ -95,7 +95,7 @@ export default function MinesGame() {
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <Bomb className="w-6 h-6 text-rose-400" /> Mines
           </h1>
-          <p className="text-[11px] text-slate-500 font-mono mt-0.5">reveal gems · dodge bombs</p>
+          <p className="text-xs text-slate-400 mt-1">Reveal gems, dodge bombs. Cash out anytime.</p>
         </div>
       </div>
 

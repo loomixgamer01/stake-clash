@@ -65,19 +65,13 @@ export default function Wallet() {
 
   return (
     <div data-testid="wallet-page">
-      <div className="flex items-end justify-between flex-wrap gap-4 mb-8">
-        <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold">// wallet</span>
-          <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
-            <WalletIcon className="w-9 h-9 text-yellow-400" /> Top up
-          </h1>
-        </div>
-        <div className="clay-gold px-7 py-5 min-w-[260px]">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 font-bold">Current balance</div>
-          <div className="font-heading text-4xl text-yellow-200 font-black flex items-center gap-2 mt-1" data-testid="wallet-balance">
-            {formatINR(user.coins)}
-          </div>
-        </div>
+      <div className="mb-6">
+        <h1 className="font-heading text-3xl font-black inline-flex items-center gap-2">
+          <WalletIcon className="w-7 h-7 text-yellow-400" /> Wallet
+        </h1>
+        <p className="text-sm text-slate-400 mt-1">
+          Balance: <span className="font-semibold text-yellow-300" data-testid="wallet-balance">{formatINR(user.coins)}</span>
+        </p>
       </div>
 
       <FirstDepositBonusBanner />

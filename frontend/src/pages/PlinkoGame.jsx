@@ -89,7 +89,7 @@ export default function PlinkoGame() {
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <Triangle className="w-6 h-6 text-fuchsia-400" /> BeadFall
           </h1>
-          <p className="text-[11px] text-slate-500 font-mono mt-0.5">drop the bead · up to 1000×</p>
+          <p className="text-xs text-slate-400 mt-1">Drop the bead. Multipliers up to 1000×.</p>
         </div>
       </div>
 

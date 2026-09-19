@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800;900&family=Roboto:wght@300;400;500;700;900&family=Roboto+Mono:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -36,7 +36,7 @@
     html, body, #root {
         background-color: #0a0a0f;
         color: #f8fafc;
-        font-family: "Roboto", system-ui, -apple-system, sans-serif;
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
     }
@@ -49,13 +49,19 @@
             #0a0a0f;
     }
     code, .font-mono {
-        font-family: "Roboto", system-ui, sans-serif;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
         font-variant-numeric: tabular-nums;
-        letter-spacing: 0.01em;
+        letter-spacing: -0.005em;
     }
     .font-heading {
-        font-family: "Unbounded", sans-serif;
+        font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
         letter-spacing: -0.02em;
+        font-weight: 600;
+    }
+    body {
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
+        letter-spacing: -0.005em;
+        -webkit-font-smoothing: antialiased;
     }
     ::selection {
         background: rgba(234, 179, 8, 0.35);

@@ -139,7 +139,7 @@ export default function NumberLottery() {
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <Hash className="w-6 h-6 text-sky-400" /> Lucky Number
           </h1>
-          <p className="text-[11px] text-slate-500 font-mono mt-0.5">15s rounds · pick 0-9 · 9× payout</p>
+          <p className="text-xs text-slate-400 mt-1">15-second rounds. Pick a digit for a 9× payout.</p>
         </div>
       </div>
 

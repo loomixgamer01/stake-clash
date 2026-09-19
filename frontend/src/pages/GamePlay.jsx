@@ -93,7 +93,7 @@ export default function GamePlay() {
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <meta.icon className="w-6 h-6 text-yellow-400" /> {meta.title}
           </h1>
-          <p className="text-[11px] text-slate-500 font-mono mt-0.5">vs house · instant match</p>
+          <p className="text-xs text-slate-400 mt-1">1v1 vs the house. Instant match.</p>
         </div>
       </div>
 

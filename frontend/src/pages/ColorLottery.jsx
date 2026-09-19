@@ -203,7 +203,7 @@ export default function ColorLottery() {
           <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
             <Sparkles className="w-6 h-6 text-violet-400" /> Color Prediction
           </h1>
-          <p className="text-[11px] text-slate-500 font-mono mt-0.5">30s rounds · provably fair</p>
+          <p className="text-xs text-slate-400 mt-1">30-second rounds. Provably fair.</p>
         </div>
       </div>
 

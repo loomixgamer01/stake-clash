@@ -122,7 +122,7 @@ export default function GamesHub() {
       <div className="flex items-end justify-between gap-3 mb-6">
         <div className="min-w-0">
           <h1 className="font-heading text-3xl font-black">Pick a game</h1>
-          <p className="text-slate-400 mt-1 text-xs">24/7 rounds · instant matches · provably fair</p>
+          <p className="text-slate-400 mt-1 text-sm">Timed rounds and instant matches. Play in seconds.</p>
         </div>
       </div>
 
