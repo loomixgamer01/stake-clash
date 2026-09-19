@@ -1,0 +1,23 @@
+{
+  "summary": "Backend + frontend testing (390x844) of NEW BDG-style agency dashboard, 4 sub-pages (subordinates/commission/rules/rebate), and updated SpinWheel copy. All 10 pytest backend tests pass. All requested testids present, tabs switch, empty states render, referral copy works, spin bottom sheet shows updated copy + how-it-works details. No regressions.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_agency.py",
+    "/app/test_reports/pytest/agency_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Promotions.jsx footer pills are nested inside a .grid child, so a naive 'agency-footer > *' selector returns 2 (header + grid). Consider adding data-testid to each FooterStat (e.g. agency-footer-week / -lifetime / -direct / -team) to make automated tests cleaner.",
+    "SubordinatesPage/CommissionDetailPage: consider adding data-testid=\"sub-empty\" and \"comm-empty\" on empty-state cards for easier assertions; currently tests rely on inner text matching.",
+    "server.py _sum_recharges uses two aggregations correctly, but promotions_subordinates does an N+1 by calling _user_money_stats and a commission aggregate per user. For large teams (>50 rows) this may cost 100+ DB round-trips. Batch with a single aggregate grouped by from_user_id / user_id."
+  ],
+  "updated_files": ["/app/backend/tests/test_agency.py"],
+  "success_rate": {"backend": "100% (10/10 pytest)", "frontend": "100% (all requested testids + flows verified)"},
+  "test_credentials": "player@coinclash.io / player123",
+  "seed_data_creation": "None. Used existing preview player.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "BACKEND verified: /api/promotions/agency-overview (all fields incl. direct/team subtrees, rates l1=0.6 l2=0.2 l3=0.08), /api/promotions/subordinates (scope=direct|team|all, pagination skip/limit, per-row fields), /api/promotions/commission-detail (level filter 0/1/2/3), /api/promotions/rebate-ratios (3 levels 0.6%/0.2%/0.08% + note), /api/promotions/invitation-rules (7 rules + code). FRONTEND verified at 390x844: /promotions renders agency-hero with YESTERDAY'S TOTAL COMMISSION badge, agency-direct + agency-team both show 4 labeled rows (Number of register / Deposit number / Deposit amount / First deposit), agency-invite-cta present, agency-code-row shows referral code 37F170DA and agency-code-copy click works, all 5 menu rows navigate correctly (subordinates/commission/rules/rebate/support), agency-footer has 4 pills (This week/Total commission/Direct subordinate/Team subordinates). Sub-pages: subordinates-page with tabs sub-scope-direct/team/all switching, sub-search input, 'No subordinates yet.' empty state. commission-detail-page with comm-level-0/1/2/3 tabs and 'No commission entries yet.' empty state. invitation-rules-page renders 7 numbered rules, rules-copy/rules-share buttons. rebate-ratio-page has rebate-level-1 (0.6%) / -2 (0.2%) / -3 (0.08%) cards with auto-credit note + Example section. SPIN: bnav-spin opens bnav-spin-sheet with 'LUCKY SPIN · WIN UP TO ₹500', 'Spin the golden wheel', '1 free spin every day · prizes ₹5 to ₹5,000 · resets at 00:00 IST', jackpot locked/unlocked status line, spin-btn, collapsible <details> how-it-works block, spin-share-url + spin-share-copy work. REGRESSION: /games (welcome-bonus-reminder + game-tile-mines OK), /history (bonuses-showcase OK), /games/number-lottery (all 10 number-pick tiles + number-stake OK).",
+  "rca of the issue": "N/A - no issues found"
+}

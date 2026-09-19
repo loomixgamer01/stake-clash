@@ -487,3 +487,32 @@
 - `/app/frontend/src/pages/GamePlay.jsx` — banner injected via `PREVIEWS[gameId]` lookup.
 - `/app/frontend/src/pages/ColorLottery.jsx`, `NumberLottery.jsx` — header rebuilt with preview banner + compact mobile heading.
 - `/app/frontend/src/pages/GamesHub.jsx` — full re-layout: single-column vertical scroll of animated cards; import `GAME_PREVIEWS` map.
+
+
+---
+
+## Iteration 22 (Feb 2026) — BDG-style Agency Promotions + SpinWheel polish + Mobile sizing pass
+
+### Added / changed
+- **BDG-style /promotions page** — completely rebuilt. Gold hero shows `Yesterday's total commission`, with a two-column split for `Direct subordinates` (L1) and `Team subordinates` (L2+L3) — each showing Number of register / Deposit number / Deposit amount / First deposit. Big gold `INVITATION LINK` CTA. Copy-code row. Menu list to sub-pages. Promotion data footer (This Week / Total commission / Direct / Team).
+- **Four new sub-pages under /promotions**:
+  - `/promotions/subordinates` — paginated per-player list with turnover, recharge, bets, commission earned; filter by Direct / Team / All + username search.
+  - `/promotions/commission` — paginated commission ledger, filter by level (All / L1 / L2 / L3), shows entries + running sum.
+  - `/promotions/rules` — invitation rules explainer + copy / share.
+  - `/promotions/rebate` — big colored L1/L2/L3 cards with rates, auto-credit note and worked example.
+- **5 new backend endpoints** under `/api/promotions/`:
+  - `agency-overview`, `subordinates`, `commission-detail`, `rebate-ratios`, `invitation-rules`.
+- **Activity tab (`/history`) bonuses showcase** — `BonusesShowcase.jsx` shows welcome bonus / daily check-in with 7-day ladder + Claim / lucky spin / 3-level referral / VIP tier progress at the top of the tab.
+- **SpinWheel copy overhaul** — shorter tagline "Lucky Spin · Win up to ₹500", one-line "1 free spin every day · prizes ₹5 to ₹5,000 · resets at 00:00 IST", inline jackpot lock/unlock status, and a collapsible **How it works** `<details>` with 5-point rules.
+- **Mobile sizing pass** — every page H1 dropped from `text-3xl+` to `text-xl`. Welcome bonus reminder card halved in size. Lucky Number digit-picker forced to `grid-cols-5` (always 2 rows) since `sm:grid-cols-10` was breaking inside the max-w-[430px] frame on wider viewports. StakeInput preset+half+max rows split so Max no longer truncates.
+
+### Files touched
+- Backend: `/app/backend/server.py` (added `_sum_recharges` + 5 new `/api/promotions/*` endpoints).
+- Frontend new pages: `/app/frontend/src/pages/SubordinatesPage.jsx`, `CommissionDetailPage.jsx`, `InvitationRulesPage.jsx`, `RebateRatioPage.jsx`.
+- Frontend rewrites: `/app/frontend/src/pages/Promotions.jsx` (full replace).
+- Frontend updates: `SpinWheel.jsx`, `WelcomeBonusReminder.jsx`, `NumberLottery.jsx`, `StakeInput.jsx`, `GamesHub.jsx`, `History.jsx`.
+- New component: `/app/frontend/src/components/BonusesShowcase.jsx`.
+- Routing: `/app/frontend/src/App.js` — added 4 new sub-page routes.
+
+### Verified
+- Test iteration_22: 10/10 pytest backend + all frontend testids present. No regressions.
