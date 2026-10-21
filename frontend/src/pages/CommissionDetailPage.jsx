@@ -36,7 +36,7 @@ export default function CommissionDetailPage() {
 
   useEffect(() => { load({ level, skip: 0 }); }, [level, load]);
 
-  const totalAmount = rows.reduce((s, r) => s + (r.amount || 0), 0);
+  const totalAmount = rows.reduce((s, r) => s + (r.amount_float ?? r.amount ?? 0), 0);
 
   return (
     <div data-testid="commission-detail-page">
@@ -72,7 +72,7 @@ export default function CommissionDetailPage() {
         </div>
         <div className="rounded-lg bg-black/40 border border-yellow-500/20 p-2.5 text-center">
           <div className="text-[10px] text-yellow-400/80 tracking-wide">Sum shown</div>
-          <div className="text-lg font-semibold text-yellow-300 tabular-nums">{formatINR(totalAmount)}</div>
+          <div className="text-lg font-semibold text-yellow-300 tabular-nums">₹{totalAmount.toFixed(2)}</div>
         </div>
       </div>
 
@@ -101,7 +101,7 @@ export default function CommissionDetailPage() {
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-sm font-semibold text-yellow-300 tabular-nums">+{formatINR(r.amount)}</div>
+                  <div className="text-sm font-semibold text-yellow-300 tabular-nums">+₹{Number(r.amount_float ?? r.amount ?? 0).toFixed(2)}</div>
                   <div className="text-[10px] text-slate-500">{r.credited ? "credited" : "pending"}</div>
                 </div>
               </div>

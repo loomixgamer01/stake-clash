@@ -17,7 +17,7 @@ export default function RebateRatioPage() {
   };
 
   return (
-    <div data-testid="rebate-ratio-page">
+    <div data-testid="rebate-ratio-page" className="pb-24">
       <Link to="/promotions" className="inline-flex items-center gap-1.5 text-xs text-slate-400 mb-3">
         <ArrowLeft className="w-3.5 h-3.5" /> Back to Agency
       </Link>

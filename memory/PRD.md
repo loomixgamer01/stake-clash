@@ -600,3 +600,16 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - P1: Txid front-running mitigation (per-user unique deposit amounts or per-user addresses).
 - P1: Refactor server.py (~5.9k lines) into routers.
 - P1: SEO site, Agent role w/ salary + team chat. P2: mirror domains. P3: Razorpay.
+
+## Iteration 24 — Profitable referral program (Jun 2026)
+- User TRC-20 wallet TA1xLTz9YYcpDKgoZiCBZ81n6VPyPzLF3C set on channel "USDT TRC-20" (preview DB; re-add in production admin). BEP-20 address pending from user.
+- Commission now revenue share on expected house edge: amount = wager × game edge × share (L1 30 / L2 10 / L3 5, cap 50% total). Edges: quickplay 1-rtp, aviator/mines 0.03, plinko 1-table RTP, lottery per-pick exact.
+- Invite milestones for VALID friends (deposit_total ≥ ₹300 AND edge_generated ≥ ₹250): 1→₹30, 3→₹100, 10→₹400, 30→₹1300, 100→₹4800, turnover-locked, paid once. Safety validator: cumulative reward/friend ≤ 50% of house net edge from min valid friend.
+- Withdrawals require deposit_total ≥ ₹300; every deposit adds 1× turnover (crypto bonus too). deposit_total backfilled on startup.
+- Fixed: admin approval of USDT manual payment now converts USDT→coins.
+- Admin › Settings › Referral program panel (GET/PUT /api/admin/referral-program). User endpoints: /promotions/program, /promotions/rebate-ratios, /promotions/invitation-rules. UI: InviteMilestones card on /promotions.
+- Hosting: Emergent Starter tier scales to zero (stops lottery engine + pollers) → need Grow tier or above.
+- Test report: /app/test_reports/iteration_24.json (backend 24/25 → fixed milestone 500; frontend 100%).
+
+## Open economics risk (tell user)
+- Signup ₹1000 (2× turnover) + 50% first-deposit bonus (1×) still cost far more than expected house edge on low-edge games. Recommend lowering starter or edge-weighted turnover.

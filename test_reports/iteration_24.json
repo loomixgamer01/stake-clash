@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 24 tested the revenue-share referral program, valid-referral milestones, the ₹300 recharge requirement before withdrawal, the USDT admin-approve fix and the related UI at 390x844. Backend: 24 of 25 pytest cases pass. A 3-level chain A→B→C→D gives the correct L1 30% / L2 10% / L3 5% ledger entries for every game: coinflip/dice/numberguess 0.02, aviator 0.03, mines 0.03, plinko ~0.0101, color red/green 0.20, violet 0.10, big/small 0.02, digit 0.10, and number game 0.10. edge_generated goes up by wager×edge. A friend becomes a valid referral whether the deposit or the bets come first. The ₹30 milestone is paid exactly once with +30 coins, +30 turnover, a 'referral_milestone' notification and referral_milestones_paid=[1]. The program, rebate-ratio and invitation-rules endpoints return correct data. The admin referral-program endpoint rejects unsafe configs with 400 and saves safe ones. Withdraw submit is blocked with 'Make at least ₹300 in total recharges…', and limits.deposit and wager.unlocked behave correctly. INR approval adds the amount to deposit_total and to turnover. Admin approval of a 10 USDT TRC-20 payment credits 847 coins (830 + 17) and sets deposit_total to 830. The one failure: a milestone missing the 'reward' key returns 500 (KeyError). Frontend: all requested screens and data-testids render and work, including /promotions Invite bonus card, rebate and rules pages, Account and Activity text, commission labels, withdraw banners, and the admin Referral program panel (unsafe-save error toast, add/delete milestone, safe-save success toast).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/admin/referral-program", "issue": "A milestone without 'reward' or 'friends' (e.g. [{\"friends\":1}]) returns 500 KeyError: 'reward' from _validate_referral_program. The Pydantic model ReferralProgramIn.milestones is List[Dict[Literal['friends','reward'], int]], so missing keys get through. Use a proper Milestone BaseModel(friends: int >= 1, reward: int >= 0)."},
+      {"endpoint": "POST /api/payments/manual/submit (USDT)", "issue": "amount is stored as int(payload.amount), so a 10.5 USDT recharge is recorded and credited as 10 USDT. _credit_approved_usdt also does int(payment.amount). Not a regression, but fractional USDT deposits are under-credited."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CommissionDetailPage", "issue": "Each entry shows +₹{amount}, which is int(amount_float), so small bets show '+₹0' and 'Sum shown ₹0' even though the real accrual is e.g. ₹0.60. The daily credit correctly sums amount_float. Show amount_float with 2 decimals.", "selector": "/promotions/commission rows", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > Settings Referral program", "issues": ["A new blank milestone row (from rp-ms-add) is sent as friends=0/reward=0 and the server rejects it with 'Milestones must have increasing friend counts…'. This is correct server-side, but the UI could drop blank rows or validate before sending.", "Panels above it (email/support) load asynchronously and shift the layout, so a quick first click can miss its target. The first automated run missed an add/delete click; it worked once the layout settled."]},
+      {"screen": "/promotions/rebate (mobile)", "issues": ["The floating support FAB (bottom-right) overlaps the end of the 'Auto-credit' note text."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter24_referral_program.py", "/app/test_reports/pytest/iter24.xml"],
+  "action_items": [
+    "Replace Dict[Literal[...], int] milestones in ReferralProgramIn with a typed Milestone model, so malformed milestones return 422 instead of 500",
+    "(Optional) Show amount_float with 2 decimals in the commission detail list and sum",
+    "(Optional) Drop blank milestone rows in ReferralProgramAdmin before saving"
+  ],
+  "critical_code_review_comments": [
+    "_check_valid_referral increments valid_referrals_count even when the referrer is the root manager (000000009) or a bot. No payout happens, so this is harmless.",
+    "_credit_recharge_approval USDT branch: if _credit_approved_usdt returns early (e.g. a race with the TronGrid poller already approving), the admin endpoint still returns ok and overwrites the reviewer fields. Minor.",
+    "The legacy _award_qualified_referral (+1 spin on the first ₹ deposit at or above QUALIFIED_DEPOSIT_MIN) still runs alongside the new milestones. This is extra referral cost not covered by _validate_referral_program's safety budget. Small (spins), but worth noting for the margin goal.",
+    "Safety math checked: budget = 250 × (1 − 0.45) × 0.5 = ₹68.75 per valid friend. Defaults peak at ₹66.3 per friend at 100 friends, so they are within budget.",
+    "server.py is over 6000 lines and should be split into modules (referral/payments/games)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter24_referral_program.py"],
+  "success_rate": {"backend": "96% (24/25)", "frontend": "100% of requested flows"},
+  "test_credentials": "admin@coinclash.io/admin123 (admin), fresh TEST_* users registered and deleted",
+  "seed_data_creation": "None left behind. Test users, ledger entries, notifications and manual payments created by the suite were deleted in teardown. The referral program was restored to defaults (verified in DB). The USDT TRC-20 channel address TA1xLTz9YYcpDKgoZiCBZ81n6VPyPzLF3C was not touched. One pre-existing pending admin payment (₹10000, 2026-06-25) was not created by this run and was left as is.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest /app/backend/tests/test_iter24_referral_program.py. It uses pymongo directly (reads MONGO_URL/DB_NAME from backend/.env) to inspect edge_generated, deposit_total, commission_ledger and notifications (these use the recipient_id field), and to top up coins for speed. Lottery bets retry when the period is locked. Admin UI: on mobile, go to /admin and use dispatch_event('click') on admin-nav-settings, because the sidebar is off-screen and the #settings hash is not honoured after a login redirect."
+}

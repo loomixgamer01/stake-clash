@@ -19,7 +19,7 @@ export default function ReferralProgramAdmin() {
       const body = {
         ...cfg,
         rev_share_pct: Object.fromEntries(Object.entries(cfg.rev_share_pct).map(([k, v]) => [k, Number(v) || 0])),
-        milestones: cfg.milestones.map((m) => ({ friends: Number(m.friends) || 0, reward: Number(m.reward) || 0 })),
+        milestones: cfg.milestones.map((m) => ({ friends: Number(m.friends) || 0, reward: Number(m.reward) || 0 })).filter((m) => m.friends > 0),
         valid_min_deposit: Number(cfg.valid_min_deposit) || 0,
         valid_min_edge: Number(cfg.valid_min_edge) || 1,
         withdraw_min_deposit: Number(cfg.withdraw_min_deposit) || 0,

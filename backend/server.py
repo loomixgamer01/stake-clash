@@ -2890,9 +2890,14 @@ async def promotions_invitation_rules(user=Depends(get_current_user)):
     }
 
 
+class MilestoneIn(BaseModel):
+    friends: int = Field(ge=1)
+    reward: int = Field(ge=0)
+
+
 class ReferralProgramIn(BaseModel):
     rev_share_pct: Dict[Literal["1", "2", "3"], float]
-    milestones: List[Dict[Literal["friends", "reward"], int]]
+    milestones: List[MilestoneIn]
     valid_min_deposit: int = Field(ge=0)
     valid_min_edge: int = Field(ge=1)
     withdraw_min_deposit: int = Field(ge=0)
