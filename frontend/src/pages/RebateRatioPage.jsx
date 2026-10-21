@@ -51,12 +51,15 @@ export default function RebateRatioPage() {
 
       {/* Example */}
       <div className="mt-4 card-surface rounded-xl p-4">
-        <div className="text-xs tracking-wide text-slate-400 font-semibold mb-2">Example</div>
-        <p className="text-sm text-slate-300 leading-relaxed">
-          If your L1 friend wagers <b className="text-yellow-300">₹10,000</b>, you earn <b className="text-emerald-300">₹60</b> (0.6%).
-          If that friend refers someone who wagers <b className="text-yellow-300">₹10,000</b> (your L2), you earn <b className="text-sky-300">₹20</b> (0.2%).
-          Their L1 referrals become your L3 — you still earn <b className="text-violet-300">₹8</b> (0.08%).
-        </p>
+        <div className="text-xs tracking-wide text-slate-400 font-semibold mb-2">Your L1 friend bets ₹10,000 on…</div>
+        <div className="space-y-1.5" data-testid="rebate-examples">
+          {(data.examples || []).map((ex) => (
+            <div key={ex.game} className="flex items-center justify-between text-sm">
+              <span className="text-slate-300">{ex.game} <span className="text-[11px] text-slate-500">· edge {ex.edge_pct}%</span></span>
+              <b className="text-emerald-300 tabular-nums">you earn ₹{ex.you_earn.toLocaleString("en-IN")}</b>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

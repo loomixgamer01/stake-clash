@@ -507,6 +507,12 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         </div>
       )}
 
+      {limits.deposit && !limits.deposit.met && (
+        <div className="p-4 rounded-lg border border-yellow-500/30 bg-yellow-500/10 text-yellow-200 text-xs" data-testid="deposit-lock-banner">
+          <b>Recharge required:</b> make at least ₹{limits.deposit.required.toLocaleString()} in total recharges before your first withdrawal
+          (so far ₹{limits.deposit.total.toLocaleString()}).
+        </div>
+      )}
       <WagerLockBanner wager={limits.wager} />
       <div>
         <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (₹)</label>
@@ -779,7 +785,7 @@ function WagerLockBanner({ wager }) {
           </div>
           <div className="text-[11px] opacity-90">
             Wager <b>₹{remaining.toLocaleString()}</b> more on lottery/dice/flip to unlock withdrawals.
-            Signup bonus must be wagered <b>2×</b> before any payout.
+            Signup bonus must be wagered <b>2×</b>, and every recharge and bonus <b>1×</b>, before any payout.
           </div>
         </>
       )}

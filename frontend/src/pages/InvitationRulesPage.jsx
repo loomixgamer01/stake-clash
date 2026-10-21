@@ -61,7 +61,7 @@ export default function InvitationRulesPage() {
       <div className="rounded-xl border border-white/5 bg-black/30 p-3 mt-3">
         <div className="text-xs tracking-wide text-yellow-400 font-semibold mb-1">Note</div>
         <p className="text-sm text-slate-400 leading-relaxed">
-          Rewards are calculated on total wager (not profit). Even if your friend loses, you still earn commission on every bet they place.
+          Commission is a share of the house edge on every bet — you earn whether your friend wins or loses.
         </p>
       </div>
     </div>

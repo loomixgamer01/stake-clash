@@ -1,3 +1,4 @@
+import ReferralProgramAdmin from "../components/ReferralProgramAdmin";
 import { useEffect, useState } from "react";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -286,6 +287,7 @@ export default function Admin() {
         <div className="space-y-6">
           <EmailSettingsAdmin />
           <SupportConfigAdmin />
+          <ReferralProgramAdmin />
           <ManagerCommissionAdmin />
         </div>
       )}

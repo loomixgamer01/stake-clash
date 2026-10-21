@@ -6,9 +6,9 @@ import { ArrowLeft, ScrollText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 const LEVEL_META = {
-  1: { label: "L1 · 0.6%", color: "text-emerald-300", bg: "bg-emerald-500/10", border: "border-emerald-500/30" },
-  2: { label: "L2 · 0.2%", color: "text-sky-300", bg: "bg-sky-500/10", border: "border-sky-500/30" },
-  3: { label: "L3 · 0.08%", color: "text-violet-300", bg: "bg-violet-500/10", border: "border-violet-500/30" },
+  1: { label: "L1 · Direct", color: "text-emerald-300", bg: "bg-emerald-500/10", border: "border-emerald-500/30" },
+  2: { label: "L2 · Sub", color: "text-sky-300", bg: "bg-sky-500/10", border: "border-sky-500/30" },
+  3: { label: "L3 · Tail", color: "text-violet-300", bg: "bg-violet-500/10", border: "border-violet-500/30" },
 };
 
 const PAGE_SIZE = 30;

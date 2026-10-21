@@ -127,7 +127,7 @@ export default function Account() {
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
-        <div className="text-[11px] text-slate-500 mt-2">Earn 0.6% / 0.2% / 0.08% on every bet in your team.</div>
+        <div className="text-[11px] text-slate-500 mt-2">Earn 30% / 10% / 5% of house profit on every bet in your team.</div>
       </div>
 
       {/* Telegram username — for agents / top referrers so admin can reach you */}
