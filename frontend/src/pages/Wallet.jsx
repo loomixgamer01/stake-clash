@@ -8,6 +8,7 @@ import {
   Lock, Bitcoin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 
 const STAKE_INPUT_CLASS = "w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500";
@@ -161,7 +162,7 @@ function ChannelGrid({ channels, onPick, currency }) {
           <div className="flex items-start justify-between mb-3">
             {typeIcon[c.type] || typeIcon.manual_upi}
             <span className="text-[10px] uppercase tracking-widest font-mono text-slate-500 px-2 py-1 rounded-full border border-white/10">
-              {c.type === "manual_usdt" ? "USDT · TRC-20" : c.type.replace("_", " ")}
+              {c.type === "manual_usdt" ? `USDT · ${c.usdt_network || "TRC-20"}` : c.type.replace("_", " ")}
             </span>
           </div>
           <h3 className="font-heading text-xl font-black">{c.name}</h3>
@@ -185,6 +186,8 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const isUsdt = channel.type === "manual_usdt";
+  const network = channel.usdt_network || "TRC-20";
+  const isBep = isUsdt && network === "BEP-20";
   const sym = isUsdt ? "$" : "₹";
   const idLabel = isUsdt ? "USDT address" : "UPI ID";
   const idValue = isUsdt ? channel.usdt_address : channel.upi_id;
@@ -244,7 +247,11 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
         <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
         <h2 className="font-heading text-3xl font-black mt-1">{channel.name}</h2>
 
-        {channel.qr_image_url ? (
+        {isUsdt && channel.usdt_address && !channel.qr_image_url ? (
+          <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3" data-testid="usdt-qr">
+            <div className="bg-white rounded-2xl p-3"><QRCodeSVG value={channel.usdt_address} size={208} /></div>
+          </div>
+        ) : channel.qr_image_url ? (
           <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3">
             <img
               src={channel.qr_image_url}
@@ -261,7 +268,7 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
 
         {idValue && (
           <div className="clay-gold p-5 mb-4" data-testid="upi-clay-card">
-            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 mb-2">{idLabel}{isUsdt && <span className="ml-2 text-[9px] text-emerald-300">{channel.usdt_network || "TRC-20"}</span>}</div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/80 mb-2">{idLabel}{isUsdt && <span className="ml-2 text-[9px] text-emerald-300" data-testid="usdt-network-badge">{network}</span>}</div>
             <div className="flex items-center justify-between gap-3">
               <span className="font-heading text-yellow-200 text-lg font-bold break-all">{idValue}</span>
               <button onClick={copyId} data-testid="copy-upi"
@@ -279,6 +286,13 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
           </div>
         )}
 
+        {isUsdt && (
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 mb-4 text-xs text-amber-100/90 leading-relaxed" data-testid="usdt-network-warning">
+            Send only <b>USDT</b> on the <b>{isBep ? "BNB Smart Chain (BEP-20)" : "Tron (TRC-20)"}</b> network to this address.
+            Other tokens or networks will be lost. Credited automatically after {isBep ? "15 block confirmations" : "network confirmation"}.
+          </div>
+        )}
+
         {channel.instructions && (
           <div className="clay-chip p-4">
             <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
@@ -293,7 +307,7 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
         <h3 className="font-heading text-xl font-black">Submit your payment</h3>
 
         <div>
-          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount (₹)</label>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount ({isUsdt ? "USDT" : "₹"})</label>
           <input
             type="number"
             min={channel.min_amount}
@@ -306,27 +320,27 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
           <div className="flex flex-wrap gap-2 mt-2">
             {(channel.fixed_amounts || []).map((amt) => (
               <button key={amt} type="button" onClick={() => setAmount(amt)} className="text-xs font-mono px-3 py-1.5 rounded border border-white/10 text-slate-300 hover:bg-white/5">
-                ₹{amt.toLocaleString()}
+                {sym}{amt.toLocaleString()}
               </button>
             ))}
           </div>
           <div className="text-[10px] text-slate-500 font-mono mt-2">
-            min ₹{channel.min_amount.toLocaleString()} · max ₹{channel.max_amount.toLocaleString()}
+            min {sym}{channel.min_amount.toLocaleString()} · max {sym}{channel.max_amount.toLocaleString()}
           </div>
         </div>
 
         <div>
-          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">UTR / Transaction ID</label>
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">{isUsdt ? "Transaction hash (txid)" : "UTR / Transaction ID"}</label>
           <input
             type="text"
             value={utr}
-            onChange={(e) => setUtr(e.target.value.toUpperCase())}
-            placeholder="e.g. 123456789012"
+            onChange={(e) => setUtr(isUsdt ? e.target.value.trim() : e.target.value.toUpperCase())}
+            placeholder={isBep ? "0x… (66 characters)" : isUsdt ? "64-character Tron txid" : "e.g. 123456789012"}
             data-testid="manual-utr"
             className={`mt-2 ${STAKE_INPUT_CLASS}`}
           />
           <div className="text-[10px] text-slate-500 font-mono mt-1">
-            From your payment app — required for verification.
+            {isUsdt ? "Copy it from your wallet's transaction details after sending." : "From your payment app — required for verification."}
           </div>
         </div>
 
@@ -357,10 +371,10 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
         <button type="submit" disabled={busy} data-testid="manual-submit"
                 className="btn-gold w-full py-3 rounded-md text-sm inline-flex items-center justify-center gap-2">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-          Submit ₹{Number(amount).toLocaleString()} request
+          Submit {sym}{Number(amount).toLocaleString()} request
         </button>
         <p className="text-[10px] text-slate-500 font-mono text-center">
-          Coins credit after admin verifies your UTR — usually within 5 minutes.
+          {isUsdt ? "We verify your txid on-chain and credit automatically — usually within a few minutes." : "Coins credit after admin verifies your UTR — usually within 5 minutes."}
         </p>
       </form>
     </div>

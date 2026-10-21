@@ -188,6 +188,7 @@ export default function Account() {
       <SectionTitle>Help & legal</SectionTitle>
       <div className="space-y-2.5">
         <Row to="/how-to-play" icon={BookOpen} label="How to play" hint="Rules for every game" testid="account-row-howto" />
+        <Row to="/fairness" icon={ShieldCheck} label="Fairness & odds" hint="Published RTP for every game" testid="account-row-fairness" />
         <Row to="/terms" icon={FileText} label="Terms & conditions" hint="18+ only · please read before play" testid="account-row-terms" />
         <Row to="/privacy" icon={ShieldCheck} label="Privacy policy" hint="How we use your data" testid="account-row-privacy" />
         <Row to="/help" icon={Mail} label="Support" hint="Reach our team" testid="account-row-support" />

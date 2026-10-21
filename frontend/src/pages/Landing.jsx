@@ -134,7 +134,7 @@ function Hero() {
               <Feature icon={<Palette className="w-5 h-5" />} title="Color prediction · 30s rounds" desc="Pick Red, Green or Violet. 2× to 4.5× payouts every 30 seconds." />
               <Feature icon={<Hash className="w-5 h-5" />} title="Lucky number · 15s rounds" desc="0-9 number lottery. Up to 9× payout on a single digit." />
               <Feature icon={<Swords className="w-5 h-5" />} title="1v1 number challenge" desc="Challenge any player to a head-to-head number guess. Winner takes 2× the pot." />
-              <Feature icon={<Sparkles className="w-5 h-5" />} title="USDT TRC-20 + UPI" desc="Instant deposits. 2% bonus on every crypto top-up." />
+              <Feature icon={<Sparkles className="w-5 h-5" />} title="USDT (TRC-20 / BEP-20) + UPI" desc="Instant deposits. 2% bonus on every crypto top-up." />
             </div>
           </div>
         </div>
@@ -164,7 +164,7 @@ function Feature({ icon, title, desc }) {
 }
 
 /* ────────────────────────────────────────────────────────────
-   LIVE TICKER (real wins + fake bots, capped at 500)
+   LIVE TICKER (real recent wins only)
    ──────────────────────────────────────────────────────────── */
 function LiveTicker() {
   const [wins, setWins] = useState([]);
@@ -217,7 +217,7 @@ function LiveTicker() {
 function HowItWorks() {
   const steps = [
     { icon: <Users className="w-6 h-6" />, t: "Sign up free", d: "Register with email — get ₹1,000 instant signup bonus. No KYC for play." },
-    { icon: <Wallet className="w-6 h-6" />, t: "Recharge in seconds", d: "UPI, USDT TRC-20 or NOWPayments. First deposit gets 50% bonus up to ₹500." },
+    { icon: <Wallet className="w-6 h-6" />, t: "Recharge in seconds", d: "UPI, USDT (TRC-20 / BEP-20) or NOWPayments. First deposit gets 50% bonus up to ₹500." },
     { icon: <Dices className="w-6 h-6" />, t: "Play. Win. Withdraw", d: "Wager on any game. Winnings credit instantly. Withdraw to UPI / USDT in under 5 min." },
   ];
   return (
@@ -420,7 +420,7 @@ function FaqBlock() {
   const faqs = [
     { q: "Is Loomix legal in India?",          a: "Skill-based games like color prediction and number lottery operate under Indian gaming laws. We restrict access in states where these games are explicitly prohibited (Andhra Pradesh, Telangana, Odisha, Assam, Nagaland, Sikkim). 18+ only." },
     { q: "How fast are withdrawals?",             a: "UPI withdrawals settle in under 5 minutes during banking hours. USDT TRC-20 withdrawals are processed within 15 minutes 24/7. Manual review may apply on first withdrawal." },
-    { q: "What's the minimum deposit?",           a: "₹100 via UPI. $5 USDT (TRC-20). Crypto deposits get an automatic 2% bonus." },
+    { q: "What's the minimum deposit?",           a: "₹100 via UPI. $5 USDT (TRC-20 or BEP-20). Crypto deposits get an automatic 2% bonus." },
     { q: "Are games fair?",                       a: "All game results use cryptographically secure random number generation. Period IDs and results are public — anyone can verify outcomes from our /history page." },
     { q: "How does the 3-level referral work?",   a: "L1 = direct invites (10%). L2 = your friends' invites (5%). L3 = their friends' invites (2%). Commission is paid every time anyone in your network places a bet — forever." },
     { q: "Is my money safe?",                     a: "Funds are held in segregated wallets. All sensitive data is bcrypt-hashed. Logins are rate-limited (5 attempts → 15-min cooldown). 24/7 fraud monitoring." },

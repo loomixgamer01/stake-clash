@@ -219,8 +219,8 @@ export default function SpinWheel({ onClose }) {
         <ul className="px-4 pb-3 pt-1 text-[11px] text-slate-400 space-y-1 list-disc marker:text-yellow-400/60">
           <li>You get <b className="text-yellow-300">1 free spin</b> every day at 00:00 IST.</li>
           <li>Extra <b className="text-emerald-300">bonus spins</b> stack when your friends recharge ₹{status.qualified_deposit_min}+.</li>
-          <li>Standard prizes: <b>₹5 – ₹100</b>. Big prizes: <b>₹200 – ₹5,000</b>.</li>
-          <li>The <b className="text-yellow-300">₹500 jackpot slot</b> unlocks after {status.jackpot_threshold} qualified referrals.</li>
+          <li data-testid="spin-odds">Odds: <b>₹1–₹15</b> {(100 - (status.odds?.near_pct ?? 2) - (status.odds?.jackpot_pct ?? 0)).toFixed(0)}% · <b>₹490–₹498</b> {status.odds?.near_pct ?? 2}% · <b>₹500</b> {status.odds?.jackpot_pct ?? 0}%.</li>
+          <li>The <b className="text-yellow-300">₹500 jackpot slot</b> unlocks after {status.jackpot_threshold} qualified referrals (1% chance once unlocked).</li>
           <li>All prizes are credited instantly to your wallet.</li>
         </ul>
       </details>

@@ -34,6 +34,7 @@ import Account from "@/pages/Account";
 import BankAccounts from "@/pages/BankAccounts";
 import Security from "@/pages/Security";
 import Terms from "@/pages/Terms";
+import Fairness from "@/pages/Fairness";
 import Privacy from "@/pages/Privacy";
 import HowToPlay from "@/pages/HowToPlay";
 import ForgotPassword from "@/pages/ForgotPassword";
@@ -103,6 +104,7 @@ export default function App() {
               <Route path="/account/bank" element={<Protected><BankAccounts /></Protected>} />
               <Route path="/account/security" element={<Protected><Security /></Protected>} />
               <Route path="/terms" element={<Protected><Terms /></Protected>} />
+              <Route path="/fairness" element={<Protected><Fairness /></Protected>} />
               <Route path="/privacy" element={<Protected><Privacy /></Protected>} />
               <Route path="/how-to-play" element={<Protected><HowToPlay /></Protected>} />
               <Route path="/help" element={<Protected><Help /></Protected>} />

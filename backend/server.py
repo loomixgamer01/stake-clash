@@ -22,7 +22,7 @@ from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depend
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field, EmailStr, field_validator
+from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator
 
 from emergentintegrations.payments.stripe.checkout import (
     StripeCheckout,
@@ -49,6 +49,8 @@ COIN_PACKS = {
 }
 CURRENCY = "inr"
 DEFAULT_RTP = 0.98
+_rng = secrets.SystemRandom()
+AVIATOR_HOUSE_EDGE = 0.03
 BOT_USERNAME = "house"
 BOT_EMAIL = "house@coinclash.io"
 
@@ -134,94 +136,6 @@ async def set_rtp(value: float) -> float:
     return value
 
 
-# ---------------------------------------------------------------------------
-# Per-game configuration (bias / win probability sliders)
-# ---------------------------------------------------------------------------
-# Lower bias = house edge (less player wins), higher bias = player-friendly.
-# 0.50 means roughly neutral, 0.30 = aggressive house edge, 0.80 = generous.
-DEFAULT_GAME_CONFIG: dict = {
-    # Probability that the engine "honors" the players' picks (0..1) — lower = more often the secret lands away from majority bets
-    "color": {"player_bias": 0.32, "high_winner_penalty": 0.85},
-    "number": {"player_bias": 0.18, "high_winner_penalty": 0.90},
-    # Quick play games (coin flip, number guess vs bot)
-    "coinflip": {"player_bias": 0.40, "high_winner_penalty": 0.85},
-    "numberguess": {"player_bias": 0.42, "high_winner_penalty": 0.85},
-}
-
-
-async def get_game_config(game: str = None) -> dict:
-    """Return per-game configuration. If `game` is provided, only that game's config."""
-    doc = await db.settings.find_one({"_id": "game_config"})
-    cfg = dict(DEFAULT_GAME_CONFIG)
-    if doc and isinstance(doc.get("value"), dict):
-        for k, v in doc["value"].items():
-            if k in cfg and isinstance(v, dict):
-                cfg[k] = {**cfg[k], **v}
-    if game:
-        return cfg.get(game, {"player_bias": 0.35, "high_winner_penalty": 0.85})
-    return cfg
-
-
-async def set_game_config(payload: dict) -> dict:
-    cur = await get_game_config()
-    for game, vals in (payload or {}).items():
-        if game not in cur:
-            continue
-        for key in ("player_bias", "high_winner_penalty"):
-            if key in vals:
-                cur[game][key] = max(0.0, min(1.0, float(vals[key])))
-    await db.settings.update_one({"_id": "game_config"}, {"$set": {"value": cur}}, upsert=True)
-    return cur
-
-
-# ---------------------------------------------------------------------------
-# Bot inflation (fake online + fake recharge ticker) configuration
-# ---------------------------------------------------------------------------
-DEFAULT_BOT_INFLATION = {
-    "enabled": True,
-    "online_min": 80,
-    "online_max": 220,
-    "ticker_min_seconds": 35,
-    "ticker_max_seconds": 110,
-    "recharge_min": 200,
-    "recharge_max": 12000,
-}
-
-
-async def get_bot_inflation() -> dict:
-    doc = await db.settings.find_one({"_id": "bot_inflation"})
-    if not doc or "value" not in doc:
-        return dict(DEFAULT_BOT_INFLATION)
-    v = doc["value"]
-    out = dict(DEFAULT_BOT_INFLATION)
-    out.update({k: v[k] for k in DEFAULT_BOT_INFLATION if k in v})
-    return out
-
-
-async def set_bot_inflation(payload: dict) -> dict:
-    cur = await get_bot_inflation()
-    for k in DEFAULT_BOT_INFLATION:
-        if k in payload:
-            if k == "enabled":
-                cur[k] = bool(payload[k])
-            else:
-                cur[k] = int(payload[k])
-    await db.settings.update_one({"_id": "bot_inflation"}, {"$set": {"value": cur}}, upsert=True)
-    return cur
-
-
-def _pick_fake_amount(lo: int, hi: int) -> int:
-    """Pick a believable non-round recharge amount."""
-    base = random.randint(lo, hi)
-    # add small "non-round" noise
-    noise = random.choice([0, 7, 12, 23, 37, 49, 73, 93, 137, 217])
-    if random.random() < 0.6 and base + noise <= hi:
-        base += noise
-    return base
-
-
-def _pick_fake_username() -> str:
-    return random.choice(SIM_USERNAMES) + str(random.randint(10, 9999))
 
 
 async def get_stripe_key() -> str:
@@ -344,8 +258,7 @@ def _mask_house(username: str | None, seed: str | None = None) -> str | None:
     if not username:
         return username
     if str(username).lower() in ("house", "@house"):
-        h = abs(hash(seed or username)) % len(SIM_USERNAMES)
-        return f"{SIM_USERNAMES[h]}{(abs(hash((seed or '') + 'salt')) % 90) + 10}"
+        return "Loomix House"
     return username
 
 
@@ -564,13 +477,33 @@ class PaymentChannelIn(BaseModel):
     fixed_amounts: List[int] = Field(default_factory=lambda: [100, 500, 1000, 2000, 5000])
     gateway_config: Optional[dict] = None
     usdt_address: Optional[str] = Field(default=None, max_length=80)
-    usdt_network: Optional[str] = Field(default="TRC-20", max_length=20)
+    usdt_network: Literal["TRC-20", "BEP-20"] = "TRC-20"
+
+    @field_validator("usdt_address")
+    @classmethod
+    def _check_usdt_address(cls, v, info):
+        if not v:
+            return v
+        v = v.strip()
+        if not (re.fullmatch(r"T[1-9A-HJ-NP-Za-km-z]{33}", v) or re.fullmatch(r"0x[0-9a-fA-F]{40}", v)):
+            raise ValueError("USDT address must be a TRC-20 (T…) or BEP-20 (0x…) address")
+        return v
+
+    @model_validator(mode="after")
+    def _check_network_match(self):
+        if self.type == "manual_usdt":
+            if not self.usdt_address:
+                raise ValueError("USDT address is required for USDT channels")
+            is_bep = self.usdt_address.startswith("0x")
+            if is_bep != (self.usdt_network == "BEP-20"):
+                raise ValueError(f"Address doesn't match network {self.usdt_network}")
+        return self
 
 
 class ManualPaymentIn(BaseModel):
     channel_id: str
     amount: int = Field(ge=1, le=10000000)
-    utr: str = Field(min_length=4, max_length=64)
+    utr: str = Field(min_length=4, max_length=80)
     note: Optional[str] = Field(default=None, max_length=400)
     screenshot_url: Optional[str] = Field(default=None, max_length=2000)
 
@@ -605,24 +538,9 @@ class FirstDepositBonusIn(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Rigging (newcomer-wins-then-loses psychology)
+# Fair outcomes: every result comes from a CSPRNG, identical odds for every player.
+# House edge is only in the published payout tables (see /api/fairness).
 # ---------------------------------------------------------------------------
-def _rigged_win_probability(user: dict) -> float:
-    """Return probability that the user should win their current quickplay bet."""
-    bp = user.get("bets_played", 0)
-    tw = user.get("total_wagered", 0)
-    coins = user.get("coins", 0)
-    # Honeymoon — first 3 bets, lots of wins to hook them
-    if bp < 3:
-        return 0.78
-    # Warm-up — next bets, slight favor
-    if bp < 8:
-        return 0.55
-    # Greedy filter — once they've wagered a lot OR sitting on big balance, house starts winning
-    if tw > 5000 or coins > 5000:
-        return 0.28
-    # Normal house edge
-    return 0.42
 
 
 class CheckoutIn(BaseModel):
@@ -1148,7 +1066,7 @@ async def join_bet(bet_id: str, user=Depends(get_current_user)):
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
 
     opponent_choice = "tails" if doc["creator_choice"] == "heads" else "heads"
-    secret = random.choice(["heads", "tails"])
+    secret = _rng.choice(["heads", "tails"])
     bet_public, winner_id, payout, is_draw = await _settle_bet(doc, user, opponent_choice, secret)
 
     if is_draw:
@@ -1225,7 +1143,7 @@ async def pick_bet(bet_id: str, payload: PickIn, user=Depends(get_current_user))
     doc[field] = pick
 
     if doc.get("creator_choice") and doc.get("opponent_choice"):
-        secret = str(random.randint(1, 100))
+        secret = str(_rng.randint(1, 100))
         opponent = await db.users.find_one({"_id": ObjectId(doc["opponent_id"])})
         bet_public, winner_id, payout, is_draw = await _settle_bet(
             doc, opponent, doc["opponent_choice"], secret
@@ -1259,26 +1177,20 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
 
     bot = await get_bot_user()
 
-    # Rigged outcome
-    win_p = _rigged_win_probability(user)
-    should_win = random.random() < win_p
-
     if payload.game == "coinflip":
         c = payload.choice.lower()
         if c not in ("heads", "tails"):
             raise HTTPException(status_code=400, detail="Pick heads or tails")
         creator_choice = c
         opponent_choice = "tails" if c == "heads" else "heads"
-        secret = c if should_win else opponent_choice
+        secret = _rng.choice(["heads", "tails"])
     elif payload.game == "dice":
         c = payload.choice.lower()
         if c not in ("high", "low"):
             raise HTTPException(status_code=400, detail="Pick high (4-6) or low (1-3)")
         creator_choice = c
         opponent_choice = "low" if c == "high" else "high"
-        user_range = [4, 5, 6] if c == "high" else [1, 2, 3]
-        bot_range = [1, 2, 3] if c == "high" else [4, 5, 6]
-        secret = str(random.choice(user_range if should_win else bot_range))
+        secret = str(_rng.randint(1, 6))
     else:  # numberguess
         try:
             n = int(payload.choice)
@@ -1289,16 +1201,9 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
         creator_choice = str(n)
         bot_n = n
         while bot_n == n:
-            bot_n = random.randint(1, 100)
+            bot_n = _rng.randint(1, 100)
         opponent_choice = str(bot_n)
-        # Secret biased toward intended winner's pick
-        winner_pick = n if should_win else bot_n
-        loser_pick = bot_n if should_win else n
-        offset = random.randint(-4, 4)
-        secret_n = max(1, min(100, winner_pick + offset))
-        if abs(secret_n - winner_pick) >= abs(secret_n - loser_pick):
-            secret_n = winner_pick  # ensure intended winner is strictly closer
-        secret = str(secret_n)
+        secret = str(_rng.randint(1, 100))
 
     # Both stakes go into escrow
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
@@ -1369,27 +1274,18 @@ class PlinkoPlayIn(BaseModel):
 
 
 # --- Aviator ---------------------------------------------------------------
-def _pick_aviator_crash(win_p: float) -> float:
-    """Return a rigged crash multiplier. Higher win_p → higher expected crash."""
-    r = random.random()
-    if r < win_p:
-        # win zone — biased toward user's auto_cashout being crossed
-        # sample a comfortable multiplier between 1.5x and 20x
-        return round(1.20 + random.random() ** 0.6 * 8.0, 2)
-    else:
-        # lose zone — instant crash (1.00x-1.30x mostly)
-        return round(1.00 + random.random() ** 3 * 0.60, 2)
+def _pick_aviator_crash() -> float:
+    """Fair crash point: P(crash >= m) = (1 - edge) / m, same for every player."""
+    u = _rng.random()
+    crash = (1.0 - AVIATOR_HOUSE_EDGE) / (1.0 - u)
+    return max(1.0, min(1000.0, int(crash * 100) / 100))
 
 
 @api.post("/games/aviator/play")
 async def aviator_play(payload: AviatorPlayIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
         raise HTTPException(status_code=400, detail="Not enough coins")
-    win_p = _rigged_win_probability(user)
-    crash = _pick_aviator_crash(win_p)
-    # Force at least one intended-win landing above target during honeymoon
-    if user.get("bets_played", 0) < 3 and crash < payload.auto_cashout:
-        crash = round(payload.auto_cashout + 0.20 + random.random() * 1.5, 2)
+    crash = _pick_aviator_crash()
     won = crash >= payload.auto_cashout
     payout = int(round(payload.stake * payload.auto_cashout)) if won else 0
     net = payout - payload.stake
@@ -1428,11 +1324,8 @@ def _mines_multiplier(safe_picks: int, mines: int) -> float:
     return round(m * 0.97, 4)
 
 
-def _rigged_mine_positions(user: dict, mines: int) -> list[int]:
-    """During honeymoon, keep mines out of the first-clicked area."""
-    positions = list(range(BOARD))
-    random.shuffle(positions)
-    return sorted(positions[:mines])
+def _fair_mine_positions(mines: int) -> list[int]:
+    return sorted(_rng.sample(range(BOARD), mines))
 
 
 @api.post("/games/mines/start")
@@ -1441,7 +1334,7 @@ async def mines_start(payload: MinesStartIn, user=Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Not enough coins")
     # Debit stake up-front
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
-    mines_positions = _rigged_mine_positions(user, payload.mines)
+    mines_positions = _fair_mine_positions(payload.mines)
     doc = {
         "user_id": str(user["_id"]),
         "username": user["username"],
@@ -1451,8 +1344,6 @@ async def mines_start(payload: MinesStartIn, user=Depends(get_current_user)):
         "mines_positions": mines_positions,
         "revealed": [],
         "status": "active",
-        "win_p": _rigged_win_probability(user),
-        "bets_played_at_start": user.get("bets_played", 0),
         "created_at": datetime.now(timezone.utc),
     }
     res = await db.mines_sessions.insert_one(doc)
@@ -1479,18 +1370,6 @@ async def mines_reveal(payload: MinesRevealIn, user=Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Tile already revealed")
 
     is_mine = payload.index in s["mines_positions"]
-    # Honeymoon protection — first mine hit in first 3 games gets shifted
-    honeymoon = s.get("bets_played_at_start", 0) < 3 and len(s["revealed"]) < 3
-    if is_mine and honeymoon:
-        safe_options = [i for i in range(BOARD) if i not in s["mines_positions"] and i not in s["revealed"]]
-        if safe_options:
-            # move this mine to a random unrevealed non-mine slot elsewhere
-            new_mines = list(s["mines_positions"])
-            new_mines.remove(payload.index)
-            new_mines.append(random.choice(safe_options))
-            s["mines_positions"] = sorted(new_mines)
-            await db.mines_sessions.update_one({"_id": oid}, {"$set": {"mines_positions": s["mines_positions"]}})
-            is_mine = False
 
     if is_mine:
         await db.mines_sessions.update_one({"_id": oid}, {"$set": {
@@ -1570,36 +1449,10 @@ PLINKO_MULTIPLIERS: dict[tuple[int, str], list[float]] = {
 }
 
 
-def _plinko_pick_multiplier(rows: int, risk: str, win_p: float) -> tuple[int, float]:
-    """Real Plinko physics: simulate a `rows`-step random walk. Each step is
-    50/50 by default, gently tilted outward when the user is rigged to win
-    (honeymoon) or inward when rigged to lose.
-
-    - More rows → more possible slots → naturally more variance
-    - Higher risk → same slot spread but the MULTIPLIER table pays more at the edges
-    - Tilt scales with (win_p - 0.5): baseline win_p ~ 0.5 = fair Plinko (RTP ~99%);
-      honeymoon win_p ~ 0.78 = mild outward push (RTP briefly > 100%);
-      hostile win_p < 0.5 = mild inward push (RTP well below 100%).
-    """
+def _plinko_pick_multiplier(rows: int, risk: str) -> tuple[int, float]:
+    """Fair Plinko: `rows` independent 50/50 bounces from a CSPRNG."""
     table = PLINKO_MULTIPLIERS[(rows, risk)]
-    # tilt: per-step probability shift away from center. Capped so no step goes < 10% or > 90%.
-    # Baseline (win_p 0.5) → tilt 0, fair walk, house edge 1-3%.
-    # Honeymoon (win_p 0.78) → tilt 0.056, RTP briefly > 100% so first plays feel lucky.
-    # After honeymoon returns to fair walk — house edge kicks in naturally.
-    tilt = max(-0.10, min(0.10, (win_p - 0.5) * 0.20))
-    idx = 0
-    for step in range(rows):
-        center = step / 2.0  # midpoint of possible positions after `step` moves
-        if idx < center:
-            p_right = 0.5 - tilt  # left of center → go left (further out)
-        elif idx > center:
-            p_right = 0.5 + tilt  # right of center → go right (further out)
-        else:
-            p_right = 0.5
-        p_right = max(0.05, min(0.95, p_right))
-        if random.random() < p_right:
-            idx += 1
-    idx = max(0, min(len(table) - 1, idx))
+    idx = sum(_rng.randint(0, 1) for _ in range(rows))
     return idx, float(table[idx])
 
 
@@ -1624,8 +1477,7 @@ def _plinko_path(rows: int, target_slot: int) -> list[int]:
 async def plinko_play(payload: PlinkoPlayIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
         raise HTTPException(status_code=400, detail="Not enough coins")
-    win_p = _rigged_win_probability(user)
-    slot, mult = _plinko_pick_multiplier(payload.rows, payload.risk, win_p)
+    slot, mult = _plinko_pick_multiplier(payload.rows, payload.risk)
     path = _plinko_path(payload.rows, slot)
     payout = int(round(payload.stake * mult))
     net = payout - payload.stake
@@ -1661,6 +1513,37 @@ async def plinko_table(rows: int = 12, risk: str = "medium"):
     if (rows, risk) not in PLINKO_MULTIPLIERS:
         raise HTTPException(status_code=400, detail="Invalid rows or risk")
     return {"rows": rows, "risk": risk, "table": PLINKO_MULTIPLIERS[(rows, risk)]}
+
+
+@api.get("/fairness")
+async def fairness():
+    """Public, published odds & return-to-player for every game."""
+    from math import comb
+    rtp = await get_rtp()
+
+    def plinko_rtp(rows, risk):
+        t = PLINKO_MULTIPLIERS[(rows, risk)]
+        return sum(comb(rows, k) * t[k] for k in range(rows + 1)) / (2 ** rows)
+
+    pct = lambda x: round(x * 100, 2)  # noqa: E731
+    return {
+        "rng": "Python secrets.SystemRandom (OS cryptographic RNG). Same odds for every player; results never depend on who bets or how much.",
+        "games": [
+            {"game": "Coin Flip / Dice (High-Low) vs House", "win_chance_pct": 50, "payout": f"{2 * rtp:.2f}x", "rtp_pct": pct(rtp)},
+            {"game": "Number Guess vs House (closest wins, ties refunded)", "win_chance_pct": None, "payout": f"{2 * rtp:.2f}x", "rtp_pct": pct(rtp)},
+            {"game": "Color · Red / Green (digits 2,4,6,8 / 1,3,7,9)", "win_chance_pct": 40, "payout": f"{COLOR_PAYOUT['red']}x", "rtp_pct": pct(0.4 * COLOR_PAYOUT["red"])},
+            {"game": "Color · Violet (digits 0,5)", "win_chance_pct": 20, "payout": f"{COLOR_PAYOUT['violet']}x", "rtp_pct": pct(0.2 * COLOR_PAYOUT["violet"])},
+            {"game": "Color · Big / Small", "win_chance_pct": 50, "payout": f"{COLOR_PAYOUT['big']}x", "rtp_pct": pct(0.5 * COLOR_PAYOUT["big"])},
+            {"game": "Color / Number · Single digit", "win_chance_pct": 10, "payout": f"{DIGIT_PAYOUT}x", "rtp_pct": pct(0.1 * DIGIT_PAYOUT)},
+            {"game": "Aviator (any cash-out target)", "win_chance_pct": None, "payout": "target x", "rtp_pct": pct(1 - AVIATOR_HOUSE_EDGE)},
+            {"game": "Mines (any number of mines)", "win_chance_pct": None, "payout": "fair odds x 0.97", "rtp_pct": 97.0},
+            *[{"game": f"BeadFall / Plinko · {r} rows · {k}", "win_chance_pct": None, "payout": "table", "rtp_pct": pct(plinko_rtp(r, k))}
+              for (r, k) in PLINKO_MULTIPLIERS],
+        ],
+        "spin_wheel": {"jackpot_500_pct": SPIN_ODDS["jackpot"] * 100, "near_490_498_pct": SPIN_ODDS["near"] * 100,
+                       "small_1_15_pct": 100 - (SPIN_ODDS["jackpot"] + SPIN_ODDS["near"]) * 100,
+                       "note": f"₹500 segment only active after {JACKPOT_QUALIFIED_THRESHOLD} qualified referrals; otherwise that 1% lands on a small prize."},
+    }
 
 
 @api.get("/games/history")
@@ -1962,23 +1845,11 @@ async def sse_events(request: Request, user=Depends(get_current_user)):
 
 @api.get("/presence")
 async def get_presence(user=Depends(get_current_user)):
-    cfg = await get_bot_inflation()
     real_online = list(presence.items())
-    fake_count = 0
-    if cfg.get("enabled"):
-        # Use a soft sine-ish variation so the number doesn't snap
-        import math
-        import time as _t
-        t = _t.time() / 60.0  # minute-scale
-        base = (cfg["online_min"] + cfg["online_max"]) / 2
-        amp = (cfg["online_max"] - cfg["online_min"]) / 2
-        fake_count = int(round(base + amp * math.sin(t * 0.7) + random.randint(-3, 3)))
-        fake_count = max(cfg["online_min"], min(cfg["online_max"], fake_count))
     return {
         "online": [{"user_id": uid, "username": v["username"]} for uid, v in real_online],
         "real_count": len(real_online),
-        "fake_count": fake_count,
-        "total_count": len(real_online) + fake_count,
+        "total_count": len(real_online),
     }
 
 
@@ -2002,178 +1873,6 @@ async def admin_set_settings(payload: SettingsIn, user=Depends(get_admin_user)):
     rtp = await set_rtp(payload.rtp)
     return {"rtp": rtp}
 
-
-# --- per-game probability sliders ---
-@api.get("/admin/game-config")
-async def admin_get_game_config(admin=Depends(get_admin_user)):
-    return await get_game_config()
-
-
-@api.put("/admin/game-config")
-async def admin_set_game_config(payload: dict, admin=Depends(get_admin_user), request: Request = None):
-    cfg = await set_game_config(payload)
-    await _audit_log(admin, "game_config_update", {"payload": payload},
-                     ip=(request.client.host if request and request.client else None))
-    return cfg
-
-
-# --- live admin override for the current/upcoming countdown period ---
-@api.get("/admin/lottery/live")
-async def admin_lottery_live(admin=Depends(get_admin_user)):
-    """Per-active-period totals + per-digit house P/L projection.
-
-    Excludes bot bets from `real_*` aggregates so admins see only what real users
-    are wagering (bots aren't actually moving money — they're decoration).
-    """
-    out = []
-    now_utc = datetime.now(timezone.utc)
-    for game in LOTTERY_GAMES.keys():
-        p = await db.periods.find_one(
-            {"game": game, "status": {"$in": ["open", "locked"]}},
-            sort=[("created_at", -1)],
-        )
-        if not p:
-            continue
-        ends_at = _tzify(p["ends_at"])
-        seconds_left = max(0, int((ends_at - now_utc).total_seconds()))
-
-        cursor = db.lottery_bets.find({"period_id": p["period_id"]})
-        by_pick: dict = {}
-        total_stake = 0
-        bot_stake = 0
-        real_stake = 0
-        bot_bets = 0
-        real_bets = 0
-        # For per-digit P/L we only care about real-user bets (bots don't affect house)
-        real_bets_list = []
-        async for b in cursor:
-            pick = str(b["pick"])
-            stake = int(b.get("stake", 0))
-            entry = by_pick.setdefault(pick, {"count": 0, "stake": 0, "real_stake": 0})
-            entry["count"] += 1
-            entry["stake"] += stake
-            total_stake += stake
-            if b.get("is_bot"):
-                bot_stake += stake
-                bot_bets += 1
-            else:
-                real_stake += stake
-                real_bets += 1
-                entry["real_stake"] += stake
-                real_bets_list.append({"pick": pick, "stake": stake})
-
-        # Compute per-digit house P/L
-        outcomes = []
-        for digit in range(10):
-            payout = 0
-            for b in real_bets_list:
-                mult = _color_payout(b["pick"], digit) if game == "color" else _digit_payout(b["pick"], digit)
-                if mult > 0:
-                    payout += int(b["stake"] * mult)
-            # House P/L = total collected (real_stake) - total paid out
-            house_pl = real_stake - payout
-            color_name = "violet" if digit in (0, 5) else ("red" if digit in COLOR_RED else "green")
-            outcomes.append({
-                "digit": digit,
-                "color": color_name,
-                "size": "big" if digit >= 5 else "small",
-                "is_violet": digit in (0, 5),
-                "payout": payout,
-                "house_pl": house_pl,
-            })
-
-        ov = await db.period_overrides.find_one({"period_id": p["period_id"]})
-        out.append({
-            "period_id": p["period_id"],
-            "game": game,
-            "status": p["status"],
-            "ends_at": ends_at.isoformat(),
-            "lock_at": _tzify(p["lock_at"]).isoformat(),
-            "seconds_left": seconds_left,
-            "totals": {
-                "by_pick": by_pick,
-                "total_stake": total_stake,
-                "real_stake": real_stake,
-                "bot_stake": bot_stake,
-                "real_bets": real_bets,
-                "bot_bets": bot_bets,
-            },
-            "outcomes": outcomes,
-            "override_secret": ov.get("secret") if ov else None,
-        })
-    return {"items": out}
-
-
-# --- live admin override for the current/upcoming countdown period ---
-@api.get("/admin/lottery/upcoming")
-async def admin_lottery_upcoming(admin=Depends(get_admin_user)):
-    """Return the live period for each lottery game, with the current override (if any)."""
-    out = []
-    for game in LOTTERY_GAMES.keys():
-        p = await db.periods.find_one({"game": game, "status": {"$in": ["open", "locked"]}}, sort=[("created_at", -1)])
-        if not p:
-            continue
-        ov = await db.period_overrides.find_one({"period_id": p["period_id"]})
-        out.append({
-            "period_id": p["period_id"],
-            "game": game,
-            "status": p["status"],
-            "starts_at": p["starts_at"].isoformat() if isinstance(p.get("starts_at"), datetime) else p.get("starts_at"),
-            "lock_at": p["lock_at"].isoformat() if isinstance(p.get("lock_at"), datetime) else p.get("lock_at"),
-            "ends_at": p["ends_at"].isoformat() if isinstance(p.get("ends_at"), datetime) else p.get("ends_at"),
-            "total_bets": p.get("total_bets", 0),
-            "total_stake": p.get("total_stake", 0),
-            "override_secret": ov.get("secret") if ov else None,
-        })
-    return {"items": out}
-
-
-@api.post("/admin/lottery/override")
-async def admin_lottery_override(payload: dict, admin=Depends(get_admin_user), request: Request = None):
-    period_id = str(payload.get("period_id", "")).strip()
-    secret_raw = payload.get("secret")
-    if not period_id:
-        raise HTTPException(status_code=400, detail="period_id required")
-    if secret_raw is None or secret_raw == "":
-        # clear override
-        await db.period_overrides.delete_one({"period_id": period_id})
-        await _audit_log(admin, "lottery_override_clear", {"period_id": period_id},
-                         ip=(request.client.host if request and request.client else None))
-        return {"ok": True, "cleared": True}
-    try:
-        secret = int(secret_raw)
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="secret must be int 0-9")
-    if secret < 0 or secret > 9:
-        raise HTTPException(status_code=400, detail="secret must be 0-9")
-    p = await db.periods.find_one({"period_id": period_id})
-    if not p:
-        raise HTTPException(status_code=404, detail="period not found")
-    if p.get("status") == "settled":
-        raise HTTPException(status_code=400, detail="period already settled")
-    await db.period_overrides.update_one(
-        {"period_id": period_id},
-        {"$set": {"period_id": period_id, "secret": secret, "set_by": str(admin["_id"]),
-                  "created_at": datetime.now(timezone.utc)}},
-        upsert=True,
-    )
-    await _audit_log(admin, "lottery_override_set", {"period_id": period_id, "secret": secret},
-                     ip=(request.client.host if request and request.client else None))
-    return {"ok": True, "period_id": period_id, "secret": secret}
-
-
-# --- bot inflation (fake online count + recharge ticker) ---
-@api.get("/admin/bot-inflation")
-async def admin_get_bot_inflation(admin=Depends(get_admin_user)):
-    return await get_bot_inflation()
-
-
-@api.put("/admin/bot-inflation")
-async def admin_set_bot_inflation(payload: dict, admin=Depends(get_admin_user), request: Request = None):
-    cfg = await set_bot_inflation(payload)
-    await _audit_log(admin, "bot_inflation_update", {"payload": payload},
-                     ip=(request.client.host if request and request.client else None))
-    return cfg
 
 
 @api.put("/admin/stripe-key")
@@ -2305,8 +2004,8 @@ COLOR_PAYOUT = {
     "red": 2.0,
     "green": 2.0,
     "violet": 4.5,
-    "big": 2.0,
-    "small": 2.0,
+    "big": 1.96,
+    "small": 1.96,
     # digit 0-9 → 9x
 }
 DIGIT_PAYOUT = 9.0  # for any digit pick in either game
@@ -2428,125 +2127,9 @@ def _serialize_period(p: dict) -> dict:
     }
 
 
-# Believable simulated other players (defined earlier near _mask_house)
-COLOR_SIM_PICKS = ["red", "green", "violet", "big", "small"] + [str(i) for i in range(10)]
-
-
-async def _lottery_bot_bets(period: dict) -> None:
-    """House bot + simulated players seed the period with believable picks."""
-    bot = await get_bot_user()
-    game = period.get("game", "color")
-    n = random.randint(3, 7)
-    picks_pool = COLOR_SIM_PICKS if game == "color" else [str(i) for i in range(10)]
-    for _ in range(n):
-        pick = random.choice(picks_pool)
-        stake = random.choice([10, 20, 50, 100])
-        if bot.get("coins", 0) < stake:
-            return
-        await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -stake}})
-        sim_user = random.choice(SIM_USERNAMES)
-        await db.lottery_bets.insert_one({
-            "period_id": period["period_id"],
-            "game": game,
-            "user_id": str(bot["_id"]),
-            "username": sim_user,  # show fake name for realism
-            "pick": pick,
-            "stake": stake,
-            "settled": False,
-            "is_bot": True,
-            "created_at": datetime.now(timezone.utc),
-        })
-        await db.periods.update_one({"period_id": period["period_id"]},
-                                    {"$inc": {"total_bets": 1, "total_stake": stake}})
-        broadcast("lottery_bet_placed", {
-            "period_id": period["period_id"],
-            "game": game,
-            "pick": pick,
-            "stake": stake,
-            "username": sim_user,
-        })
-
-
 async def _pick_settle_secret(period: dict) -> int:
-    """Determine the period's secret, applying admin overrides and per-game player bias.
-
-    Order of precedence:
-      1. Manual admin override (settings.period_overrides[period_id])
-      2. Per-game player_bias: low bias = engine picks a secret that the *majority pool*
-         did NOT bet on (house wins), high bias = engine picks something close to majority
-    """
-    period_id = period["period_id"]
-    game = period.get("game", "color")
-
-    # 1. Admin override?
-    override = await db.period_overrides.find_one({"period_id": period_id})
-    if override and override.get("secret") is not None:
-        try:
-            return int(override["secret"])
-        except (TypeError, ValueError):
-            pass
-
-    # 2. Compute per-pick stake totals
-    bets = await db.lottery_bets.find({"period_id": period_id, "settled": False}).to_list(length=1000)
-    real_bets = [b for b in bets if not b.get("is_bot")]
-    if not real_bets:
-        return random.randint(0, 9)
-
-    cfg = await get_game_config(game)
-    player_bias = float(cfg.get("player_bias", 0.35))
-
-    # If random() < player_bias → players win (engine picks something a majority bet on)
-    # else → engine picks a secret that makes most players lose
-    digit_stakes = {d: 0 for d in range(10)}
-    for b in real_bets:
-        pick = str(b.get("pick", ""))
-        stake = int(b.get("stake", 0))
-        if game == "color":
-            if pick == "red":
-                for d in [1, 3, 5, 7, 9]:
-                    digit_stakes[d] += stake
-            elif pick == "green":
-                for d in [0, 2, 4, 6, 8]:
-                    digit_stakes[d] += stake
-            elif pick == "violet":
-                for d in [0, 5]:
-                    digit_stakes[d] += stake // 2 if 0 in [0, 5] else 0
-                digit_stakes[0] += stake
-                digit_stakes[5] += stake
-            elif pick == "big":
-                for d in range(5, 10):
-                    digit_stakes[d] += stake
-            elif pick == "small":
-                for d in range(0, 5):
-                    digit_stakes[d] += stake
-            elif pick.isdigit():
-                digit_stakes[int(pick)] += stake
-        else:
-            if pick.isdigit():
-                digit_stakes[int(pick)] += stake
-
-    # Bonus: when a high-winner has placed a bet, push us further toward "house wins"
-    high_winner_in_pool = False
-    user_ids = list({b["user_id"] for b in real_bets})
-    if user_ids:
-        try:
-            obj_ids = [ObjectId(u) for u in user_ids]
-            count = await db.users.count_documents({"_id": {"$in": obj_ids}, "high_winner_flag": True})
-            high_winner_in_pool = count > 0
-        except Exception:
-            pass
-    if high_winner_in_pool:
-        # Tighten bias further toward house when a flagged user is in the round
-        player_bias = max(0.0, player_bias - 0.18)
-
-    # Sort digits by total stake
-    sorted_digits = sorted(digit_stakes.items(), key=lambda x: x[1])
-    house_digits = [d for d, _ in sorted_digits[:3]]  # lowest 3 → house wins big
-    player_digits = [d for d, _ in sorted_digits[-3:]]  # top 3 → player wins big
-
-    if random.random() < player_bias:
-        return random.choice(player_digits)
-    return random.choice(house_digits)
+    """Uniform, unbiased 0-9 result from a CSPRNG — independent of bets placed."""
+    return _rng.randint(0, 9)
 
 
 async def _settle_period(period: dict) -> dict:
@@ -2616,7 +2199,6 @@ async def _period_engine_for(game: str):
             if period["status"] == "open" and now < lock_at:
                 seeded = await db.periods.find_one({"period_id": period["period_id"], "bot_seeded": True})
                 if not seeded:
-                    await _lottery_bot_bets(period)
                     await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"bot_seeded": True}})
                     broadcast("period_open", _serialize_period(period))
             if period["status"] == "open" and now >= lock_at:
@@ -3694,7 +3276,14 @@ async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_curre
         raise HTTPException(status_code=400,
                             detail=f"Amount must be between {channel.get('min_amount')} and {channel.get('max_amount')}")
     utr = payload.utr.strip()
-    existing = await db.manual_payments.find_one({"channel_id": str(channel["_id"]), "utr": utr})
+    network = (channel.get("usdt_network") or "TRC-20").upper() if channel.get("type") == "manual_usdt" else None
+    if network == "BEP-20":
+        utr = utr.lower()
+        if not re.fullmatch(r"0x[0-9a-f]{64}", utr):
+            raise HTTPException(status_code=400, detail="Enter a valid BEP-20 tx hash (0x + 64 hex characters)")
+    elif network == "TRC-20" and not re.fullmatch(r"[0-9a-fA-F]{64}", utr):
+        raise HTTPException(status_code=400, detail="Enter a valid TRC-20 txid (64 hex characters)")
+    existing = await db.manual_payments.find_one({"utr": {"$regex": f"^{re.escape(utr)}$", "$options": "i"}})
     if existing:
         raise HTTPException(status_code=400, detail="This UTR / txid has already been submitted")
 
@@ -3706,6 +3295,7 @@ async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_curre
         "channel_name": channel["name"],
         "amount": int(payload.amount),
         "currency": currency,
+        "network": network,
         "utr": utr,
         "note": payload.note,
         "screenshot_url": payload.screenshot_url,
@@ -4521,23 +4111,18 @@ SPIN_SEGMENTS = [
 ]
 
 
-def _choose_spin_segment(jackpot_unlocked: bool) -> int:
-    """
-    Return the index in SPIN_SEGMENTS the wheel lands on.
-    - Most spins: 'small' (₹1..₹15)
-    - Tiny chance: 'near' (₹490..₹498) — feels close to jackpot
-    - Only if jackpot_unlocked (3+ qualified referrals): rare chance of ₹500
-    """
-    small_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "small"]
-    near_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "near"]
-    jackpot_idx = [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == "jackpot"]
+SPIN_ODDS = {"jackpot": 0.01, "near": 0.02}  # rest = small; jackpot only once unlocked
 
-    r = random.random()
-    if jackpot_unlocked and r < 0.04:   # 4% jackpot once unlocked
-        return random.choice(jackpot_idx)
-    if r < 0.10:                        # ~10% land on a "near 500" prize (tease)
-        return random.choice(near_idx)
-    return random.choice(small_idx)
+
+def _choose_spin_segment(jackpot_unlocked: bool) -> int:
+    """Published odds: 1% ₹500 (unlocked only), 2% ₹490–498, otherwise ₹1–₹15."""
+    by_kind = {k: [i for i, s in enumerate(SPIN_SEGMENTS) if s["kind"] == k] for k in ("small", "near", "jackpot")}
+    r = _rng.random()
+    if r < SPIN_ODDS["jackpot"]:
+        return _rng.choice(by_kind["jackpot" if jackpot_unlocked else "small"])
+    if r < SPIN_ODDS["jackpot"] + SPIN_ODDS["near"]:
+        return _rng.choice(by_kind["near"])
+    return _rng.choice(by_kind["small"])
 
 
 async def _ensure_spin_state(user: dict) -> dict:
@@ -4567,6 +4152,8 @@ def _spin_status_payload(user: dict) -> dict:
         "jackpot_unlocked": qualified >= JACKPOT_QUALIFIED_THRESHOLD,
         "qualified_deposit_min": QUALIFIED_DEPOSIT_MIN,
         "segments": SPIN_SEGMENTS,
+        "odds": {"jackpot_pct": SPIN_ODDS["jackpot"] * 100 if qualified >= JACKPOT_QUALIFIED_THRESHOLD else 0,
+                 "near_pct": SPIN_ODDS["near"] * 100},
     }
 
 
@@ -5209,25 +4796,6 @@ async def admin_set_support_config(payload: SupportConfigIn, admin=Depends(get_a
 # ---------------------------------------------------------------------------
 # Live winners ticker (public · landing page marquee)
 # ---------------------------------------------------------------------------
-_FAKE_TICKER_WINS = [
-    {"user": "rohit_x92",   "amount_inr": 4500, "game": "Color · Green"},
-    {"user": "shreya.k",    "amount_inr": 2250, "game": "Number · 7"},
-    {"user": "alex_btc",    "amount_inr": 3960, "game": "Coin · Heads", "currency": "usdt", "amount_usdt": 48},
-    {"user": "priya.pop",   "amount_inr": 9800, "game": "Color · Violet 4.5×"},
-    {"user": "vk_18",       "amount_inr": 1600, "game": "Number · 3"},
-    {"user": "noobking",    "amount_inr": 3420, "game": "Color · Red"},
-    {"user": "luna_btc",    "amount_inr": 2640, "game": "Number · 9",   "currency": "usdt", "amount_usdt": 32},
-    {"user": "rk_007",      "amount_inr": 6200, "game": "Color · Green"},
-    {"user": "deep_singh",  "amount_inr": 4150, "game": "Number · 5"},
-    {"user": "asha_99",     "amount_inr": 2700, "game": "Color · Red"},
-    {"user": "manish.dev",  "amount_inr": 5800, "game": "Number · 0 · 9×"},
-    {"user": "kiran_77",    "amount_inr": 3300, "game": "Color · Violet 4.5×"},
-    {"user": "abhi_x",      "amount_inr": 1750, "game": "Coin · Tails"},
-    {"user": "sara.p",      "amount_inr": 8400, "game": "Number · 4"},
-    {"user": "ananya",      "amount_inr": 2100, "game": "Color · Green"},
-]
-
-
 def _mask_username(name: Optional[str]) -> str:
     if not name:
         return "player"
@@ -5240,8 +4808,7 @@ def _mask_username(name: Optional[str]) -> str:
 @api.get("/live-ticker")
 async def public_live_ticker():
     """Live winners marquee on the landing page.
-    Combines REAL recent wins from `lottery_bets` (most recent first, masked usernames)
-    with fake bot entries so the ticker always looks busy. Total capped at 500.
+    Only REAL recent wins from `lottery_bets` (most recent first, masked usernames).
     """
     real = []
     cursor = db.lottery_bets.find(
@@ -5260,24 +4827,7 @@ async def public_live_ticker():
             "real": True,
         })
 
-    pool = list(_FAKE_TICKER_WINS)
-    rng = secrets.SystemRandom()
-    rng.shuffle(pool)
-    fakes = []
-    target_total = 500
-    while len(real) + len(fakes) < target_total:
-        for f in pool:
-            if len(real) + len(fakes) >= target_total:
-                break
-            fakes.append({
-                "user": "@" + f["user"],
-                "amount_inr": f["amount_inr"],
-                "amount_usdt": f.get("amount_usdt"),
-                "currency": f.get("currency", "inr"),
-                "game": f["game"],
-                "real": False,
-            })
-    out = real[:60] + fakes[: max(0, target_total - len(real[:60]))]
+    out = real[:60]
     return {"items": out, "real_count": len(real), "total": len(out)}
 
 
@@ -5579,7 +5129,7 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
 async def admin_clear_turnover(user_id: str, request: Request = None, admin=Depends(get_admin_user)):
     """Waive the outstanding turnover requirement for one user — sets
     wager_progress == withdraw_unlock_required so the withdrawal check passes.
-    Used by admins to release honeymoon/goodwill payouts."""
+    Used by admins for goodwill releases."""
     try:
         u = await db.users.find_one({"_id": ObjectId(user_id)})
     except Exception:
@@ -6067,10 +5617,10 @@ async def on_startup():
     asyncio.create_task(_midnight_commission_scheduler())
     # Auto-revoke unused first-deposit bonuses after 30 days
     asyncio.create_task(_expire_unused_first_deposit_bonuses())
-    # Fake recharge ticker (social proof)
-    asyncio.create_task(_fake_recharge_ticker())
     # USDT TRC-20 auto-deposit poller (TronGrid)
     asyncio.create_task(_usdt_deposit_poller())
+    # USDT BEP-20 auto-deposit verifier (BSC JSON-RPC)
+    asyncio.create_task(_bep20_deposit_poller())
 
 
 # ---------------------------------------------------------------------------
@@ -6089,7 +5639,7 @@ CRYPTO_RECHARGE_BONUS_PERCENT = float(os.environ.get("CRYPTO_RECHARGE_BONUS_PERC
 NOWPAYMENTS_BASE_URL = os.environ.get("NOWPAYMENTS_BASE_URL", "https://api.nowpayments.io/v1")
 
 
-async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
+async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "TronGrid") -> None:
     """Auto-approve a pending USDT manual_payment matched to an on-chain transfer.
     Mirrors the admin-approve crediting (excluding first-deposit bonus to keep
     bonus tied to INR recharges; admins can review if needed)."""
@@ -6107,10 +5657,10 @@ async def _credit_approved_usdt(payment: dict, onchain: dict) -> None:
         {"_id": payment["_id"], "status": "pending"},
         {"$set": {
             "status": "approved",
-            "reviewer_id": "system-tron-poller",
-            "reviewer_username": "auto-tron-poller",
+            "reviewer_id": f"system-{source.lower()}-poller",
+            "reviewer_username": f"auto-{source.lower()}-poller",
             "reviewed_at": datetime.now(timezone.utc),
-            "review_note": f"Auto-approved via TronGrid + {CRYPTO_RECHARGE_BONUS_PERCENT}% crypto bonus",
+            "review_note": f"Auto-approved via {source} + {CRYPTO_RECHARGE_BONUS_PERCENT}% crypto bonus",
             "onchain": onchain,
             "first_deposit_bonus_credited": 0,
             "crypto_bonus_credited": bonus_credit,
@@ -6235,30 +5785,77 @@ async def _usdt_deposit_poller():
         await asyncio.sleep(USDT_POLL_INTERVAL)
 
 
-async def _fake_recharge_ticker():
-    """Periodically broadcast a fake recharge event to all SSE subscribers for social proof."""
-    await asyncio.sleep(8)  # small startup delay
+# ---------------------------------------------------------------------------
+# USDT BEP-20 auto-deposit verification (BSC public JSON-RPC, no API key)
+# ---------------------------------------------------------------------------
+BSC_RPC_URL = os.environ["BSC_RPC_URL"]
+USDT_BEP20_CONTRACT = os.environ["USDT_BEP20_CONTRACT"].lower()
+BEP20_MIN_CONFIRMATIONS = int(os.environ["BEP20_MIN_CONFIRMATIONS"])
+ERC20_TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+
+
+async def _bsc_rpc(cli: httpx.AsyncClient, method: str, params: list):
+    r = await cli.post(BSC_RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    r.raise_for_status()
+    return r.json().get("result")
+
+
+def _bep20_usdt_received(receipt: dict, to_addr: str) -> float:
+    """Sum USDT (18 decimals) transferred to `to_addr` inside a tx receipt."""
+    want_topic = "0x" + to_addr.lower()[2:].rjust(64, "0")
+    total = 0
+    for log in receipt.get("logs") or []:
+        topics = [t.lower() for t in log.get("topics") or []]
+        if (log.get("address", "").lower() == USDT_BEP20_CONTRACT and len(topics) == 3
+                and topics[0] == ERC20_TRANSFER_TOPIC and topics[2] == want_topic):
+            total += int(log.get("data") or "0x0", 16)
+    return total / (10 ** 18)
+
+
+async def _verify_bep20_payment(cli: httpx.AsyncClient, payment: dict, head_block: int) -> None:
+    ch = await db.payment_channels.find_one({"_id": ObjectId(payment["channel_id"])})
+    if not ch or not ch.get("usdt_address"):
+        return
+    receipt = await _bsc_rpc(cli, "eth_getTransactionReceipt", [payment["utr"]])
+    if not receipt or receipt.get("status") != "0x1":
+        return
+    confirmations = head_block - int(receipt["blockNumber"], 16) + 1
+    if confirmations < BEP20_MIN_CONFIRMATIONS:
+        return
+    received = _bep20_usdt_received(receipt, ch["usdt_address"])
+    if received + 0.01 < float(payment.get("amount", 0)):
+        logger.info("BEP20 payment %s under-funded: chain=%s claim=%s", payment["_id"], received, payment["amount"])
+        return
+    await _credit_approved_usdt(payment, {
+        "tx_hash": payment["utr"], "network": "BEP-20", "to": ch["usdt_address"],
+        "amount_usdt": received, "block_number": int(receipt["blockNumber"], 16),
+        "confirmations": confirmations, "confirmed_at": datetime.now(timezone.utc).isoformat(),
+    }, source="BSC")
+
+
+async def _bep20_deposit_poller():
+    """Every USDT_POLL_INTERVAL seconds, verify pending BEP-20 deposits by tx hash."""
+    await asyncio.sleep(15)
+    logger.info("USDT BEP-20 verifier started (rpc=%s)", BSC_RPC_URL)
     while True:
         try:
-            cfg = await get_bot_inflation()
-            if not cfg.get("enabled"):
-                await asyncio.sleep(60)
-                continue
-            interval = random.randint(int(cfg["ticker_min_seconds"]), int(cfg["ticker_max_seconds"]))
-            await asyncio.sleep(interval)
-            amount = _pick_fake_amount(int(cfg["recharge_min"]), int(cfg["recharge_max"]))
-            username = _pick_fake_username()
-            channel = random.choice(["FastPay", "UPI", "QuickPay", "PayCash", "Pay+", "USDT"])
-            broadcast("fake_recharge", {
-                "username": username,
-                "amount": amount,
-                "channel": channel,
-            })
+            pending = await db.manual_payments.find({
+                "currency": "usdt", "network": "BEP-20", "status": "pending",
+            }).to_list(length=200)
+            if pending:
+                async with httpx.AsyncClient(timeout=15.0) as cli:
+                    head_block = int(await _bsc_rpc(cli, "eth_blockNumber", []), 16)
+                    for p in pending:
+                        try:
+                            await _verify_bep20_payment(cli, p, head_block)
+                        except Exception as e:
+                            logger.warning("BEP20 verify failed for %s: %s", p["_id"], e)
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("fake_recharge_ticker error")
-            await asyncio.sleep(30)
+            logger.exception("BEP20 deposit poller error")
+        await asyncio.sleep(USDT_POLL_INTERVAL)
+
 
 
 @app.on_event("shutdown")

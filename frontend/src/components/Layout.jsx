@@ -6,7 +6,6 @@ import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 import MobileBottomNav from "./MobileBottomNav";
 import TierUpCelebration from "./TierUpCelebration";
-import FakeRechargeTicker from "./FakeRechargeTicker";
 
 /**
  * Mobile-only Layout.
@@ -66,7 +65,6 @@ export default function Layout({ children }) {
 
         <MobileBottomNav />
         <TierUpCelebration />
-        <FakeRechargeTicker />
       </div>
     </div>
   );

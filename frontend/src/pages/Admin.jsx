@@ -10,7 +10,6 @@ import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
   { id: "dashboard", label: "Dashboard",  iconName: "BarChart3" },
-  { id: "live",      label: "Live games", iconName: "Dices" },
   { id: "recharge",  label: "Recharges",  iconName: "ArrowDownToLine" },
   { id: "withdraw",  label: "Withdrawals", iconName: "ArrowUpFromLine" },
   { id: "users",     label: "Users",      iconName: "Users" },
@@ -257,15 +256,6 @@ export default function Admin() {
         </>
       )}
 
-      {section === "live" && (
-        <div className="space-y-6">
-          <GameProbabilityPanel />
-          <LiveBettingPanel />
-          <LiveOverridePanel />
-          <BotInflationPanel />
-        </div>
-      )}
-
       {section === "recharge" && (
         <div className="space-y-6">
           <PaymentChannelsAdmin />
@@ -503,6 +493,8 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
     min_amount: channel.min_amount || 100,
     max_amount: channel.max_amount || 100000,
     fixed_amounts: (channel.fixed_amounts || [100, 500, 1000, 2000, 5000]).join(","),
+    usdt_address: channel.usdt_address || "",
+    usdt_network: channel.usdt_network || "TRC-20",
   });
   const [busy, setBusy] = useState(false);
 
@@ -515,6 +507,7 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
         min_amount: Number(form.min_amount) || 1,
         max_amount: Number(form.max_amount) || 100000,
         fixed_amounts: form.fixed_amounts.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0),
+        usdt_address: form.usdt_address.trim() || null,
       };
       if (isNew) await api.post("/admin/payment-channels", payload);
       else await api.put(`/admin/payment-channels/${channel.id}`, payload);
@@ -532,8 +525,17 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="ch-name" />
           <SelectField label="Type" value={form.type} onChange={(v) => setForm({ ...form, type: v })}
-                      options={[["manual_upi", "UPI / Bank"], ["manual_usdt", "USDT TRC-20 (manual)"], ["nowpayments", "NOWPayments (crypto auto)"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
-          <Field label="UPI ID" value={form.upi_id} onChange={(v) => setForm({ ...form, upi_id: v })} testid="ch-upi" />
+                      options={[["manual_upi", "UPI / Bank"], ["manual_usdt", "USDT (TRC-20 / BEP-20)"], ["nowpayments", "NOWPayments (crypto auto)"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
+          {form.type === "manual_usdt" ? (
+            <>
+              <SelectField label="USDT network" value={form.usdt_network} onChange={(v) => setForm({ ...form, usdt_network: v })}
+                          options={[["TRC-20", "TRC-20 (Tron)"], ["BEP-20", "BEP-20 (BNB Smart Chain)"]]} testid="ch-usdt-network" />
+              <Field label={form.usdt_network === "BEP-20" ? "Wallet address (0x…)" : "Wallet address (T…)"} value={form.usdt_address}
+                     onChange={(v) => setForm({ ...form, usdt_address: v })} testid="ch-usdt-address" />
+            </>
+          ) : (
+            <Field label="UPI ID" value={form.upi_id} onChange={(v) => setForm({ ...form, upi_id: v })} testid="ch-upi" />
+          )}
           <Field label="Account name" value={form.account_name} onChange={(v) => setForm({ ...form, account_name: v })} testid="ch-account" />
           <Field label="QR image URL" value={form.qr_image_url} onChange={(v) => setForm({ ...form, qr_image_url: v })} className="sm:col-span-2" testid="ch-qr" />
           <Field label="Min amount (₹)" type="number" value={form.min_amount} onChange={(v) => setForm({ ...form, min_amount: v })} testid="ch-min" />
@@ -1752,365 +1754,5 @@ function SmallStat({ label, value, accent }) {
 }
 
 
-function GameProbabilityPanel() {
-  const [cfg, setCfg] = useState(null);
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    try { const r = await api.get("/admin/game-config"); setCfg(r.data); }
-    catch (e) { toast.error(errorText(e)); }
-  };
-  useEffect(() => { load(); }, []);
-
-  const save = async () => {
-    setSaving(true);
-    try { await api.put("/admin/game-config", cfg); toast.success("Game probabilities saved"); }
-    catch (e) { toast.error(errorText(e)); }
-    finally { setSaving(false); }
-  };
-
-  if (!cfg) return null;
-  const games = [
-    { key: "color", label: "Color Prediction (30s)" },
-    { key: "number", label: "Number Prediction (15s)" },
-    { key: "coinflip", label: "Coin Flip (instant)" },
-    { key: "numberguess", label: "Number Guess (PvP)" },
-  ];
-
-  return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-game-config">
-      <div className="flex items-center gap-2 mb-4">
-        <Dices className="w-4 h-4 text-yellow-400" />
-        <h2 className="font-heading font-bold text-lg">Game probability · house edge</h2>
-        <span className="ml-2 text-[10px] font-mono text-slate-500">lower = house wins more · higher = more player wins</span>
-      </div>
-      <div className="space-y-4">
-        {games.map((g) => {
-          const v = cfg[g.key] || { player_bias: 0.35, high_winner_penalty: 0.85 };
-          return (
-            <div key={g.key} className="p-4 rounded-xl bg-black/30 border border-white/5">
-              <div className="flex items-center justify-between mb-3">
-                <div className="font-medium text-sm">{g.label}</div>
-                <span className="text-[10px] uppercase text-slate-500 tracking-widest font-mono">
-                  effective RTP ~{Math.round(v.player_bias * 200)}%
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Player win bias</label>
-                    <span className="text-xs font-mono text-yellow-300">{Math.round(v.player_bias * 100)}%</span>
-                  </div>
-                  <input type="range" min={0} max={100} value={Math.round(v.player_bias * 100)}
-                         onChange={(e) => setCfg({ ...cfg, [g.key]: { ...v, player_bias: Number(e.target.value) / 100 } })}
-                         data-testid={`pb-${g.key}`}
-                         className="w-full accent-yellow-500" />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">High-winner penalty</label>
-                    <span className="text-xs font-mono text-red-300">{Math.round(v.high_winner_penalty * 100)}%</span>
-                  </div>
-                  <input type="range" min={0} max={100} value={Math.round(v.high_winner_penalty * 100)}
-                         onChange={(e) => setCfg({ ...cfg, [g.key]: { ...v, high_winner_penalty: Number(e.target.value) / 100 } })}
-                         data-testid={`hp-${g.key}`}
-                         className="w-full accent-red-500" />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <button onClick={save} disabled={saving} data-testid="gc-save"
-              className="btn-gold mt-4 px-5 py-2 rounded-md text-xs uppercase tracking-widest">
-        {saving ? "Saving…" : "Save probabilities"}
-      </button>
-    </div>
-  );
-}
-
-
-function LiveBettingPanel() {
-  const [items, setItems] = useState([]);
-  const [busy, setBusy] = useState(null);
-
-  const load = async () => {
-    try { const r = await api.get("/admin/lottery/live"); setItems(r.data.items || []); }
-    catch (e) { /* fail silently to avoid spam */ }
-  };
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 1500);
-    return () => clearInterval(t);
-  }, []);
-
-  const apply = async (period_id, secret) => {
-    setBusy(period_id);
-    try {
-      await api.post("/admin/lottery/override", { period_id, secret });
-      toast.success(secret === "" || secret === null ? "Override cleared" : `Locked to ${secret}`);
-      load();
-    } catch (e) { toast.error(errorText(e)); }
-    finally { setBusy(null); }
-  };
-
-  // Aliases for known picks ordered nicely
-  const PICK_GROUPS = {
-    color: [
-      ["red","RED"],["green","GREEN"],["violet","VIOLET"],
-      ["big","BIG"],["small","SMALL"],
-    ],
-    number: [],
-  };
-
-  if (items.length === 0) {
-    return (
-      <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-betting">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-yellow-400" />
-          <h2 className="font-heading font-bold text-lg">Live betting · per-period dashboard</h2>
-        </div>
-        <div className="text-xs text-slate-500 mt-3 font-mono">No active periods.</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-betting">
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
-        <BarChart3 className="w-4 h-4 text-yellow-400" />
-        <h2 className="font-heading font-bold text-lg">Live betting · per-period dashboard</h2>
-        <span className="ml-2 text-[10px] font-mono text-slate-500">refresh every 1.5s · real users only · bots excluded</span>
-      </div>
-      <div className="space-y-4">
-        {items.map((p) => {
-          const groups = PICK_GROUPS[p.game] || [];
-          const digits = [0,1,2,3,4,5,6,7,8,9];
-          const realStake = p.totals.real_stake || 0;
-          // Choose best/worst outcome for highlighting
-          let best = null, worst = null;
-          for (const o of p.outcomes) {
-            if (best === null || o.house_pl > best.house_pl) best = o;
-            if (worst === null || o.house_pl < worst.house_pl) worst = o;
-          }
-          return (
-            <div key={p.period_id} className="p-4 rounded-xl bg-black/30 border border-white/5" data-testid={`lbp-${p.game}`}>
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                <div>
-                  <div className="font-medium text-sm uppercase">{p.game} · {p.period_id}</div>
-                  <div className="text-[10px] font-mono text-slate-500">
-                    status {p.status} · {p.totals.real_bets} real bets · {p.totals.bot_bets} bot bets
-                    · real pool {formatINR(realStake)} · pool total {formatINR(p.totals.total_stake)}
-                  </div>
-                </div>
-                <div className={`text-xl font-mono font-black ${p.seconds_left <= 5 ? "text-red-400" : p.seconds_left <= 10 ? "text-amber-400" : "text-yellow-300"}`}>
-                  {String(Math.floor(p.seconds_left / 60)).padStart(2,"0")}:{String(p.seconds_left % 60).padStart(2,"0")}
-                </div>
-              </div>
-
-              {/* Pick totals (for color: groups + digits, for number: digits only) */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
-                {groups.map(([key, label]) => {
-                  const data = p.totals.by_pick[key] || { count: 0, real_stake: 0, stake: 0 };
-                  return (
-                    <div key={key} className="p-2 rounded-lg bg-black/40 border border-white/5">
-                      <div className="text-[10px] uppercase font-mono text-slate-500">{label}</div>
-                      <div className="font-mono text-sm font-bold mt-1">{formatINR(data.real_stake || 0)}</div>
-                      <div className="text-[9px] text-slate-600 font-mono">{data.count} bets</div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Per-digit P/L grid */}
-              <div className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-2">If result = digit X · house P/L · click to force</div>
-              <div className="grid grid-cols-5 md:grid-cols-10 gap-1.5">
-                {digits.map((d) => {
-                  const o = p.outcomes.find((x) => x.digit === d);
-                  const digitStake = (p.totals.by_pick[String(d)] || {}).real_stake || 0;
-                  const isLocked = p.override_secret === d;
-                  const isBest = best && o && o.house_pl === best.house_pl;
-                  const isWorst = worst && o && o.house_pl === worst.house_pl && o.house_pl < 0;
-                  return (
-                    <button
-                      key={d}
-                      onClick={() => apply(p.period_id, d)}
-                      disabled={busy === p.period_id}
-                      data-testid={`lbp-${p.game}-d${d}`}
-                      className={`p-2 rounded-lg border text-left transition ${
-                        isLocked ? "border-red-500/60 bg-red-500/15"
-                          : isBest ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20"
-                          : isWorst ? "border-red-500/30 bg-red-500/5 hover:bg-red-500/10"
-                          : "border-white/10 bg-black/40 hover:border-yellow-500/40"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-heading text-base font-black">{d}</span>
-                        <span className={`text-[8px] uppercase font-mono ${o?.color === "red" ? "text-red-300" : o?.color === "green" ? "text-emerald-300" : "text-violet-300"}`}>
-                          {o?.color?.slice(0,1).toUpperCase()}{o?.size === "big" ? "·B" : "·S"}
-                        </span>
-                      </div>
-                      <div className={`text-[11px] font-mono font-bold mt-1 ${
-                        o?.house_pl > 0 ? "text-emerald-300" : o?.house_pl < 0 ? "text-red-300" : "text-slate-400"
-                      }`}>
-                        {o?.house_pl > 0 ? "+" : ""}{formatINR(o?.house_pl ?? 0)}
-                      </div>
-                      <div className="text-[9px] text-slate-600 font-mono mt-0.5">
-                        {formatINR(digitStake)} on digit
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              {p.override_secret !== null && (
-                <div className="mt-2 flex justify-end">
-                  <button onClick={() => apply(p.period_id, "")} disabled={busy === p.period_id}
-                          data-testid={`lbp-${p.game}-clear`}
-                          className="px-3 py-1 rounded-lg text-[10px] uppercase tracking-widest bg-black/40 text-slate-400 border border-white/10 hover:text-yellow-300 hover:border-yellow-500/40">
-                    Clear override
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-
-function LiveOverridePanel() {
-  const [items, setItems] = useState([]);
-  const [busy, setBusy] = useState(null);
-
-  const load = async () => {
-    try { const r = await api.get("/admin/lottery/upcoming"); setItems(r.data.items || []); }
-    catch (e) { toast.error(errorText(e)); }
-  };
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, []);
-
-  const apply = async (period_id, secret) => {
-    setBusy(period_id);
-    try {
-      await api.post("/admin/lottery/override", { period_id, secret });
-      toast.success(secret === null || secret === "" ? "Override cleared" : `Locked to ${secret}`);
-      load();
-    } catch (e) { toast.error(errorText(e)); }
-    finally { setBusy(null); }
-  };
-
-  return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-live-override">
-      <div className="flex items-center gap-2 mb-4">
-        <AlertCircle className="w-4 h-4 text-red-400" />
-        <h2 className="font-heading font-bold text-lg">Live result override</h2>
-        <span className="ml-2 text-[10px] font-mono text-slate-500">force the secret digit for the current open period</span>
-      </div>
-      {items.length === 0 && <div className="text-xs text-slate-500 font-mono">No open periods.</div>}
-      <div className="space-y-3">
-        {items.map((p) => (
-          <div key={p.period_id} className="p-4 rounded-xl bg-black/30 border border-white/5" data-testid={`lo-row-${p.game}`}>
-            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-              <div>
-                <div className="font-medium text-sm uppercase">{p.game}</div>
-                <div className="text-[10px] font-mono text-slate-500">{p.period_id} · status {p.status} · {p.total_bets} bets · ₹{p.total_stake}</div>
-              </div>
-              {p.override_secret !== null && (
-                <span className="text-[10px] uppercase tracking-widest text-red-300 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded-full">
-                  Locked → {p.override_secret}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[0,1,2,3,4,5,6,7,8,9].map((d) => (
-                <button key={d} onClick={() => apply(p.period_id, d)} disabled={busy === p.period_id}
-                        data-testid={`lo-${p.game}-${d}`}
-                        className={`w-9 h-9 rounded-lg text-sm font-bold ${
-                          p.override_secret === d ? "bg-red-500/30 text-red-200 border border-red-500/50"
-                            : "bg-black/40 text-slate-300 border border-white/10 hover:border-yellow-500/40"
-                        }`}>
-                  {d}
-                </button>
-              ))}
-              <button onClick={() => apply(p.period_id, "")} disabled={busy === p.period_id}
-                      data-testid={`lo-${p.game}-clear`}
-                      className="px-3 h-9 rounded-lg text-[11px] uppercase tracking-widest bg-black/40 text-slate-400 border border-white/10 hover:text-yellow-300 hover:border-yellow-500/40">
-                Clear
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-
-function BotInflationPanel() {
-  const [cfg, setCfg] = useState(null);
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    try { const r = await api.get("/admin/bot-inflation"); setCfg(r.data); }
-    catch (e) { toast.error(errorText(e)); }
-  };
-  useEffect(() => { load(); }, []);
-
-  const save = async () => {
-    setSaving(true);
-    try { await api.put("/admin/bot-inflation", cfg); toast.success("Bot inflation saved"); }
-    catch (e) { toast.error(errorText(e)); }
-    finally { setSaving(false); }
-  };
-
-  if (!cfg) return null;
-
-  const update = (k, v) => setCfg({ ...cfg, [k]: v });
-
-  return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-bot-inflation">
-      <div className="flex items-center gap-2 mb-4">
-        <Users className="w-4 h-4 text-yellow-400" />
-        <h2 className="font-heading font-bold text-lg">Bot inflation · social proof</h2>
-        <label className="ml-auto inline-flex items-center gap-2 text-xs text-slate-300">
-          <input type="checkbox" checked={cfg.enabled} onChange={(e) => update("enabled", e.target.checked)}
-                 data-testid="bi-enabled" className="w-4 h-4" />
-          Enabled
-        </label>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <NumField label="Online min" value={cfg.online_min} onChange={(v) => update("online_min", v)} testid="bi-online-min" />
-        <NumField label="Online max" value={cfg.online_max} onChange={(v) => update("online_max", v)} testid="bi-online-max" />
-        <div />
-        <NumField label="Ticker min (sec)" value={cfg.ticker_min_seconds} onChange={(v) => update("ticker_min_seconds", v)} testid="bi-tmin" />
-        <NumField label="Ticker max (sec)" value={cfg.ticker_max_seconds} onChange={(v) => update("ticker_max_seconds", v)} testid="bi-tmax" />
-        <div />
-        <NumField label="Fake recharge min (₹)" value={cfg.recharge_min} onChange={(v) => update("recharge_min", v)} testid="bi-rmin" />
-        <NumField label="Fake recharge max (₹)" value={cfg.recharge_max} onChange={(v) => update("recharge_max", v)} testid="bi-rmax" />
-      </div>
-      <button onClick={save} disabled={saving} data-testid="bi-save"
-              className="btn-gold mt-5 px-5 py-2 rounded-md text-xs uppercase tracking-widest">
-        {saving ? "Saving…" : "Save bot settings"}
-      </button>
-    </div>
-  );
-}
-
-
-function NumField({ label, value, onChange, testid }) {
-  return (
-    <div>
-      <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">{label}</label>
-      <input type="number" value={value || 0} onChange={(e) => onChange(Number(e.target.value) || 0)}
-             data-testid={testid}
-             className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-yellow-500" />
-    </div>
-  );
-}
 
 
