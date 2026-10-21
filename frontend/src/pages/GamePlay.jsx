@@ -16,12 +16,12 @@ const PREVIEW_KEYS = { coin: "preview-coin", dice: "preview-dice", number: "prev
 const GAME_INSTRUCTIONS = {
   coin: [
     "Pick Heads or Tails, then set your stake.",
-    "We flip a coin instantly — winners get 2× the stake (minus a tiny rake).",
+    "We flip a coin instantly — winners get 1.96× the stake (2% house edge).",
     "Pure 50/50 odds — every flip is independent and provably fair.",
   ],
   dice: [
     "Pick High (4-6) or Low (1-3), then set your stake.",
-    "A real 3D die rolls and lands on a face — if it falls in your range, you win 2×.",
+    "A real 3D die rolls and lands on a face — if it falls in your range, you win 1.96×.",
     "Each roll is independent, no patterns.",
   ],
   number: [
@@ -211,11 +211,11 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
       <div className="rounded-lg bg-black/40 border border-yellow-500/20 px-4 py-3 flex items-center justify-between" data-testid="payout-preview">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-slate-500">If you win</div>
-          <div className="font-heading text-xl font-black text-yellow-300 mt-0.5">2×</div>
+          <div className="font-heading text-xl font-black text-yellow-300 mt-0.5">1.96×</div>
         </div>
         <div className="text-right">
           <div className="text-[10px] uppercase tracking-widest text-slate-500">Winning potential</div>
-          <div className="font-heading text-2xl font-black text-emerald-300 mt-0.5">{formatINR(stake * 2)}</div>
+          <div className="font-heading text-2xl font-black text-emerald-300 mt-0.5">{formatINR(Math.floor(stake * 1.96))}</div>
         </div>
       </div>
 

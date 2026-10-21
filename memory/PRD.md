@@ -585,3 +585,18 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 ### Files touched
 - `/app/backend/server.py` — `VIP_TIERS` perks zeroed, `TIER_UP_REWARDS` zeroed, `DAILY_BONUS_LADDER` scaled down, VIP tier-up email copy fixed.
 - `/app/frontend/src/components/BonusesShowcase.jsx` — VIP card copy fixed.
+
+## Iteration 23 — Fair games + TRC-20/BEP-20 USDT (Jun 2026)
+- REMOVED all rigging: `_rigged_win_probability`, honeymoon logic (quickplay/aviator/mines/plinko), lottery stake-based secret selection, high-winner targeting, admin lottery overrides, per-game player_bias config, bot-inflation (fake online count, fake recharge ticker, fake lottery players, fake live-ticker winners). House bot shown as "Loomix House".
+- All outcomes via `secrets.SystemRandom` (`_rng`). House edge only in published payout tables. Big/Small now 1.96x. Aviator P(crash>=m)=0.97/m. Spin wheel odds published (1% ₹500 when unlocked, 2% ₹490–498, 97% ₹1–15).
+- NEW `GET /api/fairness` + `/fairness` page (linked from Account + Terms).
+- USDT channels: admin picks network TRC-20 / BEP-20 + validated address. Wallet shows network badge, auto QR (qrcode.react), network warning, $/USDT labels.
+- BEP-20 auto-verifier `_bep20_deposit_poller` (BSC public JSON-RPC, env BSC_RPC_URL / USDT_BEP20_CONTRACT / BEP20_MIN_CONFIRMATIONS=15). Verified with a real mainnet tx. TRC-20 poller (TronGrid) unchanged, now skips BEP-20 channels. Txids validated per network and unique globally.
+- Test report: /app/test_reports/iteration_23.json (backend 27/27, frontend flows pass; follow-up UI copy fixes applied).
+
+## Backlog
+- P0: User to send real TRC-20/BEP-20 addresses → create channels in Admin › Recharge; set TRONGRID_API_KEY (free) to avoid 429s.
+- P0: Deploy + link custom domain (Emergent Deploy → Link domain → DNS records at registrar).
+- P1: Txid front-running mitigation (per-user unique deposit amounts or per-user addresses).
+- P1: Refactor server.py (~5.9k lines) into routers.
+- P1: SEO site, Agent role w/ salary + team chat. P2: mirror domains. P3: Razorpay.

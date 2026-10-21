@@ -3318,6 +3318,7 @@ def _public_manual_payment(p: dict) -> dict:
         "channel_name": p.get("channel_name"),
         "amount": p.get("amount"),
         "currency": p.get("currency", "inr"),
+        "network": p.get("network"),
         "utr": p.get("utr"),
         "note": p.get("note"),
         "screenshot_url": p.get("screenshot_url"),
@@ -5724,6 +5725,7 @@ async def _usdt_deposit_poller():
             channels = await db.payment_channels.find({
                 "type": "manual_usdt",
                 "enabled": True,
+                "usdt_network": {"$ne": "BEP-20"},
             }).to_list(length=100)
             for ch in channels:
                 addr = ch.get("usdt_address")

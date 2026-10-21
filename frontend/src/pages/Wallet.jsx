@@ -167,7 +167,7 @@ function ChannelGrid({ channels, onPick, currency }) {
           </div>
           <h3 className="font-heading text-xl font-black">{c.name}</h3>
           <p className="text-xs text-slate-400 mt-2 font-mono">
-            {c.type === "manual_usdt" ? "$" : "₹"}{c.min_amount.toLocaleString()} – {c.type === "manual_usdt" ? "$" : "₹"}{c.max_amount.toLocaleString()}
+            {c.currency === "usdt" || c.type === "nowpayments" ? "$" : "₹"}{c.min_amount.toLocaleString()} – {c.currency === "usdt" || c.type === "nowpayments" ? "$" : "₹"}{c.max_amount.toLocaleString()}
           </p>
           {!(c.type === "manual_upi" || c.type === "manual_usdt") && (
             <p className="text-[10px] text-amber-400 mt-3 font-mono uppercase tracking-widest">Coming soon · admin setup pending</p>

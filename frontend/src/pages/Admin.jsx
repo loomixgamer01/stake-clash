@@ -524,7 +524,11 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
         <h3 className="font-heading text-xl font-black mb-2">{isNew ? "New channel" : `Edit ${form.name}`}</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="ch-name" />
-          <SelectField label="Type" value={form.type} onChange={(v) => setForm({ ...form, type: v })}
+          <SelectField label="Type" value={form.type} onChange={(v) => setForm({
+                        ...form, type: v,
+                        ...(isNew && v === "manual_usdt" ? { min_amount: 5, max_amount: 5000, fixed_amounts: "10,20,50,100,500" } : {}),
+                        ...(isNew && v === "manual_upi" ? { min_amount: 100, max_amount: 100000, fixed_amounts: "100,500,1000,2000,5000" } : {}),
+                      })}
                       options={[["manual_upi", "UPI / Bank"], ["manual_usdt", "USDT (TRC-20 / BEP-20)"], ["nowpayments", "NOWPayments (crypto auto)"], ["razorpay", "Razorpay (coming soon)"], ["stripe", "Stripe"], ["custom", "Custom gateway"]]} testid="ch-type" />
           {form.type === "manual_usdt" ? (
             <>
@@ -538,8 +542,8 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
           )}
           <Field label="Account name" value={form.account_name} onChange={(v) => setForm({ ...form, account_name: v })} testid="ch-account" />
           <Field label="QR image URL" value={form.qr_image_url} onChange={(v) => setForm({ ...form, qr_image_url: v })} className="sm:col-span-2" testid="ch-qr" />
-          <Field label="Min amount (₹)" type="number" value={form.min_amount} onChange={(v) => setForm({ ...form, min_amount: v })} testid="ch-min" />
-          <Field label="Max amount (₹)" type="number" value={form.max_amount} onChange={(v) => setForm({ ...form, max_amount: v })} testid="ch-max" />
+          <Field label={`Min amount (${form.type === "manual_usdt" ? "USDT" : "₹"})`} type="number" value={form.min_amount} onChange={(v) => setForm({ ...form, min_amount: v })} testid="ch-min" />
+          <Field label={`Max amount (${form.type === "manual_usdt" ? "USDT" : "₹"})`} type="number" value={form.max_amount} onChange={(v) => setForm({ ...form, max_amount: v })} testid="ch-max" />
           <Field label="Fixed amounts (comma-separated)" value={form.fixed_amounts} onChange={(v) => setForm({ ...form, fixed_amounts: v })} className="sm:col-span-2" testid="ch-fixed" />
           <Field label="Display order" type="number" value={form.display_order} onChange={(v) => setForm({ ...form, display_order: v })} testid="ch-order" />
           <div className="flex items-end">

@@ -76,7 +76,7 @@ export function errorText(e) {
   const d = e?.response?.data?.detail;
   if (d == null) return e?.message || "Something went wrong";
   if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(" ");
+  if (Array.isArray(d)) return d.map((x) => (x?.msg || JSON.stringify(x)).replace(/^Value error, /, "")).join(" ");
   if (typeof d?.msg === "string") return d.msg;
   return JSON.stringify(d);
 }

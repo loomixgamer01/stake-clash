@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 23: rigging removal, fairness page, fake-social-proof removal, TRC-20/BEP-20 USDT channels. Backend: 26/26 pytest pass (statistical fairness tests, /api/fairness, removed endpoints, presence/ticker, house name, channel validation, manual submit validation) + real-chain BEP-20 verifier E2E pass (over-claim 50 stayed pending 45s; exact 27 approved, +2286 coins; all cleaned up). Frontend (390x844): no fake recharge toasts, /fairness page + account row + Terms link work, spin odds shown, admin 'Live games' gone, admin USDT channel modal works (network select/address shown, UPI hidden, mismatch error toast), wallet BEP-20 recharge form correct (QR, badge, warning, $/USDT labels, case preserved, 0x placeholder). Issues found: Color lottery UI still says Big/Small pays 2x (backend 1.96x); TRON poller also polls BEP-20 addresses; tx-hash claim front-running risk; admin USDT channel modal uses ₹ labels and INR defaults; admin dashboard stat numbers near-invisible.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "TronGrid poller (_usdt_deposit_poller ~line 5724)", "issue": "It queries every enabled manual_usdt channel, BEP-20 ones too. It calls TronGrid with the 0x address (logs show '429 ... 0x777d…'). That wastes the 1 rps free quota and adds to the 429s that hit the real TRC-20 channel. Fix: add 'usdt_network': {'$ne': 'BEP-20'} to the find() filter."},
+      {"endpoint": "GET /api/payments/manual/mine, admin list (_public_manual_payment)", "issue": "The 'network' field is stored on the payment doc but left out of the public serializer, so the UI can't show TRC-20 vs BEP-20 in recharge history."},
+      {"endpoint": "POST /api/admin/payment-channels (422)", "issue": "The error detail shows Pydantic's raw 'Value error, Address doesn't match network TRC-20'. The 'Value error,' prefix is cosmetic noise."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ColorLottery.jsx Big/Small buttons + picker", "issue": "The buttons show '5–9 · 2×' and '0–4 · 2×', and openPicker('big'|'small', 2) makes the picker say 'Pays 2× if you win'. The backend now pays 1.96x, so the UI misstates the payout on the fairness feature itself.", "selector": "ColorLottery.jsx lines ~340-355", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > Recharge > channel modal (type USDT)", "issues": ["The Min/Max amount labels still say '(₹)'. Defaults (min 100, max 100000, fixed 100..5000) are INR values, but these are USDT amounts. Switch labels to USDT/$ and use sensible USDT defaults when type=manual_usdt."]},
+      {"screen": "Admin dashboard (mobile, light theme)", "issues": ["Stat values (Users 418, Bets 236, etc.) use text-slate-100 on a white card, so they are almost invisible. Use a dark text colour in the admin light theme."]},
+      {"screen": "Help.jsx / GamePlay.jsx copy", "issues": ["'Coin Flip … Win 2× the stake' (Help.jsx:48). The actual payout is 1.96x (see /fairness). Align the copy."]},
+      {"screen": "Wallet USDT tab", "issues": ["The NOWPayments card under the USDT toggle shows its range in ₹ (₹5 – ₹5,000). Minor and probably pre-existing."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter23_fairness_usdt.py", "/app/backend/tests/test_iter23_bep20_onchain.py", "/app/test_reports/pytest/pytest_iter23.xml"],
+  "action_items": [
+    "ColorLottery.jsx: show 1.96× for Big/Small (button labels and openPicker multiplier). Ideally read payouts from /api/fairness or a shared constant.",
+    "TronGrid poller: exclude BEP-20 channels from the channel query.",
+    "Include 'network' in _public_manual_payment.",
+    "Admin ChannelEditModal: use USDT/$ labels and defaults when type=manual_usdt.",
+    "Admin dashboard stat value colour: fix the contrast.",
+    "Update Help/GamePlay copy that says coin flip pays 2×."
+  ],
+  "critical_code_review_comments": [
+    "SECURITY (USDT tx-hash claiming): every user deposits to the same shared address, and the verifier only checks tx hash, recipient and amount. Anyone can watch the public address on BscScan/Tronscan and submit another user's tx hash first, and they get credited (front-running / theft). Any historical, never-claimed transfer to the address can also be claimed. Mitigations: per-user deposit addresses, a unique per-request amount (e.g. 27.0137) matched exactly, binding the sender 'from' address to the user, and/or rejecting txs whose block time is before the deposit request was created.",
+    "_credit_approved_usdt credits coins and notifies, but does not run the referral-qualification / manager-commission logic that the admin approve path does (_award_qualified_referral etc.). Auto-approved USDT deposits may not count toward qualified referrals or spin jackpot unlocks. Confirm this is intended.",
+    "Published Color Red/Green RTP is 80% (20% edge) and Single digit is 90%. This is honest disclosure, but much worse than Big/Small at 98%. Mention it to the user since they asked for 'fair'.",
+    "_mask_house docstring still says it uses a 'deterministic believable name'. It now returns 'Loomix House'. Update the comment.",
+    "server.py is 5,864 lines and should be split into modules (games, payments, lottery, admin, pollers)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter23_fairness_usdt.py", "/app/backend/tests/test_iter23_bep20_onchain.py"],
+  "success_rate": {"backend": "100% (27/27 incl. on-chain E2E); 3 minor issues", "frontend": "~92%: all requested flows pass; 1 payout-label bug + design nits"},
+  "seed_data_creation": "None left behind. Temporary TEST_ users, channels (TEST_usdt, TEST_trc, TEST_bep_chain, TEST_UI_BEP), payments and the 2286-coin on-chain credit (subtracted from player) were all deleted. Removed the auto-credit notification and the referral_joined notifications created by TEST_ registrations.",
+  "statistics_observed": {"coinflip_fresh_150": "49.3% (first 3 plays: W,L,L)", "first3_across_6_fresh_users": "12/18", "aviator_2x_200": "50.0% (expected 48.5%)", "mines_10_first_reveal_hit": "26/60 = 43% (expected 40%)", "plinko_8row_150_hist": "[1,3,21,29,46,30,16,3,1], mean 3.94"},
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest tests/test_iter23_fairness_usdt.py (stats tests take about 60s). test_iter23_bep20_onchain.py hits real BSC RPC, takes about 2 min and cleans up after itself (subtracts credited coins). Admin sidebar on mobile needs data-testid=admin-sidebar-toggle clicked before admin-nav-*. Delete any TEST_ channels afterwards.",
+  "test_credentials": "player@coinclash.io / player123, admin@coinclash.io / admin123 (from /app/memory/test_credentials.md)"
+}

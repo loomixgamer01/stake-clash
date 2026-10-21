@@ -337,21 +337,21 @@ export default function ColorLottery() {
         <div className="grid grid-cols-2 gap-3">
           <button
             data-testid="color-pick-big"
-            onClick={() => openPicker("big", 2)}
+            onClick={() => openPicker("big", 1.96)}
             className="glow-chip press-haptic rounded-xl py-4 font-heading font-black text-amber-200 text-xl border-2 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 transition-all"
             data-pulse="true"
             style={{ color: "#fbbf24" }}
           >
-            BIG <span className="text-xs font-mono ml-2 opacity-70">5–9 · 2×</span>
+            BIG <span className="block text-xs font-mono opacity-70">5–9 · 1.96×</span>
           </button>
           <button
             data-testid="color-pick-small"
-            onClick={() => openPicker("small", 2)}
+            onClick={() => openPicker("small", 1.96)}
             className="glow-chip press-haptic rounded-xl py-4 font-heading font-black text-sky-200 text-xl border-2 border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 transition-all"
             data-pulse="true"
             style={{ color: "#7dd3fc" }}
           >
-            SMALL <span className="text-xs font-mono ml-2 opacity-70">0–4 · 2×</span>
+            SMALL <span className="block text-xs font-mono opacity-70">0–4 · 1.96×</span>
           </button>
         </div>
       </div>
@@ -375,7 +375,7 @@ export default function ColorLottery() {
       <div className="card-surface rounded-2xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3 flex items-center justify-between">
           <span>Live picks</span>
-          <span className="text-slate-600">others are betting…</span>
+          <span className="text-slate-600">real players only</span>
         </div>
         <div className="max-h-48 overflow-y-auto" data-testid="color-live-feed">
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
@@ -437,7 +437,7 @@ export default function ColorLottery() {
             <p>• Tap a <b>color</b>, a <b>digit 0–9</b>, or <b>Big/Small</b> to choose your bet.</p>
             <p>• The system draws one digit 0–9 at the end of the round.</p>
             <p>• <span style={{ color: COLOR_HEX.red }}>Red</span> (2,4,6,8) and <span style={{ color: COLOR_HEX.green }}>Green</span> (1,3,7,9) pay <b>2×</b>. <span style={{ color: COLOR_HEX.violet }}>Violet</span> (0 or 5) pays <b>4.5×</b>.</p>
-            <p>• Big (5–9) and Small (0–4) pay <b>2×</b>. Matching the exact digit pays <b>9×</b>.</p>
+            <p>• Big (5–9) and Small (0–4) pay <b>1.96×</b>. Matching the exact digit pays <b>9×</b>.</p>
             <p>• Results are 100% random — provably fair.</p>
           </div>
         )}
