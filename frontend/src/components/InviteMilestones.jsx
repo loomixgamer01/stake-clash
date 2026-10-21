@@ -21,7 +21,7 @@ export default function InviteMilestones() {
         </div>
       </div>
       <div className="text-[11px] text-slate-400 mb-3 leading-relaxed">
-        A friend counts once they recharge {formatINR(p.valid_min_deposit)}+ and play. Plus {p.rev_share_pct["1"]}% of house profit on all their bets.
+        A friend counts once they recharge {formatINR(p.valid_min_deposit)}+ and play. Plus {p.commission_pct?.["1"] ?? 0.7}% of their total bets, for life.
       </div>
       <div className="h-1.5 rounded-full bg-white/5 overflow-hidden mb-3">
         <div className="h-full bg-gradient-to-r from-yellow-400 to-amber-500 transition-[width] duration-700" style={{ width: `${pct}%` }} />

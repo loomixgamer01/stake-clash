@@ -136,7 +136,7 @@ export default function Promotions() {
         <MenuRow to="/promotions/subordinates" icon={Users} label="Subordinate data" hint={`${ov.direct.registered + ov.team.registered} members`} testid="agency-menu-subordinates" />
         <MenuRow to="/promotions/commission" icon={ScrollText} label="Commission detail" hint={`${ov.week.entries} entries this week`} testid="agency-menu-commission" />
         <MenuRow to="/promotions/rules" icon={BookOpen} label="Invitation rules" hint="How referral works" testid="agency-menu-rules" />
-        <MenuRow to="/promotions/rebate" icon={Percent} label="Rebate ratio" hint="Share of house profit · L1 / L2 / L3" testid="agency-menu-rebate" />
+        <MenuRow to="/promotions/rebate" icon={Percent} label="Rebate ratio" hint="0.7% / 0.5% / 0.3% of turnover" testid="agency-menu-rebate" />
         <MenuRow to="/help" icon={HeadphonesIcon} label="Agent line customer service" hint="Contact support" testid="agency-menu-support" />
       </div>
 

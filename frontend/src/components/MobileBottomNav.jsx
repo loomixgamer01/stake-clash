@@ -14,13 +14,13 @@ function Tab({ to, icon: Icon, label, testid }) {
       to={to}
       data-testid={testid}
       className={({ isActive }) =>
-        `flex flex-col items-center justify-center gap-0.5 flex-1 py-2 transition-colors ${
-          isActive ? "text-yellow-400" : "text-slate-400"
+        `flex flex-col items-center justify-center gap-1 flex-1 py-2 transition-colors ${
+          isActive ? "text-[#F5C518]" : "text-zinc-500"
         }`
       }
     >
       <Icon className="w-5 h-5" strokeWidth={2} />
-      <span className="text-[10px] font-semibold">{label}</span>
+      <span className="text-[10px] font-medium">{label}</span>
     </NavLink>
   );
 }
@@ -69,8 +69,8 @@ export default function MobileBottomNav() {
   return (
     <>
       <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40">
-        <div className="relative h-[68px]">
-          <div className="absolute inset-0 backdrop-blur-xl bg-[#0a0a0f]/95 border-t border-white/10" />
+        <div className="relative h-[64px]">
+          <div className="absolute inset-0 backdrop-blur-xl bg-[#1B1D21] border-t border-white/5" />
 
           <div className="relative h-full flex items-stretch justify-around px-2">
             <Tab to="/games" icon={Home} label="Home" testid="bnav-home" />
@@ -80,18 +80,13 @@ export default function MobileBottomNav() {
               <button
                 onClick={() => setOpen(true)}
                 data-testid="bnav-spin"
-                className={`relative -mt-7 w-[68px] h-[68px] rounded-full shadow-2xl flex items-center justify-center transition-transform active:scale-95 ${isCenterActive ? "scale-105" : ""}`}
-                style={{
-                  background: "radial-gradient(circle at 30% 25%, #fde047 0%, #eab308 45%, #b45309 100%)",
-                  boxShadow: "0 8px 24px rgba(234,179,8,0.45), inset 0 -3px 6px rgba(0,0,0,0.2)",
-                }}
+                className={`relative -mt-6 w-14 h-14 rounded-full flex items-center justify-center transition-transform active:scale-95 bg-[#F5C518] border-4 border-[#101114] ${isCenterActive ? "scale-105" : ""}`}
                 aria-label="Lucky spin"
               >
-                <div className="absolute inset-1 rounded-full border-2 border-yellow-200/50" />
-                <Sparkles className="w-7 h-7 text-[#1a1208]" strokeWidth={2.5} />
-                <span className="absolute -bottom-3 text-[9px] uppercase font-black text-yellow-300 tracking-widest whitespace-nowrap">Spin</span>
+                <Sparkles className="w-6 h-6 text-[#101114]" strokeWidth={2.2} />
+                <span className="absolute -bottom-4 text-[10px] font-medium text-[#F5C518] tracking-wide whitespace-nowrap">Spin</span>
                 {showDot && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-500 border-2 border-[#0a0a0f] animate-pulse" />
+                  <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-red-500 border-2 border-[#101114]" />
                 )}
               </button>
             </div>

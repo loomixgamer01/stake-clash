@@ -1386,6 +1386,12 @@ function UserEditorModal({ user, onClose, onSaved }) {
   const [role, setRole] = useState(user.role);
   const [banned, setBanned] = useState(user.banned);
   const [notes, setNotes] = useState(user.notes || "");
+  const [isDemo, setIsDemo] = useState(!!user.is_demo);
+  const [demoCredit, setDemoCredit] = useState("");
+  const cc = user.custom_commission_pct || {};
+  const [cc1, setCc1] = useState(cc["1"] ?? "");
+  const [cc2, setCc2] = useState(cc["2"] ?? "");
+  const [cc3, setCc3] = useState(cc["3"] ?? "");
   const [busy, setBusy] = useState(false);
   const [pwModal, setPwModal] = useState(false);
   const [pwInput, setPwInput] = useState("");
@@ -1440,12 +1446,21 @@ function UserEditorModal({ user, onClose, onSaved }) {
   const save = async () => {
     setBusy(true);
     try {
+      const anyCustom = cc1 !== "" || cc2 !== "" || cc3 !== "";
+      const custom = anyCustom
+        ? { 1: Number(cc1) || 0, 2: Number(cc2) || 0, 3: Number(cc3) || 0 }
+        : {};
+      const customChanged = JSON.stringify(custom) !== JSON.stringify(
+        Object.fromEntries(Object.entries(cc).map(([k, v]) => [k, Number(v)])));
       await api.put(`/admin/users/${user.id}`, {
         coins_delta: coinsDelta ? Number(coinsDelta) : null,
         role: role !== user.role ? role : null,
         banned: banned !== user.banned ? banned : null,
         notes,
         reason: reason || null,
+        is_demo: isDemo !== !!user.is_demo ? isDemo : null,
+        demo_credit: demoCredit ? Number(demoCredit) : null,
+        custom_commission_pct: customChanged ? custom : null,
       });
       toast.success("User updated");
       onSaved();
@@ -1490,6 +1505,30 @@ function UserEditorModal({ user, onClose, onSaved }) {
               <input type="checkbox" checked={banned} onChange={(e) => setBanned(e.target.checked)} data-testid="ue-banned" className="w-4 h-4" />
               <span className="text-red-300">Suspended (banned)</span>
             </label>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-lg border border-white/10 bg-black/20 p-4" data-testid="ue-demo-block">
+          <div className="flex items-center justify-between">
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={isDemo} onChange={(e) => setIsDemo(e.target.checked)} data-testid="ue-is-demo" className="w-4 h-4" />
+              <span className="text-sky-300 font-medium">Demo account</span>
+            </label>
+            <span className="text-[11px] text-slate-500">Excluded from dashboard, house P&amp;L & commission. Withdrawals auto-complete.</span>
+          </div>
+          {isDemo && (
+            <div className="mt-3">
+              <Field label="Add demo coins (no turnover)" type="number" value={demoCredit} onChange={setDemoCredit} testid="ue-demo-credit" />
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Custom commission % (per-member override · blank = use global)</label>
+          <div className="grid grid-cols-3 gap-3 mt-2">
+            <Field label="L1 %" type="number" value={cc1} onChange={setCc1} testid="ue-cc-1" />
+            <Field label="L2 %" type="number" value={cc2} onChange={setCc2} testid="ue-cc-2" />
+            <Field label="L3 %" type="number" value={cc3} onChange={setCc3} testid="ue-cc-3" />
           </div>
         </div>
 
@@ -1590,6 +1629,7 @@ function AllUsersAdmin() {
   const [order, setOrder] = useState("desc");
   const [q, setQ] = useState("");
   const [highOnly, setHighOnly] = useState(false);
+  const [showDemo, setShowDemo] = useState(false);
   const [loading, setLoading] = useState(false);
   const [flagBusy, setFlagBusy] = useState(null);
 
@@ -1597,7 +1637,7 @@ function AllUsersAdmin() {
     setLoading(true);
     try {
       const r = await api.get(`/admin/users/all`, {
-        params: { sort, order, page, limit, q, high_winners_only: highOnly },
+        params: { sort, order, page, limit, q, high_winners_only: highOnly, include_demo: showDemo },
       });
       setData(r.data);
     } catch (e) { toast.error(errorText(e)); }
@@ -1608,7 +1648,7 @@ function AllUsersAdmin() {
     const t = setTimeout(load, q ? 350 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line
-  }, [sort, order, page, highOnly, q]);
+  }, [sort, order, page, highOnly, showDemo, q]);
 
   const toggleSort = (key) => {
     if (sort === key) setOrder(order === "desc" ? "asc" : "desc");
@@ -1667,6 +1707,11 @@ function AllUsersAdmin() {
                  data-testid="au-high-only" className="w-4 h-4" />
           <span>High winners only</span>
         </label>
+        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input type="checkbox" checked={showDemo} onChange={(e) => { setShowDemo(e.target.checked); setPage(1); }}
+                 data-testid="au-show-demo" className="w-4 h-4" />
+          <span>Show demo accounts</span>
+        </label>
         <span className="text-[10px] font-mono text-slate-500">
           threshold ₹{data?.high_winner_threshold?.toLocaleString() || "—"}
         </span>
@@ -1700,7 +1745,7 @@ function AllUsersAdmin() {
                   <div className="flex items-center gap-2">
                     {u.high_winner && <span title="High winner" className="inline-block w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />}
                     <div>
-                      <div className="font-medium">@{u.username}</div>
+                      <div className="font-medium">@{u.username}{u.is_demo && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold align-middle">DEMO</span>}</div>
                       <div className="text-[10px] text-slate-500 font-mono">{u.email}</div>
                     </div>
                   </div>

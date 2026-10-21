@@ -151,7 +151,7 @@ export default function RewardsList({ onSalaryStub }) {
         testid="bonus-referral-card"
         poster={<PosterUsers />}
         title="Team commission"
-        amount="30% / 10% / 5%"
+        amount="0.7% / 0.5% / 0.3%"
         subtitle={promo ? `Team ${(promo.direct?.registered || 0) + (promo.team?.registered || 0)} · Lifetime ${formatINR(promo.lifetime?.amount || 0)}` : "Earn on every wager your team makes — auto credited daily at 00:00 IST"}
         badge="Lifetime"
         onClick={() => navigate("/promotions")}

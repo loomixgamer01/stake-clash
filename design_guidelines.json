@@ -1,123 +1,105 @@
 {
-  "project_overview": {
-    "type": "hybrid_fullstack",
-    "domain": "Casual betting/gaming app",
-    "design_persona": "E1 - Fusion of Web3 HUDs, Classic Casino, and Editorial Swiss grids"
-  },
-  "theme": {
-    "mode": "dark",
-    "archetype": "7 (Electric & Neon - High-End Gaming Variant)",
-    "rationale": "A 'godly' multidimensional dark-mode interface. Uses layered darkness (charcoal/near-black) rather than flat black, liquid glass overlays, and hyper-saturated dopamine accents (Neon Gold) to create a trustworthy yet highly engaging arcade/casino feel."
+  "project_name": "Loomix",
+  "theme": "dark",
+  "typography": {
+    "font_family": "Inter, system-ui, sans-serif",
+    "scale": {
+      "h1": "text-2xl font-semibold tracking-tight text-white",
+      "h2": "text-xl font-semibold tracking-tight text-white",
+      "h3": "text-lg font-medium text-white",
+      "body": "text-sm font-normal text-zinc-300",
+      "label": "text-xs font-medium text-zinc-400 uppercase tracking-wider",
+      "metric": "text-2xl font-bold text-white tabular-nums"
+    },
+    "instructions": "Consistent type scale and font-weight system. Fix oversized headings. Align currency and numeric stats correctly with tabular-nums."
   },
   "colors": {
-    "background": {
-      "base": "#0A0A0F",
-      "surface_1": "#121216",
-      "surface_2": "#1E1E24"
-    },
-    "text": {
-      "primary": "#F8FAFC",
-      "secondary": "#94A3B8",
-      "muted": "#475569"
-    },
-    "accents": {
-      "primary": "#EAB308",
-      "success": "#22C55E",
-      "danger": "#EF4444",
-      "highlight": "#38BDF8"
-    },
-    "surfaces": {
-      "glass": "bg-black/40 backdrop-blur-xl border border-white/10",
-      "card": "bg-[#121216] border border-white/5 shadow-lg",
-      "interactive_hover": "hover:bg-[#1E1E24] hover:border-white/10 transition-all"
-    }
+    "background": "#101114",
+    "surface": "#1B1D21",
+    "surface_hover": "#272A30",
+    "accent": "#F5C518",
+    "accent_hover": "#EAB308",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "border": "rgba(255, 255, 255, 0.08)",
+    "instructions": "Refined dark background. Elevated surfaces. Controlled yellow accent ONLY for important actions, selected states, meaningful highlights."
   },
-  "typography": {
-    "fonts": {
-      "headings": "Unbounded, sans-serif",
-      "body": "Inter, sans-serif",
-      "data": "JetBrains Mono, monospace"
+  "visual_enhancers": {
+    "radii": {
+      "sm": "6px",
+      "md": "8px (Cards, Buttons, Inputs)",
+      "lg": "12px (Large panels)"
     },
-    "scales": {
-      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight font-black",
-      "h2": "text-2xl sm:text-3xl font-bold tracking-tight",
-      "body": "text-base leading-relaxed text-slate-300",
-      "data_large": "text-3xl sm:text-4xl font-mono font-medium tracking-tight",
-      "labels": "text-xs uppercase tracking-[0.2em] text-slate-400 font-bold"
-    }
-  },
-  "layout_and_spacing": {
-    "philosophy": "Generous Spacing (Tailwind Scale) with strict optical alignment.",
-    "grids": {
-      "lobby": "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6",
-      "leaderboard": "grid-cols-1 gap-2 (dense list format)",
-      "game_arena": "Single column centered with massive negative space (py-20 to py-32)"
+    "shadows": {
+      "surface": "0 1px 2px rgba(0, 0, 0, 0.2)",
+      "dropdown": "0 4px 12px rgba(0, 0, 0, 0.4)"
     },
-    "containers": "All interactive cards and forms MUST have internal padding of p-6 or p-8 to prevent text collision."
+    "instructions": "Remove excessive glow effects, harsh gradients, thick borders, random shadows, unnecessary decorative elements. Consistent 8px or 12px corner radii, subtle 1px borders."
   },
   "components": {
-    "buttons": {
-      "primary": "bg-yellow-500 text-black font-bold uppercase tracking-widest px-8 py-4 rounded-md hover:bg-yellow-400 hover:-translate-y-0.5 transition-all shadow-[0_0_15px_rgba(234,179,8,0.2)] hover:shadow-[0_0_25px_rgba(234,179,8,0.4)]",
-      "secondary": "bg-transparent border border-white/20 text-white font-medium px-6 py-3 rounded-md hover:bg-white/5 transition-colors",
-      "danger": "bg-red-500/10 border border-red-500/30 text-red-500 font-medium px-6 py-3 rounded-md hover:bg-red-500/20"
-    },
-    "cards": {
-      "lobby_bet": "bg-[#121216] border border-white/5 rounded-xl p-6 relative overflow-hidden group hover:border-yellow-500/30 transition-all",
-      "wallet_dashboard": "bg-gradient-to-br from-[#1E1E24] to-[#0A0A0F] border border-white/10 rounded-2xl p-8 shadow-2xl"
-    },
-    "forms": {
-      "inputs": "bg-[#0A0A0F] border border-white/10 rounded-lg p-4 text-white focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500/50 font-mono transition-all",
-      "strategy": "Use customized Shadcn UI components. Do not use native HTML inputs for complex interactions."
-    },
-    "game_arena": {
-      "coin_flip": "3D coin element centered. Uses Framer Motion for flip (rotateY). Glows yellow or red based on win/loss.",
-      "number_guess": "Massive JetBrains Mono text for the number reveal. Staggered count-up animation for tension."
+    "layout_wrapper": "mx-auto w-full max-w-[430px] min-h-screen bg-[#101114] relative overflow-x-hidden text-zinc-300 font-sans border-x border-white/5",
+    "button_primary": "h-11 px-4 bg-[#F5C518] hover:bg-[#EAB308] text-[#101114] font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed",
+    "button_secondary": "h-11 px-4 bg-[#1B1D21] hover:bg-[#272A30] text-white border border-white/10 font-medium text-sm rounded-lg flex items-center justify-center gap-2 transition-colors duration-150 active:scale-[0.98]",
+    "button_tertiary": "h-11 px-4 bg-transparent hover:bg-white/5 text-zinc-300 font-medium text-sm rounded-lg flex items-center justify-center gap-2 transition-colors duration-150",
+    "input_field": "h-12 w-full bg-[#101114] border border-white/10 rounded-lg px-4 text-white text-sm placeholder:text-zinc-500 focus:outline-none focus:border-[#F5C518] focus:ring-1 focus:ring-[#F5C518] transition-all duration-150",
+    "card_base": "bg-[#1B1D21] rounded-xl border border-white/5 p-4 shadow-sm",
+    "top_header": "h-14 w-full bg-[#101114]/90 backdrop-blur-md sticky top-0 z-50 px-4 flex items-center justify-between border-b border-white/5",
+    "bottom_nav_container": "h-16 w-full bg-[#1B1D21] border-t border-white/5 fixed bottom-0 max-w-[430px] z-50 flex items-center justify-around px-2 pb-safe",
+    "bottom_nav_item": "flex flex-col items-center justify-center w-16 h-full gap-1 text-[10px] font-medium text-zinc-500 hover:text-zinc-300 transition-colors",
+    "bottom_nav_item_active": "flex flex-col items-center justify-center w-16 h-full gap-1 text-[10px] font-medium text-[#F5C518]",
+    "stat_row": "flex items-center justify-between py-3 border-b border-white/5 last:border-0",
+    "promotions_dashboard": {
+      "container": "bg-[#1B1D21] rounded-xl border border-white/5 p-4 flex flex-col gap-4",
+      "hero_metric": "flex flex-col items-center justify-center py-5 bg-[#101114] rounded-lg border border-white/5",
+      "grid_2col": "grid grid-cols-2 gap-3",
+      "stat_card": "flex flex-col gap-1 bg-[#101114] p-3 rounded-lg border border-white/5"
     }
   },
+  "grids": {
+    "dashboard_stats": "grid-cols-2 gap-3 for compact metrics, grid-cols-1 for lists.",
+    "instructions": "Prioritize information over decoration. Clear visual hierarchy instead of every element competing."
+  },
+  "layouts": {
+    "mobile_first": "Max width 430px, centered layout. 16px horizontal padding. Avoid text wrapping and horizontal overflow. Respect safe areas.",
+    "spacing_scale": "4px (xs), 8px (sm), 12px (md), 16px (lg), 24px (xl), 32px (2xl)"
+  },
   "motion": {
-    "interactions": "Intentional Friction: Add a 50ms-100ms micro-delay on betting actions with an active loading strobe to simulate system tension and prevent impulsive clicks.",
-    "animations": "Use framer-motion for coin flips (rotateY: 1080), number count-ups, and modal entrances (initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 })."
+    "default": "transition-colors duration-150 ease-in-out",
+    "active_press": "active:scale-[0.98]",
+    "instructions": "Subtle 150-200ms transitions only where they improve usability. Remove random floating decorations and unnecessary animations."
   },
   "accessibility": {
-    "contrast": "Ensure primary text meets 4.5:1 ratio against #121216. Muted text must still be legible.",
-    "testing_attributes": "CRITICAL: All interactive elements, buttons, links, inputs, and key data points MUST include data-testid attributes (e.g., data-testid='place-bet-btn', data-testid='wallet-balance').",
-    "motion_preference": "Respect prefers-reduced-motion for heavy 3D or layout animations."
+    "contrast": "Ensure yellow text on dark bg passes contrast. Use dark text (#101114) on yellow backgrounds.",
+    "testing": "All interactive and key informational elements MUST include a `data-testid` attribute.",
+    "touch_targets": "Minimum 44px height for interactive elements (Buttons, Inputs, Nav items)."
   },
   "media": {
-    "icons": {
-      "library": "@phosphor-icons/react",
-      "weight": "duotone",
-      "installation": "yarn add @phosphor-icons/react"
-    },
-    "images": [
-      {
-        "category": "background",
-        "url": "https://images.unsplash.com/photo-1567095751004-aa51a2690368?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMGRhcmslMjB0ZXh0dXJlfGVufDB8fHx8MTc4MjI3NzM5M3ww&ixlib=rb-4.1.0&q=85",
-        "description": "Abstract dark blue texture for the hero background or app wrapper to give it a rich, multidimensional casino feel."
-      },
-      {
-        "category": "wallet_texture",
-        "url": "https://images.pexels.com/photos/106152/euro-coins-currency-money-106152.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-        "description": "Golden coins texture, to be used as a low-opacity (10%) background image inside the Wallet/Top-Up card."
-      },
-      {
-        "category": "avatar_opponent",
-        "url": "https://images.unsplash.com/photo-1610041321420-a596dd14ebc9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwxfHxnYW1lciUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjM3NjcxM3ww&ixlib=rb-4.1.0&q=85",
-        "description": "Gamer portrait placeholder for opponent avatars in the lobby."
-      },
-      {
-        "category": "avatar_user",
-        "url": "https://images.unsplash.com/photo-1597938430467-c7a5f65c24f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwzfHxnYW1lciUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjM3NjcxM3ww&ixlib=rb-4.1.0&q=85",
-        "description": "Gamer portrait placeholder for the authenticated user's avatar."
-      }
-    ]
+    "icons": "Lucide React (w-5 h-5, strokeWidth=2). One consistent icon library. Remove emojis as UI icons."
   },
+  "3d_libraries": {
+    "instructions": "Not recommended for this fintech refactor. Remove artificial 3D effects from the UI (like `.coin-3d`). Use clean 2D vector elements."
+  },
+  "image_urls": {},
   "instructions_to_main_agent": [
-    "Install custom fonts from Google Fonts: Unbounded (Headings), Inter (Body), JetBrains Mono (Data).",
-    "Install @phosphor-icons/react and framer-motion.",
-    "Implement the 'Liquid Glass' aesthetic on the top navigation bar and floating modals: backdrop-blur-xl bg-black/40 border-b border-white/10.",
-    "Apply 'data-testid' strictly on all actionable elements (login, register, create bet, join bet, buy coins, flip coin, guess number, notifications) for testing.",
-    "Do NOT use pure #000000. Strictly stick to the layered darkness palette (#0A0A0F, #121216, #1E1E24).",
-    "Format all odds, stakes, and balances using JetBrains Mono (e.g., `<span className='font-mono'>500 Coins</span>`)."
+    "REFACTOR INDEX.CSS: Delete or heavily simplify AI-slop classes like `.clay`, `.clay-gold`, `.clay-chip`, `.aurora-stage`, `.aurora-card`, `.aurora-ring`, `.glow-chip`. Replace them with flat, solid fintech tokens (`bg-[#1B1D21]` and `border-white/5`).",
+    "REMOVE EXCESSIVE GLOWS: No huge blur radii, no multiple layered shadows, no conic gradients. Stick to 1px borders and subtle 0-4px shadows.",
+    "BUTTONS: All buttons must follow the h-11 (44px) consistent height. Primary button MUST be `#F5C518` with `#101114` text for contrast. No random pill shapes (use rounded-lg / 8px).",
+    "ICONS: Standardize on `lucide-react`. Ensure uniform size and alignment. Avoid emojis entirely in the UI.",
+    "LAYOUT: Wrap all routes/pages in the mobile container `max-w-[430px] mx-auto`. Use 16px horizontal padding (`px-4`) consistently.",
+    "TYPOGRAPHY: Maintain strict hierarchy. Ensure numeric stats (balances, currency) use `tabular-nums` for clean alignment.",
+    "DATA ATTRIBUTES: Add `data-testid` to all interactive elements to support robust automated testing."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic, 'on distribution' outputs. In frontend design, this creates what users call the 'AI slop' aesthetic. Avoid this: make creative, distinctive frontends that surprise and delight.",
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Create depth through layered design elements with z-index hierarchy and subtle 1px borders, rather than artificial 3D shadows.",
+    "Use glass-morphism effects carefully with backdrop filters (12-24px blur) only for headers/nav.",
+    "You MUST NOT apply universal transition (transition: all). Always add transitions for specific interactive elements.",
+    "You MUST NOT center align the app container, i.e., do not add `.App { text-align: center; }` in the css file.",
+    "Always use modern button styles, specifically rounded-lg (8px) for this fintech app, not excessive pills.",
+    "NEVER use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯 etc for icons.",
+    "Every interaction needs micro-animations - hover states, active states (scale down slightly).",
+    "Subtle grain textures, custom selection states, and loading animations separate good from extraordinary.",
+    "Use `sonner` for toasts."
   ]
 }

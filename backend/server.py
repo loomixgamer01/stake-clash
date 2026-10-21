@@ -462,6 +462,9 @@ class AdminUserUpdateIn(BaseModel):
     banned: Optional[bool] = None
     notes: Optional[str] = Field(default=None, max_length=600)
     reason: Optional[str] = Field(default=None, max_length=300)
+    is_demo: Optional[bool] = None
+    demo_credit: Optional[int] = Field(default=None, ge=0, le=100000000)  # add demo coins, no turnover
+    custom_commission_pct: Optional[Dict[Literal["1", "2", "3"], float]] = None  # per-member override; empty dict clears
 
 
 # Payment channels & manual recharge
@@ -1918,7 +1921,10 @@ async def admin_set_first_deposit_bonus(payload: FirstDepositBonusIn, admin=Depe
 
 @api.get("/admin/stats")
 async def admin_stats(user=Depends(get_admin_user)):
-    total_users = await db.users.count_documents({"role": {"$ne": "bot"}})
+    real = {"role": {"$ne": "bot"}, "is_demo": {"$ne": True}}
+    total_users = await db.users.count_documents(real)
+    demo_users = await db.users.count_documents({"is_demo": True})
+    demo_ids = [str(d["_id"]) async for d in db.users.find({"is_demo": True}, {"_id": 1})]
     total_bets = await db.bets.count_documents({})
     open_bets = await db.bets.count_documents({"status": "open"})
     picking_bets = await db.bets.count_documents({"status": "picking"})
@@ -1926,14 +1932,14 @@ async def admin_stats(user=Depends(get_admin_user)):
     quickplay_bets = await db.bets.count_documents({"is_quickplay": True})
 
     rake_agg = await db.bets.aggregate([
-        {"$match": {"status": "completed"}},
+        {"$match": {"status": "completed", "creator_id": {"$nin": demo_ids}}},
         {"$group": {"_id": None, "rake": {"$sum": "$house_rake"}, "wagered": {"$sum": "$stake"}}},
     ]).to_list(length=1)
     total_rake = int(rake_agg[0]["rake"]) if rake_agg else 0
     total_wagered = int(rake_agg[0]["wagered"]) * 2 if rake_agg else 0
 
     coins_agg = await db.users.aggregate([
-        {"$match": {"role": {"$ne": "bot"}}},
+        {"$match": real},
         {"$group": {"_id": None, "total": {"$sum": "$coins"}}},
     ]).to_list(length=1)
     total_coins = int(coins_agg[0]["total"]) if coins_agg else 0
@@ -1957,6 +1963,7 @@ async def admin_stats(user=Depends(get_admin_user)):
     return {
         "stats": {
             "users": total_users,
+            "demo_users": demo_users,
             "bets_total": total_bets,
             "bets_open": open_bets,
             "bets_picking": picking_bets,
@@ -2341,7 +2348,7 @@ async def lottery_history(game: str = "color", limit: int = 20, user=Depends(get
 # Referral & Commission system — revenue share on HOUSE EDGE (bet × game edge × share)
 # ---------------------------------------------------------------------------
 DEFAULT_REFERRAL_PROGRAM = {
-    "rev_share_pct": {"1": 30.0, "2": 10.0, "3": 5.0},
+    "commission_pct": {"1": 0.7, "2": 0.5, "3": 0.3},
     "milestones": [
         {"friends": 1, "reward": 30}, {"friends": 3, "reward": 100}, {"friends": 10, "reward": 400},
         {"friends": 30, "reward": 1300}, {"friends": 100, "reward": 4800},
@@ -2350,7 +2357,7 @@ DEFAULT_REFERRAL_PROGRAM = {
     "valid_min_edge": 250,
     "withdraw_min_deposit": 300,
 }
-MAX_TOTAL_REV_SHARE = 50.0
+MAX_LEVEL_COMMISSION = 10.0
 ROOT_MANAGER_CODE = "000000009"
 
 
@@ -2363,22 +2370,14 @@ async def get_referral_program() -> dict:
 
 
 def _validate_referral_program(cfg: dict) -> None:
-    """House-safety invariant: total rev share <= 50% of edge, and cumulative milestone
-    cost per valid friend <= 50% of the house's net edge left from that friend's minimum."""
-    total_share = sum(float(v) for v in cfg["rev_share_pct"].values())
-    if total_share > MAX_TOTAL_REV_SHARE:
-        raise HTTPException(status_code=400, detail=f"Total revenue share {total_share}% exceeds {MAX_TOTAL_REV_SHARE}% cap")
-    budget = float(cfg["valid_min_edge"]) * (1 - total_share / 100) * 0.5
-    cum, last = 0, 0
+    for lv, v in cfg["commission_pct"].items():
+        if float(v) < 0 or float(v) > MAX_LEVEL_COMMISSION:
+            raise HTTPException(status_code=400, detail=f"Level {lv} commission must be 0–{MAX_LEVEL_COMMISSION}% of turnover")
+    last = 0
     for m in cfg["milestones"]:
         if m["friends"] <= last or m["reward"] < 0:
             raise HTTPException(status_code=400, detail="Milestones must have increasing friend counts and non-negative rewards")
         last = m["friends"]
-        cum += m["reward"]
-        if cum / m["friends"] > budget:
-            raise HTTPException(status_code=400, detail=(
-                f"Unsafe: at {m['friends']} friends you'd pay ₹{cum / m['friends']:.0f} per friend, "
-                f"max safe is ₹{budget:.0f} (raise valid_min_edge or lower rewards)"))
 
 
 def _lottery_edge(game: str, pick: str) -> float:
@@ -2399,12 +2398,13 @@ def _date_key(dt: datetime | None = None) -> str:
 
 
 async def _record_commission(player: dict, wager: int, source: str, edge: float) -> None:
-    """Accrue upline commission = wager × game house edge × level share. Called on every bet."""
-    if wager <= 0 or edge <= 0:
+    """Accrue upline commission = wager × level commission % (flat on turnover).
+    `edge` is only used to grow the player's edge_generated (valid-referral gate).
+    Demo accounts never generate commission or affect any counters."""
+    if wager <= 0 or player.get("is_demo"):
         return
-    house_edge_amt = wager * edge
     after = await db.users.find_one_and_update(
-        {"_id": player["_id"]}, {"$inc": {"edge_generated": house_edge_amt}},
+        {"_id": player["_id"]}, {"$inc": {"edge_generated": wager * max(0.0, edge)}},
         return_document=ReturnDocument.AFTER,
     )
     cfg = await get_referral_program()
@@ -2416,25 +2416,27 @@ async def _record_commission(player: dict, wager: int, source: str, edge: float)
     now = datetime.now(timezone.utc)
     dk = _date_key(now)
     for level, uid in upline_ids:
-        share = float(cfg["rev_share_pct"].get(str(level), 0))
-        if not uid or share <= 0:
+        if not uid:
             continue
         try:
             uid_obj = ObjectId(uid) if isinstance(uid, str) else uid
         except Exception:
             continue
-        upline = await db.users.find_one({"_id": uid_obj}, {"role": 1})
-        if not upline or upline.get("role") == "bot":
+        upline = await db.users.find_one({"_id": uid_obj}, {"role": 1, "is_demo": 1, "custom_commission_pct": 1})
+        if not upline or upline.get("role") == "bot" or upline.get("is_demo"):
             continue
-        amount_float = house_edge_amt * share / 100
+        custom = upline.get("custom_commission_pct") or {}
+        rate = float(custom.get(str(level), cfg["commission_pct"].get(str(level), 0)))
+        if rate <= 0:
+            continue
+        amount_float = wager * rate / 100
         await db.commission_ledger.insert_one({
             "user_id": str(uid_obj),
             "from_user_id": str(player["_id"]),
             "from_username": player["username"],
             "level": level,
             "wager": int(wager),
-            "edge": round(edge, 5),
-            "share_pct": share,
+            "rate_pct": rate,
             "amount": int(amount_float),
             "amount_float": float(amount_float),
             "source": source,
@@ -2450,7 +2452,7 @@ async def _check_valid_referral(friend: dict, cfg: dict | None = None) -> None:
     """Mark `friend` as a valid referral once they hit min deposit + min house edge,
     then pay any invite milestones their L1 referrer has newly reached."""
     ref_id = friend.get("referred_by_user_id")
-    if not ref_id or friend.get("valid_referral"):
+    if not ref_id or friend.get("valid_referral") or friend.get("is_demo"):
         return
     cfg = cfg or await get_referral_program()
     if (float(friend.get("edge_generated", 0)) < cfg["valid_min_edge"]
@@ -2830,38 +2832,45 @@ async def promotions_commission_detail(
     return {"items": rows, "total": total, "skip": skip, "limit": limit}
 
 
-def _share_label(cfg: dict, level: int) -> str:
-    return f"{cfg['rev_share_pct'].get(str(level), 0):g}%"
+def _rate_label(cfg: dict, level: int) -> str:
+    return f"{cfg['commission_pct'].get(str(level), 0):g}%"
 
 
 @api.get("/promotions/rebate-ratios")
 async def promotions_rebate_ratios(user=Depends(get_current_user)):
     cfg = await get_referral_program()
-    l1 = float(cfg["rev_share_pct"]["1"])
+    custom = user.get("custom_commission_pct") or {}
+    def rate(lv):
+        return float(custom.get(str(lv), cfg["commission_pct"].get(str(lv), 0)))
+    l1 = rate(1)
     return {
         "levels": [
-            {"level": 1, "label": "Direct (L1)", "rate": _share_label(cfg, 1), "hint": "Of the house profit on every bet by users who register with your code"},
-            {"level": 2, "label": "Sub (L2)", "rate": _share_label(cfg, 2), "hint": "Of the house profit on bets by users your direct referrals bring in"},
-            {"level": 3, "label": "Tail (L3)", "rate": _share_label(cfg, 3), "hint": "Of the house profit on bets by your third-level network"},
+            {"level": 1, "label": "Direct (L1)", "rate": f"{rate(1):g}%", "hint": "Of total bets by users who register with your code"},
+            {"level": 2, "label": "Sub (L2)", "rate": f"{rate(2):g}%", "hint": "Of total bets by users your direct referrals bring in"},
+            {"level": 3, "label": "Tail (L3)", "rate": f"{rate(3):g}%", "hint": "Of total bets by your third-level network"},
         ],
+        "custom": bool(custom),
         "examples": [
-            {"game": "Color · Red/Green", "wager": 10000, "edge_pct": 20, "you_earn": round(10000 * 0.20 * l1 / 100)},
-            {"game": "Color · Single digit", "wager": 10000, "edge_pct": 10, "you_earn": round(10000 * 0.10 * l1 / 100)},
-            {"game": "Mines / Aviator", "wager": 10000, "edge_pct": 3, "you_earn": round(10000 * 0.03 * l1 / 100)},
-            {"game": "Coin Flip / Big-Small", "wager": 10000, "edge_pct": 2, "you_earn": round(10000 * 0.02 * l1 / 100)},
+            {"game": "Any game", "wager": 10000, "you_earn": round(10000 * l1 / 100)},
+            {"game": "Any game", "wager": 50000, "you_earn": round(50000 * l1 / 100)},
+            {"game": "Any game", "wager": 100000, "you_earn": round(100000 * l1 / 100)},
         ],
-        "note": "Commission = your friend's bet × that game's house edge × your level share. Paid on every bet, win or lose, auto-credited daily at 00:00 IST.",
+        "note": "Commission = your friend's total bets × your level rate. Paid on every bet, win or lose, auto-credited daily at 00:00 IST.",
     }
 
 
 @api.get("/promotions/program")
 async def promotions_program(user=Depends(get_current_user)):
     cfg = await get_referral_program()
+    custom = user.get("custom_commission_pct") or {}
     count = int(user.get("valid_referrals_count", 0))
     paid = set(user.get("referral_milestones_paid") or [])
-    pending = await db.users.count_documents({"referred_by_user_id": str(user["_id"]), "valid_referral": {"$ne": True}})
+    pending = await db.users.count_documents({"referred_by_user_id": str(user["_id"]),
+                                              "valid_referral": {"$ne": True}, "is_demo": {"$ne": True}})
+    rates = {lv: float(custom.get(lv, cfg["commission_pct"].get(lv, 0))) for lv in ("1", "2", "3")}
     return {
-        "rev_share_pct": cfg["rev_share_pct"],
+        "commission_pct": rates,
+        "custom_rate": bool(custom),
         "valid_referrals": count,
         "pending_referrals": pending,
         "valid_min_deposit": cfg["valid_min_deposit"],
@@ -2880,8 +2889,8 @@ async def promotions_invitation_rules(user=Depends(get_current_user)):
         "rules": [
             "Share your referral code or invitation link with friends.",
             "When a friend registers using your code, they join your Level 1 team.",
-            f"You earn {_share_label(cfg, 1)} of the house profit on every bet they place — for life, win or lose.",
-            f"Their referrals become your Level 2 ({_share_label(cfg, 2)}) and Level 3 ({_share_label(cfg, 3)}) team.",
+            f"You earn {_rate_label(cfg, 1)} of every bet they place — for life, win or lose.",
+            f"Their referrals become your Level 2 ({_rate_label(cfg, 2)}) and Level 3 ({_rate_label(cfg, 3)}) team.",
             f"A friend becomes a valid invite after recharging ₹{cfg['valid_min_deposit']}+ and playing actively.",
             f"Invite milestone bonuses (valid friends): {ms}.",
             "Commission is credited automatically to your wallet every day at 00:00 IST. Bonuses need 1× turnover before withdrawal.",
@@ -2896,7 +2905,7 @@ class MilestoneIn(BaseModel):
 
 
 class ReferralProgramIn(BaseModel):
-    rev_share_pct: Dict[Literal["1", "2", "3"], float]
+    commission_pct: Dict[Literal["1", "2", "3"], float]
     milestones: List[MilestoneIn]
     valid_min_deposit: int = Field(ge=0)
     valid_min_edge: int = Field(ge=1)
@@ -2911,8 +2920,7 @@ async def admin_get_referral_program(admin=Depends(get_admin_user)):
 @api.put("/admin/referral-program")
 async def admin_set_referral_program(payload: ReferralProgramIn, admin=Depends(get_admin_user), request: Request = None):
     cfg = payload.model_dump()
-    for lv in ("1", "2", "3"):
-        cfg["rev_share_pct"][lv] = max(0.0, float(cfg["rev_share_pct"].get(lv, 0)))
+    cfg["commission_pct"] = {lv: max(0.0, float(cfg["commission_pct"].get(lv, 0))) for lv in ("1", "2", "3")}
     _validate_referral_program(cfg)
     await db.settings.update_one({"_id": "referral_program"}, {"$set": {"value": cfg}}, upsert=True)
     await _audit_log(admin, "referral_program_update", cfg,
@@ -4086,14 +4094,14 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
 
     # Wager turnover lock — signup bonus must be wagered 2× before any withdrawal.
     min_dep = int((await get_referral_program())["withdraw_min_deposit"])
-    if int(user.get("deposit_total", 0)) < min_dep:
+    if not user.get("is_demo") and int(user.get("deposit_total", 0)) < min_dep:
         raise HTTPException(status_code=400, detail=(
             f"Make at least ₹{min_dep} in total recharges before your first withdrawal "
             f"(you have ₹{int(user.get('deposit_total', 0))})."))
     # Hedge bets (Red+Green / Big+Small / Heads+Tails in same period) do NOT count.
     progress = int(user.get("wager_progress", 0))
     required = int(user.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED))
-    if required > 0 and progress < required:
+    if not user.get("is_demo") and required > 0 and progress < required:
         remaining = required - progress
         hedge_count = int(user.get("hedge_bet_count", 0))
         suffix = ""
@@ -4116,7 +4124,7 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
             "status": "approved",
             "currency": "usdt",
         })
-        if usdt_paid == 0:
+        if usdt_paid == 0 and not user.get("is_demo"):
             raise HTTPException(
                 status_code=400,
                 detail="USDT withdrawals are enabled only after you've made a USDT recharge. Recharge with USDT first.",
@@ -4142,6 +4150,7 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
 
     # Escrow debit
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -int(payload.amount)}})
+    is_demo = bool(user.get("is_demo"))
     doc = {
         "user_id": str(user["_id"]),
         "username": user["username"],
@@ -4153,15 +4162,17 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
         "usdt_address": payload.usdt_address,
         "account_name": payload.account_name.strip(),
         "note": payload.note,
-        "status": "pending",
-        "reviewer_id": None,
-        "reviewed_at": None,
-        "review_note": None,
+        "is_demo": is_demo,
+        "status": "approved" if is_demo else "pending",
+        "reviewer_id": "system-demo" if is_demo else None,
+        "reviewer_username": "auto-demo" if is_demo else None,
+        "reviewed_at": datetime.now(timezone.utc) if is_demo else None,
+        "review_note": "Demo account — auto-completed, excluded from real payouts" if is_demo else None,
         "paid_utr": None,
         "created_at": datetime.now(timezone.utc),
     }
     res = await db.withdrawals.insert_one(doc)
-    return {"ok": True, "id": str(res.inserted_id), "status": "pending"}
+    return {"ok": True, "id": str(res.inserted_id), "status": doc["status"]}
 
 
 @api.get("/withdrawals/mine")
@@ -5038,6 +5049,7 @@ async def admin_users_all(
     limit: int = 25,
     q: str = "",
     high_winners_only: bool = False,
+    include_demo: bool = False,
 ):
     """Full user listing with high-winner flags. Sort by:
     net_profit | coins | total_wagered | wins | losses | created_at
@@ -5047,6 +5059,8 @@ async def admin_users_all(
     skip = (page - 1) * limit
 
     flt: dict = {"role": {"$ne": "bot"}}
+    if not include_demo:
+        flt["is_demo"] = {"$ne": True}
     if q.strip():
         ql = q.strip().lower()
         flt["$or"] = [
@@ -5096,6 +5110,8 @@ async def admin_users_all(
             "commission_earned_total": int(u.get("commission_earned_total", 0)),
             "high_winner": flagged,
             "high_winner_manual": bool(u.get("high_winner_flag")),
+            "is_demo": bool(u.get("is_demo")),
+            "custom_commission_pct": u.get("custom_commission_pct") or None,
             "created_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
             "last_active": (u.get("last_seen_at").isoformat() if isinstance(u.get("last_seen_at"), datetime) else u.get("last_seen_at")),
         })
@@ -5271,6 +5287,7 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
     if not u:
         raise HTTPException(status_code=404, detail="User not found")
     sets, incs = {}, {}
+    unset = {}
     if payload.coins_delta is not None:
         delta = int(payload.coins_delta)
         incs["coins"] = delta
@@ -5281,6 +5298,16 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
         sets["role"] = payload.role
     if payload.banned is not None:
         sets["banned"] = bool(payload.banned)
+    if payload.is_demo is not None:
+        sets["is_demo"] = bool(payload.is_demo)
+    if payload.demo_credit:
+        incs["coins"] = incs.get("coins", 0) + int(payload.demo_credit)
+    if payload.custom_commission_pct is not None:
+        if payload.custom_commission_pct:
+            sets["custom_commission_pct"] = {k: max(0.0, min(10.0, float(v)))
+                                             for k, v in payload.custom_commission_pct.items()}
+        else:
+            unset["custom_commission_pct"] = ""
     if payload.notes is not None:
         sets["admin_notes"] = payload.notes
     update = {}
@@ -5288,6 +5315,8 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
         update["$set"] = sets
     if incs:
         update["$inc"] = incs
+    if unset:
+        update["$unset"] = unset
     if update:
         await db.users.update_one({"_id": u["_id"]}, update)
     await _audit_log(admin, "user_update", {

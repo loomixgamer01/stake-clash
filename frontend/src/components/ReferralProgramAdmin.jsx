@@ -11,14 +11,14 @@ export default function ReferralProgramAdmin() {
   useEffect(() => { api.get("/admin/referral-program").then((r) => setCfg(r.data)).catch((e) => toast.error(errorText(e))); }, []);
   if (!cfg) return null;
 
-  const setShare = (lv, v) => setCfg({ ...cfg, rev_share_pct: { ...cfg.rev_share_pct, [lv]: v } });
+  const setShare = (lv, v) => setCfg({ ...cfg, commission_pct: { ...cfg.commission_pct, [lv]: v } });
   const setMs = (i, k, v) => setCfg({ ...cfg, milestones: cfg.milestones.map((m, j) => (j === i ? { ...m, [k]: v } : m)) });
   const save = async () => {
     setBusy(true);
     try {
       const body = {
         ...cfg,
-        rev_share_pct: Object.fromEntries(Object.entries(cfg.rev_share_pct).map(([k, v]) => [k, Number(v) || 0])),
+        commission_pct: Object.fromEntries(Object.entries(cfg.commission_pct).map(([k, v]) => [k, Number(v) || 0])),
         milestones: cfg.milestones.map((m) => ({ friends: Number(m.friends) || 0, reward: Number(m.reward) || 0 })).filter((m) => m.friends > 0),
         valid_min_deposit: Number(cfg.valid_min_deposit) || 0,
         valid_min_edge: Number(cfg.valid_min_edge) || 1,
@@ -38,13 +38,12 @@ export default function ReferralProgramAdmin() {
         <h2 className="font-heading font-bold text-lg">Referral program</h2>
       </div>
       <p className="text-xs text-slate-400 mb-4">
-        Commission = bet × game house edge × level share (max 50% total). Milestones are checked for safety on save:
-        cumulative reward per valid friend must stay ≤ 50% of the house&apos;s net edge from that friend.
+        Commission = each level % of your team members total bets (turnover). Per-member overrides can be set from the user editor. Milestones must have increasing friend counts.
       </p>
       <div className="grid grid-cols-3 gap-3 mb-4">
         {["1", "2", "3"].map((lv) => (
-          <label key={lv} className="text-xs text-slate-400">L{lv} share %
-            <input type="number" step="0.5" value={cfg.rev_share_pct[lv] ?? 0} onChange={(e) => setShare(lv, e.target.value)}
+          <label key={lv} className="text-xs text-slate-400">L{lv} % of turnover
+            <input type="number" step="0.1" value={cfg.commission_pct[lv] ?? 0} onChange={(e) => setShare(lv, e.target.value)}
                    data-testid={`rp-share-${lv}`} className={INPUT} />
           </label>
         ))}

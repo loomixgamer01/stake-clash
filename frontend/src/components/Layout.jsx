@@ -22,26 +22,26 @@ export default function Layout({ children }) {
   };
 
   return (
-    <div className="min-h-screen text-slate-100 bg-slate-950">
+    <div className="min-h-screen text-zinc-200 bg-[#101114]">
       {/* Mobile frame */}
-      <div className="mx-auto w-full max-w-[430px] min-h-screen relative bg-slate-950 shadow-[0_0_60px_rgba(0,0,0,0.6)]">
-        <header className="sticky top-0 z-50 glass">
-          <div className="px-3 h-14 flex items-center justify-between gap-2">
-            <Link to="/games" data-testid="brand-link" className="flex items-center gap-1.5 min-w-0 shrink-0">
-              <div className="w-7 h-7 rounded-lg bg-yellow-500 flex items-center justify-center text-black font-black flex-shrink-0">
-                <Swords className="w-4 h-4" />
+      <div className="mx-auto w-full max-w-[430px] min-h-screen relative bg-[#101114] border-x border-white/5">
+        <header className="sticky top-0 z-50 bg-[#101114]/90 backdrop-blur-md border-b border-white/5">
+          <div className="px-4 h-14 flex items-center justify-between gap-2">
+            <Link to="/games" data-testid="brand-link" className="flex items-center gap-2 min-w-0 shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[#F5C518] flex items-center justify-center text-[#101114] flex-shrink-0">
+                <Swords className="w-4 h-4" strokeWidth={2.2} />
               </div>
-              <span className="font-heading font-black text-sm tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
+              <span className="font-heading font-semibold text-base tracking-tight text-white">Loom<span className="text-[#F5C518]">ix</span></span>
             </Link>
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               {user && user.role !== "admin" && (
                 <>
-                  <div data-testid="header-balance" className="flex items-center bg-black/40 border border-yellow-500/30 rounded-full px-2 py-1 min-w-0">
-                    <span className="font-mono font-bold text-yellow-300 text-[11px] truncate max-w-[70px]" data-testid="header-coins">{formatINRCompact(user.coins)}</span>
+                  <div data-testid="header-balance" className="flex items-center bg-[#1B1D21] border border-white/10 rounded-lg px-2.5 h-8 min-w-0">
+                    <span className="font-mono font-semibold text-[#F5C518] text-xs tabular-nums truncate max-w-[70px]" data-testid="header-coins">{formatINRCompact(user.coins)}</span>
                   </div>
                   <Link to="/wallet" data-testid="recharge-btn"
-                        className="btn-gold px-2 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-0.5 shrink-0">
-                    <Plus className="w-3 h-3" /> Add
+                        className="btn-gold px-3 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                    <Plus className="w-3.5 h-3.5" strokeWidth={2.2} /> Add
                   </Link>
                 </>
               )}
@@ -51,17 +51,17 @@ export default function Layout({ children }) {
                 <button
                   onClick={handleLogout}
                   data-testid="logout-button"
-                  className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/5 transition-colors shrink-0"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors shrink-0"
                   aria-label="Logout"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-4 h-4" strokeWidth={2} />
                 </button>
               )}
             </div>
           </div>
         </header>
 
-        <main className="px-4 py-6 pb-28">{children}</main>
+        <main className="px-4 py-5 pb-28">{children}</main>
 
         <MobileBottomNav />
         <TierUpCelebration />
