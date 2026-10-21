@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 25: tested the flat-turnover referral commission (0.7/0.5/0.3), per-member overrides, demo accounts and the regression items, using a new pytest suite (20/20 pass). Tested the new dark theme on mobile across 5 player pages, the admin user editor (demo flag, demo credit, custom commission), the Show-demo toggle with DEMO badge, and saving the Settings referral-program panel. Fixed 2 small bugs: (1) the rebate page examples showed 'edge undefined%' under a stale '₹10,000 on…' heading and caused duplicate React key warnings; (2) GET /api/admin/users/{id} did not return is_demo or custom_commission_pct, so reopening the editor did not show the saved demo state or overrides. Also added the testid ue-result-{id}. One logic bug remains for the main agent: partial custom overrides set the blank levels to 0%.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/admin/users/{id}", "issue": "demo_credit adds coins with no turnover even when the user is NOT demo (no is_demo check). An admin can therefore give real accounts coins that skip the turnover lock. Only allow demo_credit when the user is demo, after the update."},
+      {"endpoint": "PUT /api/admin/users/{id} custom_commission_pct", "issue": "Values above 10 are silently clamped to 10 (no 400 error), and the clamp is not recorded in the audit log (the audit payload omits is_demo, demo_credit and custom_commission_pct)."},
+      {"endpoint": "GET /api/admin/stats", "issue": "bets_total, open, completed and quickplay counts, and recent_bets, still include demo users. Only users, coins and house_rake exclude them."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "UserEditorModal save (Admin.jsx ~L1449)", "issue": "If the admin fills only some custom levels (e.g. L1=3 and leaves L2/L3 blank), the editor sends {1:3, 2:0, 3:0}. Blank levels then become 0% (no commission) instead of 'blank = use global', which is what the label promises. Only send the levels that were filled in.", "selector": "[data-testid=ue-cc-1..3]", "priority": "HIGH"},
+      {"component": "RebateRatioPage examples", "issue": "FIXED by testing agent: showed 'edge undefined%', a stale heading, and duplicate React keys ('Any game').", "selector": "[data-testid=rebate-examples]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Admin user editor reopen", "issue": "FIXED by testing agent: GET /api/admin/users/{id} now returns is_demo and custom_commission_pct, so the modal shows saved state after reopening.", "affected_selectors": ["ue-is-demo", "ue-cc-1"]}
+    ],
+    "design_issues": [
+      {"screen": "Admin (desktop)", "issues": ["The admin area is still light-themed (white). It does not use the new #101114 / #1B1D21 / #F5C518 theme. Confirm whether this is intended.", "Low contrast on the white background: yellow balance text, the sky-300 'DEMO' badge, and the 'Demo account' label (light blue on grey).", "The floating support FAB sits mid-screen on admin desktop and overlaps the milestone reward inputs in the Settings referral panel."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter25_flat_commission_demo.py", "/app/test_reports/pytest/pytest_iter25.xml"],
+  "action_items": [
+    "UserEditorModal: send only the custom_commission_pct levels that are filled in (blank = global). The backend already falls back to the global rate per level.",
+    "Guard demo_credit in admin_user_update: only apply it when the user is or is becoming demo; otherwise return 400.",
+    "Add is_demo, demo_credit and custom_commission_pct to the user_update audit log payload.",
+    "Optional: exclude demo users from the bet counts and recent bets in /admin/stats.",
+    "Optional: theme the admin area dark to match, and move the support FAB to the bottom-right on admin."
+  ],
+  "critical_code_review_comments": [
+    "_record_commission: per-level fallback (custom.get(level, global)) is correct; the UI zero-fill breaks it.",
+    "custom rate 0 for a level skips the ledger entry; this is fine but means 0 cannot be told apart from 'disabled'.",
+    "server.py is over 6000 lines; it should be split into routers (referral, admin, payments, games)."
+  ],
+  "updated_files": ["/app/frontend/src/pages/RebateRatioPage.jsx", "/app/frontend/src/pages/Admin.jsx (testid ue-result-{id})", "/app/backend/server.py (admin_user_detail returns is_demo, custom_commission_pct)", "/app/backend/tests/test_iter25_flat_commission_demo.py"],
+  "success_rate": {"backend": "100% (20/20)", "frontend": "95% (one partial-override logic bug)"},
+  "seed_data_creation": "None kept. All TEST_ users, demo users, payments, withdrawals and ledger rows were deleted. referral_program was restored to 0.7/0.5/0.3. The USDT TRC-20 channel was untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest /app/backend/tests/test_iter25_flat_commission_demo.py. It uses pymongo for ledger and user checks and cleans up after itself. Admin UI: dispatch_event('click') on admin-nav-users / admin-nav-settings. Search the User accounts panel via ue-search + ue-search-btn, then click ue-result-{id}. The All users table uses au-search, au-show-demo and au-row-{id}. The 401 console errors on login pages are pre-auth /auth/me calls (benign)."
+}

@@ -1368,7 +1368,7 @@ function UserEditorAdmin() {
       {results.length > 0 && (
         <div className="space-y-1 mb-4">
           {results.map((u) => (
-            <button key={u.id} onClick={() => open(u.id)} className="w-full text-left p-2 rounded-md border border-white/5 hover:bg-white/5 flex items-center justify-between text-sm">
+            <button key={u.id} onClick={() => open(u.id)} data-testid={`ue-result-${u.id}`} className="w-full text-left p-2 rounded-md border border-white/5 hover:bg-white/5 flex items-center justify-between text-sm">
               <span>@{u.username} · {u.email}</span>
               <span className="text-xs text-yellow-300">{u.referral_code}</span>
             </button>
@@ -1446,12 +1446,12 @@ function UserEditorModal({ user, onClose, onSaved }) {
   const save = async () => {
     setBusy(true);
     try {
-      const anyCustom = cc1 !== "" || cc2 !== "" || cc3 !== "";
-      const custom = anyCustom
-        ? { 1: Number(cc1) || 0, 2: Number(cc2) || 0, 3: Number(cc3) || 0 }
-        : {};
-      const customChanged = JSON.stringify(custom) !== JSON.stringify(
-        Object.fromEntries(Object.entries(cc).map(([k, v]) => [k, Number(v)])));
+      const custom = {};
+      if (cc1 !== "") custom["1"] = Number(cc1) || 0;
+      if (cc2 !== "") custom["2"] = Number(cc2) || 0;
+      if (cc3 !== "") custom["3"] = Number(cc3) || 0;
+      const origCustom = Object.fromEntries(Object.entries(cc).map(([k, v]) => [k, Number(v)]));
+      const customChanged = JSON.stringify(custom) !== JSON.stringify(origCustom);
       await api.put(`/admin/users/${user.id}`, {
         coins_delta: coinsDelta ? Number(coinsDelta) : null,
         role: role !== user.role ? role : null,

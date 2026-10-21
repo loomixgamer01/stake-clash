@@ -51,11 +51,11 @@ export default function RebateRatioPage() {
 
       {/* Example */}
       <div className="mt-4 card-surface rounded-xl p-4">
-        <div className="text-xs tracking-wide text-slate-400 font-semibold mb-2">Your L1 friend bets ₹10,000 on…</div>
+        <div className="text-xs tracking-wide text-slate-400 font-semibold mb-2">If your L1 friend's total bets are…</div>
         <div className="space-y-1.5" data-testid="rebate-examples">
           {(data.examples || []).map((ex) => (
-            <div key={ex.game} className="flex items-center justify-between text-sm">
-              <span className="text-slate-300">{ex.game} <span className="text-[11px] text-slate-500">· edge {ex.edge_pct}%</span></span>
+            <div key={ex.wager} className="flex items-center justify-between text-sm">
+              <span className="text-slate-300">₹{Number(ex.wager).toLocaleString("en-IN")} <span className="text-[11px] text-slate-500">· {ex.game}</span></span>
               <b className="text-emerald-300 tabular-nums">you earn ₹{ex.you_earn.toLocaleString("en-IN")}</b>
             </div>
           ))}

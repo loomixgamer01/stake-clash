@@ -1925,11 +1925,12 @@ async def admin_stats(user=Depends(get_admin_user)):
     total_users = await db.users.count_documents(real)
     demo_users = await db.users.count_documents({"is_demo": True})
     demo_ids = [str(d["_id"]) async for d in db.users.find({"is_demo": True}, {"_id": 1})]
-    total_bets = await db.bets.count_documents({})
-    open_bets = await db.bets.count_documents({"status": "open"})
-    picking_bets = await db.bets.count_documents({"status": "picking"})
-    completed_bets = await db.bets.count_documents({"status": "completed"})
-    quickplay_bets = await db.bets.count_documents({"is_quickplay": True})
+    nd = {"creator_id": {"$nin": demo_ids}} if demo_ids else {}
+    total_bets = await db.bets.count_documents(nd)
+    open_bets = await db.bets.count_documents({**nd, "status": "open"})
+    picking_bets = await db.bets.count_documents({**nd, "status": "picking"})
+    completed_bets = await db.bets.count_documents({**nd, "status": "completed"})
+    quickplay_bets = await db.bets.count_documents({**nd, "is_quickplay": True})
 
     rake_agg = await db.bets.aggregate([
         {"$match": {"status": "completed", "creator_id": {"$nin": demo_ids}}},
@@ -1944,7 +1945,7 @@ async def admin_stats(user=Depends(get_admin_user)):
     ]).to_list(length=1)
     total_coins = int(coins_agg[0]["total"]) if coins_agg else 0
 
-    recent_cursor = db.bets.find({}).sort("created_at", -1).limit(10)
+    recent_cursor = db.bets.find(nd).sort("created_at", -1).limit(10)
     recent = []
     async for b in recent_cursor:
         recent.append({
@@ -5219,6 +5220,8 @@ async def admin_user_detail(user_id: str, admin=Depends(get_admin_user)):
         "first_deposit_bonus_expired": bool(u.get("first_deposit_bonus_expired")),
         "first_deposit_bonus_amount": u.get("first_deposit_bonus_amount", 0),
         "banned": bool(u.get("banned")),
+        "is_demo": bool(u.get("is_demo")),
+        "custom_commission_pct": u.get("custom_commission_pct") or None,
         "notes": u.get("admin_notes", ""),
         "created_at": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else u.get("created_at"),
     }
@@ -5300,12 +5303,14 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
         sets["banned"] = bool(payload.banned)
     if payload.is_demo is not None:
         sets["is_demo"] = bool(payload.is_demo)
-    if payload.demo_credit:
+    if payload.demo_credit and (payload.is_demo or u.get("is_demo")):
         incs["coins"] = incs.get("coins", 0) + int(payload.demo_credit)
     if payload.custom_commission_pct is not None:
         if payload.custom_commission_pct:
-            sets["custom_commission_pct"] = {k: max(0.0, min(10.0, float(v)))
-                                             for k, v in payload.custom_commission_pct.items()}
+            for k, v in payload.custom_commission_pct.items():
+                if float(v) < 0 or float(v) > 10:
+                    raise HTTPException(status_code=400, detail=f"Custom L{k} commission must be 0–10%")
+            sets["custom_commission_pct"] = {k: float(v) for k, v in payload.custom_commission_pct.items()}
         else:
             unset["custom_commission_pct"] = ""
     if payload.notes is not None:
@@ -5322,6 +5327,8 @@ async def admin_user_update(user_id: str, payload: AdminUserUpdateIn, request: R
     await _audit_log(admin, "user_update", {
         "user_id": user_id, "coins_delta": payload.coins_delta, "role": payload.role,
         "banned": payload.banned, "reason": payload.reason,
+        "is_demo": payload.is_demo, "demo_credit": payload.demo_credit,
+        "custom_commission_pct": payload.custom_commission_pct,
     }, ip=(request.client.host if request and request.client else None))
     if payload.coins_delta:
         await create_notification(user_id, "admin_adjustment",

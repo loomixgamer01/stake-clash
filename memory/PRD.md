@@ -613,3 +613,15 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 
 ## Open economics risk (tell user)
 - Signup ₹1000 (2× turnover) + 50% first-deposit bonus (1×) still cost far more than expected house edge on low-edge games. Recommend lowering starter or edge-weighted turnover.
+
+## Iteration 25 — Flat referral %, demo accounts, fintech UI (Jun 2026)
+- TronGrid API key added to backend/.env (TRC-20 poller authenticated, no 429s).
+- Referral reverted to FLAT turnover %: L1 0.7 / L2 0.5 / L3 0.3 (admin-editable, cap 10%/level). Per-member override via user editor (custom_commission_pct, partial = only set levels, blank = global). commission_pct replaces rev_share_pct. edge_generated still tracked for valid-referral gate.
+- DEMO accounts (is_demo): admin toggle + demo_credit (only applies when demo, no turnover). Excluded from /admin/stats (users, coins, bet counts, rake, recent) + /admin/users/all (include_demo param) + commission + valid-referral. Demo withdrawals auto-approve and bypass deposit/turnover gates. DEMO badge + show-demo toggle in admin list. demo_users count in stats.
+- Global UI refresh to flat fintech theme: index.css tokens (#101114 bg, #1B1D21 surface, #F5C518 accent, Inter, 8/12px radii, 1px borders); removed clay/aurora/glow heavy effects; refined Layout header, bottom nav, btn-gold. Player pages cascade via .card-surface/.btn-gold. Admin stays light theme (intentional).
+- Test report iteration_25.json: backend 20/20, frontend 95%; follow-up fixes applied (partial override, demo_credit guard, >10% 400, stats demo exclusion, audit log fields) and curl-verified.
+
+## Known/236 backlog
+- UI refresh is global via shared tokens; individual game pages (ColorLottery/Mines/BeadFall decorative art) not hand-audited pixel-by-pixel.
+- Welcome-bonus economics still risky on low-edge games (see earlier note).
+- Domain: buy bare domain only; deploy on Grow tier+ (Starter scales to zero, stops engines/pollers).
