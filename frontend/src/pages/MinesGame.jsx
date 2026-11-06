@@ -1,3 +1,4 @@
+import { sounds } from "../lib/sound";
 import { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../contexts/AuthContext";
@@ -50,6 +51,7 @@ export default function MinesGame() {
     setBusy(true);
     try {
       const r = await api.post("/games/mines/start", { stake, mines });
+      sounds.bet();
       setSession({ id: r.data.session_id, revealed: {}, multiplier: 1.0, status: "active" });
       setMinePositions([]);
       await refresh();
@@ -63,8 +65,10 @@ export default function MinesGame() {
     try {
       const r = await api.post("/games/mines/reveal", { session_id: session.id, index: idx });
       if (r.data.safe) {
+        sounds.gem(Object.keys(session.revealed).length);
         setSession({ ...session, revealed: { ...session.revealed, [idx]: "gem" }, multiplier: r.data.multiplier });
       } else {
+        sounds.boom();
         setSession({ ...session, revealed: { ...session.revealed, [idx]: "mine" }, status: "busted", multiplier: 0 });
         setMinePositions(r.data.mines_positions || []);
         toast.error(`Boom! −${formatINR(r.data.stake_lost || stake)}`);
@@ -79,6 +83,7 @@ export default function MinesGame() {
     setBusy(true);
     try {
       const r = await api.post(`/games/mines/cashout/${session.id}`);
+      sounds.cashout();
       setSession({ ...session, status: "cashed_out", multiplier: r.data.multiplier });
       setMinePositions(r.data.mines_positions || []);
       toast.success(`Cashed out ${r.data.multiplier}× = ${formatINR(r.data.payout)}`);

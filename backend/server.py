@@ -373,6 +373,7 @@ class RegisterIn(BaseModel):
     username: str = Field(min_length=3, max_length=24, pattern=r"^[A-Za-z0-9_]+$")
     password: str = Field(min_length=8, max_length=128)
     referral_code: Optional[str] = Field(default=None, max_length=12, pattern=r"^[A-Za-z0-9]{0,12}$")
+    manager_invite: Optional[str] = Field(default=None, max_length=32, pattern=r"^[A-Za-z0-9]{0,32}$")
 
     @field_validator("password")
     @classmethod
@@ -626,6 +627,7 @@ async def register(payload: RegisterIn, response: Response):
         "upline_l3_user_id": upline_l3,
         "created_at": datetime.now(timezone.utc),
         "first_deposit_bonus_expires_at": datetime.now(timezone.utc) + timedelta(days=30),
+        **(await _consume_manager_invite(payload.manager_invite, username)),
         # Wager-progress lock: must wager STARTER_COINS × 2 before withdrawing
         "wager_progress": 0,
         "withdraw_unlock_required": SIGNUP_BONUS_TURNOVER_REQUIRED,
@@ -3764,35 +3766,7 @@ async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str |
                         {"amount": bonus_credited, "percent": cfg["percent"]},
                     )
 
-    # Manager commission (only if reviewer is a non-root manager)
-    commission_credited = 0
-    if (reviewer.get("role") == "manager"
-            and not reviewer.get("is_root_manager")
-            and reviewer.get("referral_code") != "000000009"):
-        try:
-            mc_cfg = await get_manager_commission()
-            if mc_cfg.get("enabled") and mc_cfg.get("percent", 0) > 0:
-                commission_credited = int(round(int(p["amount"]) * float(mc_cfg["percent"]) / 100.0))
-                if commission_credited > 0:
-                    await db.users.update_one({"_id": reviewer["_id"]}, {"$inc": {"coins": commission_credited}})
-                    await db.manager_earnings.insert_one({
-                        "manager_id": str(reviewer["_id"]),
-                        "manager_username": reviewer.get("username"),
-                        "payment_id": str(oid),
-                        "team_user_id": p["user_id"],
-                        "team_username": p.get("username"),
-                        "recharge_amount": int(p["amount"]),
-                        "percent": float(mc_cfg["percent"]),
-                        "commission": commission_credited,
-                        "created_at": datetime.now(timezone.utc),
-                    })
-                    await create_notification(
-                        str(reviewer["_id"]), "manager_commission",
-                        f"💼 Manager commission: +₹{commission_credited} ({mc_cfg['percent']}% on ₹{p['amount']} from @{p.get('username')})",
-                        {"amount": commission_credited, "from_user": p.get("username"), "percent": mc_cfg["percent"]},
-                    )
-        except Exception:
-            logger.exception("manager commission failed")
+    commission_credited = 0  # replaced by monthly manager salary
 
     await db.manual_payments.update_one({"_id": oid}, {"$set": {
         "status": "approved",
@@ -5694,6 +5668,175 @@ async def manager_earnings(user=Depends(get_manager_or_admin)):
 
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Manager business: invite links, team stats, monthly salary on team net cash
+# ---------------------------------------------------------------------------
+DEFAULT_MANAGER_SALARY_PCT = 10.0
+
+
+async def _consume_manager_invite(code: Optional[str], username: str) -> dict:
+    if not code:
+        return {}
+    inv = await db.manager_invites.find_one_and_update(
+        {"code": code, "used": False},
+        {"$set": {"used": True, "used_by_username": username, "used_at": datetime.now(timezone.utc)}})
+    if not inv:
+        raise HTTPException(status_code=400, detail="Manager invite link is invalid or already used")
+    return {"role": "manager", "salary_pct": float(inv.get("salary_pct", DEFAULT_MANAGER_SALARY_PCT)),
+            "promoted_to_manager_at": datetime.now(timezone.utc)}
+
+
+def _month_range(month: str) -> tuple[datetime, datetime]:
+    try:
+        y, m = (int(x) for x in month.split("-"))
+        start = datetime(y, m, 1, tzinfo=IST)
+    except Exception:
+        raise HTTPException(status_code=400, detail="month must be YYYY-MM")
+    end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=IST)
+    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+
+
+def _current_month() -> str:
+    return datetime.now(timezone.utc).astimezone(IST).strftime("%Y-%m")
+
+
+async def _team_month_stats(manager: dict, month: str) -> dict:
+    start, end = _month_range(month)
+    team_ids = await _team_user_ids_of(str(manager["_id"]))
+    dep = {r["_id"]: r for r in await db.manual_payments.aggregate([
+        {"$match": {"user_id": {"$in": team_ids}, "status": "approved", "reviewed_at": {"$gte": start, "$lt": end}}},
+        {"$group": {"_id": "$user_id", "total": {"$sum": {"$ifNull": ["$credited_coins", "$amount"]}}, "n": {"$sum": 1}}},
+    ]).to_list(length=None)}
+    wd = {r["_id"]: r for r in await db.withdrawals.aggregate([
+        {"$match": {"user_id": {"$in": team_ids}, "status": {"$in": ["approved", "paid"]},
+                    "is_demo": {"$ne": True}, "reviewed_at": {"$gte": start, "$lt": end}}},
+        {"$group": {"_id": "$user_id", "total": {"$sum": "$amount"}, "n": {"$sum": 1}}},
+    ]).to_list(length=None)}
+    members = []
+    async for u in db.users.find({"_id": {"$in": [ObjectId(i) for i in team_ids]}, "is_demo": {"$ne": True}},
+                                 {"username": 1, "coins": 1, "total_wagered": 1, "created_at": 1, "referred_by_username": 1}):
+        uid = str(u["_id"])
+        d, w = int(dep.get(uid, {}).get("total", 0)), int(wd.get(uid, {}).get("total", 0))
+        members.append({"user_id": uid, "username": u["username"], "invited_by": u.get("referred_by_username"),
+                        "deposits": d, "withdrawals": w, "net": d - w, "balance": int(u.get("coins", 0)),
+                        "total_wagered": int(u.get("total_wagered", 0)),
+                        "joined": u["created_at"].isoformat() if isinstance(u.get("created_at"), datetime) else None})
+    members.sort(key=lambda m: m["net"], reverse=True)
+    tot_d = sum(m["deposits"] for m in members)
+    tot_w = sum(m["withdrawals"] for m in members)
+    pct = float(manager.get("salary_pct", DEFAULT_MANAGER_SALARY_PCT))
+    net = tot_d - tot_w
+    paid = await db.manager_salaries.find_one({"manager_id": str(manager["_id"]), "month": month})
+    return {
+        "manager_id": str(manager["_id"]), "manager_username": manager["username"], "month": month,
+        "team_size": len(members), "deposits": tot_d, "withdrawals": tot_w, "net_cash": net,
+        "salary_pct": pct, "salary": max(0, int(net * pct / 100)),
+        "paid": bool(paid), "paid_amount": int(paid["amount"]) if paid else 0,
+        "members": members,
+    }
+
+
+@api.get("/manager/team-stats")
+async def manager_team_stats(month: str = "", manager_id: str = "", user=Depends(get_manager_or_admin)):
+    month = month or _current_month()
+    if user.get("role") == "admin" and manager_id:
+        mgr = await db.users.find_one({"_id": ObjectId(manager_id), "role": "manager"})
+        if not mgr:
+            raise HTTPException(status_code=404, detail="Manager not found")
+    else:
+        mgr = user
+    out = await _team_month_stats(mgr, month)
+    out["invite_link_code"] = mgr.get("referral_code")
+    return out
+
+
+class ManagerInviteIn(BaseModel):
+    salary_pct: float = Field(default=DEFAULT_MANAGER_SALARY_PCT, ge=0, le=50)
+    note: Optional[str] = Field(default=None, max_length=80)
+
+
+@api.post("/admin/manager-invites")
+async def admin_create_manager_invite(payload: ManagerInviteIn, admin=Depends(get_admin_user)):
+    code = secrets.token_urlsafe(12).replace("-", "").replace("_", "")[:16]
+    doc = {"code": code, "salary_pct": payload.salary_pct, "note": payload.note, "used": False,
+           "created_by": admin["username"], "created_at": datetime.now(timezone.utc)}
+    await db.manager_invites.insert_one(doc)
+    return {"code": code, "salary_pct": payload.salary_pct, "note": payload.note}
+
+
+@api.get("/admin/manager-invites")
+async def admin_list_manager_invites(admin=Depends(get_admin_user)):
+    rows = []
+    async for d in db.manager_invites.find({}).sort("created_at", -1).limit(100):
+        rows.append({"code": d["code"], "salary_pct": d.get("salary_pct"), "note": d.get("note"),
+                     "used": d.get("used"), "used_by_username": d.get("used_by_username"),
+                     "created_at": d["created_at"].isoformat() if isinstance(d.get("created_at"), datetime) else None})
+    return {"items": rows}
+
+
+@api.delete("/admin/manager-invites/{code}")
+async def admin_delete_manager_invite(code: str, admin=Depends(get_admin_user)):
+    res = await db.manager_invites.delete_one({"code": code, "used": False})
+    if not res.deleted_count:
+        raise HTTPException(status_code=404, detail="Unused invite not found")
+    return {"ok": True}
+
+
+class ManagerSalaryPctIn(BaseModel):
+    salary_pct: float = Field(ge=0, le=50)
+
+
+@api.put("/admin/managers/{manager_id}/salary")
+async def admin_set_manager_salary_pct(manager_id: str, payload: ManagerSalaryPctIn, admin=Depends(get_admin_user)):
+    res = await db.users.update_one({"_id": ObjectId(manager_id), "role": "manager"}, {"$set": {"salary_pct": payload.salary_pct}})
+    if not res.matched_count:
+        raise HTTPException(status_code=404, detail="Manager not found")
+    return {"ok": True, "salary_pct": payload.salary_pct}
+
+
+@api.get("/admin/manager-salaries")
+async def admin_manager_salaries(month: str = "", admin=Depends(get_admin_user)):
+    month = month or _current_month()
+    rows = []
+    async for m in db.users.find({"role": "manager", "referral_code": {"$ne": ROOT_MANAGER_CODE}}):
+        st = await _team_month_stats(m, month)
+        st.pop("members")
+        rows.append(st)
+    rows.sort(key=lambda r: r["net_cash"], reverse=True)
+    return {"month": month, "items": rows, "total_salary": sum(r["salary"] for r in rows if not r["paid"])}
+
+
+class ManagerSalaryPayIn(BaseModel):
+    manager_id: str
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+@api.post("/admin/manager-salaries/pay")
+async def admin_pay_manager_salary(payload: ManagerSalaryPayIn, admin=Depends(get_admin_user), request: Request = None):
+    mgr = await db.users.find_one({"_id": ObjectId(payload.manager_id), "role": "manager"})
+    if not mgr:
+        raise HTTPException(status_code=404, detail="Manager not found")
+    st = await _team_month_stats(mgr, payload.month)
+    if st["salary"] <= 0:
+        raise HTTPException(status_code=400, detail="No salary due for this month (team net cash is not positive)")
+    try:
+        await db.manager_salaries.insert_one({
+            "manager_id": payload.manager_id, "manager_username": mgr["username"], "month": payload.month,
+            "amount": st["salary"], "net_cash": st["net_cash"], "salary_pct": st["salary_pct"],
+            "paid_by": admin["username"], "paid_at": datetime.now(timezone.utc)})
+    except Exception:
+        raise HTTPException(status_code=400, detail="Salary already paid for this month")
+    await db.users.update_one({"_id": mgr["_id"]}, {"$inc": {"coins": st["salary"], "manager_salary_total": st["salary"]}})
+    await create_notification(payload.manager_id, "manager_salary",
+                              f"Monthly salary for {payload.month}: +₹{st['salary']:,} ({st['salary_pct']:g}% of team net ₹{st['net_cash']:,})",
+                              {"month": payload.month, "amount": st["salary"]})
+    await _audit_log(admin, "manager_salary_pay", {"manager_id": payload.manager_id, "month": payload.month,
+                                                    "amount": st["salary"]},
+                     ip=(request.client.host if request and request.client else None))
+    return {"ok": True, "amount": st["salary"]}
+
+
+
 app.include_router(api)
 
 
@@ -5867,6 +6010,8 @@ async def on_startup():
     # USDT TRC-20 auto-deposit poller (TronGrid)
     asyncio.create_task(_usdt_deposit_poller())
     asyncio.create_task(_backfill_deposit_totals())
+    await db.manager_salaries.create_index([("manager_id", 1), ("month", 1)], unique=True)
+    await db.manager_invites.create_index("code", unique=True)
     # USDT BEP-20 auto-deposit verifier (BSC JSON-RPC)
     asyncio.create_task(_bep20_deposit_poller())
 

@@ -1,3 +1,4 @@
+import { sounds } from "../lib/sound";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../contexts/AuthContext";
@@ -62,8 +63,11 @@ export default function PlinkoGame() {
       setBalls((prev) => [...prev, { id: ballId, path: r.data.path, slot: r.data.slot, multiplier: r.data.multiplier }]);
       setTable(r.data.table);
       setLastResult(null);
+      sounds.bet();
+      for (let i = 1; i <= rows; i++) setTimeout(() => sounds.peg(), 200 + i * 110);
       setTimeout(async () => {
         setBalls((prev) => prev.filter((b) => b.id !== ballId));
+        if (r.data.multiplier >= 1) sounds.win(); else sounds.loss();
         setLastResult(r.data);
         await refresh();
         setBusy(false);

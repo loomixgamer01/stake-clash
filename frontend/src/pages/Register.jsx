@@ -12,22 +12,24 @@ export default function Register() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [referral, setReferral] = useState("");
+  const [mgrInvite, setMgrInvite] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const refFromUrl = params.get("ref");
     if (refFromUrl) setReferral(refFromUrl.toUpperCase());
+    setMgrInvite(params.get("mgr") || "");
   }, [params]);
 
-  if (user) return <Navigate to="/games" replace />;
+  if (user) return <Navigate to={user.role === "manager" ? "/manager" : "/games"} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
     setBusy(true);
     try {
-      await register(email, username, password, referral.trim() || undefined);
+      await register(email, username, password, referral.trim() || undefined, mgrInvite || undefined);
       navigate("/games");
     } catch (e) {
       setErr(errorText(e));

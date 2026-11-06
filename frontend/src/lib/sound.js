@@ -103,6 +103,25 @@ export const sounds = {
     tone({ freq: intense ? 1320 : 880, duration: 70, type: "square", volume: intense ? 0.25 : 0.10 });
     if (intense) tone({ freq: 660, duration: 50, type: "square", volume: 0.16, delay: 70 });
   },
+  // Mines: gem reveal chime (pitch rises with streak), bomb boom
+  gem: (streak = 0) => {
+    const f = 660 * Math.pow(1.06, Math.min(streak, 20));
+    tone({ freq: f, duration: 90, type: "sine", volume: 0.14 });
+    tone({ freq: f * 1.5, duration: 140, type: "sine", volume: 0.08, delay: 50 });
+  },
+  boom: () => {
+    noiseBurst({ duration: 420, volume: 0.32, filterFreq: 900 });
+    tone({ freq: 120, freq2: 40, duration: 450, type: "sine", volume: 0.25 });
+  },
+  cashout: () => {
+    noiseBurst({ duration: 60, volume: 0.08, filterFreq: 6000 });
+    tone({ freq: 988, duration: 90, type: "triangle", volume: 0.16, delay: 40 });
+    tone({ freq: 1319, freq2: 1760, duration: 220, type: "triangle", volume: 0.18, delay: 120 });
+  },
+  // BeadFall: soft peg tick, slot land
+  peg: () => tone({ freq: 1500 + Math.random() * 500, duration: 25, type: "sine", volume: 0.035 }),
+  // Spin wheel: pointer click
+  wheelTick: () => tone({ freq: 2200, duration: 18, type: "square", volume: 0.035 }),
   // Coin flip spinning — fast metallic ping
   coinSpin: () => tone({ freq: 1800, duration: 50, type: "sine", volume: 0.10 }),
   // Dice clattering roll (3 quick noise bursts)

@@ -28,9 +28,10 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const register = async (email, username, password, referral_code) => {
+  const register = async (email, username, password, referral_code, manager_invite) => {
     const payload = { email, username, password };
     if (referral_code) payload.referral_code = referral_code;
+    if (manager_invite) payload.manager_invite = manager_invite;
     const { data } = await api.post("/auth/register", payload);
     if (data.token) setStoredToken(data.token);
     setUser(data.user);

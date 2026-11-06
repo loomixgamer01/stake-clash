@@ -1,3 +1,4 @@
+import { sounds } from "../lib/sound";
 import { useEffect, useState, useCallback } from "react";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -114,8 +115,11 @@ export default function SpinWheel({ onClose }) {
       // To align with the top (-90deg), final rotation must be -(i*anglePer) modulo 360.
       const finalAngle = 360 * 6 - idx * anglePer;  // 6 full spins + land
       setRotation(rotation + finalAngle);
+      let t = 0;
+      for (let i = 0; i < 40; i++) { t += 30 + i * i * 0.07 * 3; if (t < 4400) setTimeout(() => sounds.wheelTick(), t); }
       setTimeout(async () => {
         setSpinning(false);
+        sounds.win();
         setResult(r.data.prize);
         setStatus(r.data.status);
         await refresh();

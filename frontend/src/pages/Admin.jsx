@@ -7,6 +7,7 @@ import { formatINR } from "../lib/format";
 import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy, ArrowDownToLine, ArrowUpFromLine, Menu, X } from "lucide-react";
 import { toast } from "sonner";
 import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
+import ManagersAdmin from "../components/admin/ManagersAdmin";
 
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
@@ -15,6 +16,7 @@ const ADMIN_SECTIONS = [
   { id: "withdraw",  label: "Withdrawals", iconName: "ArrowUpFromLine" },
   { id: "users",     label: "Users",      iconName: "Users" },
   { id: "wager",     label: "Wager points", iconName: "Award" },
+  { id: "managers",  label: "Managers & salary", iconName: "UserCog" },
   { id: "referral",  label: "Referral tree", iconName: "Network" },
   { id: "settings",  label: "Settings",   iconName: "Settings" },
   { id: "audit",     label: "Audit logs", iconName: "FileText" },
@@ -91,7 +93,7 @@ export default function Admin() {
   if (!data || !settings) return <div className="text-slate-400 font-mono">Loading admin…</div>;
 
   const s = data.stats;
-  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText };
+  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText, UserCog };
 
   return (
     <div className="flex min-h-screen relative bg-slate-50 text-slate-900" data-testid="admin-root">
@@ -288,9 +290,10 @@ export default function Admin() {
           <EmailSettingsAdmin />
           <SupportConfigAdmin />
           <ReferralProgramAdmin />
-          <ManagerCommissionAdmin />
         </div>
       )}
+
+      {section === "managers" && <ManagersAdmin />}
 
       {section === "audit" && <AuditLogsAdmin />}
       </main>

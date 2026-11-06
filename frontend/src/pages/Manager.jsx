@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
+import TeamStats from "../components/admin/TeamStats";
 import api, { errorText } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -14,7 +15,7 @@ import {
  */
 export default function Manager() {
   const { user, logout } = useAuth();
-  const [tab, setTab] = useState("recharges");
+  const [tab, setTab] = useState("team");
   const [scope, setScope] = useState(null);
   const [recharges, setRecharges] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
@@ -96,7 +97,7 @@ export default function Manager() {
             : `Manager · seeing only recharges & withdrawals from your ${scope?.team_count || 0}-user team.`}
         </p>
 
-        {user.role === "manager" && (
+        {false && (
           <div className="mt-4 inline-flex items-center gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3" data-testid="manager-earnings-pill">
             <div className="w-8 h-8 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center font-bold">₹</div>
             <div className="leading-tight">
@@ -109,7 +110,12 @@ export default function Manager() {
           </div>
         )}
 
-        <div className="mt-6 flex items-center gap-2">
+        <div className="mt-6 flex items-center gap-2 flex-wrap">
+          <button onClick={() => setTab("team")} data-testid="manager-tab-team"
+                  className={"px-4 py-2 rounded-md text-sm font-semibold inline-flex items-center gap-2 " +
+                    (tab === "team" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100")}>
+            Team &amp; salary
+          </button>
           <button onClick={() => setTab("recharges")} data-testid="manager-tab-recharges"
                   className={"px-4 py-2 rounded-md text-sm font-semibold inline-flex items-center gap-2 " +
                     (tab === "recharges" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100")}>
@@ -126,6 +132,8 @@ export default function Manager() {
             <RefreshCw className={"w-3.5 h-3.5 " + (busy ? "animate-spin" : "")} /> Refresh
           </button>
         </div>
+
+        {tab === "team" && <div className="mt-5"><TeamStats /></div>}
 
         {tab === "recharges" && (
           <div className="mt-5 bg-white border border-slate-200 rounded-xl overflow-hidden" data-testid="manager-recharges-table">
