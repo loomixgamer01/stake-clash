@@ -13,10 +13,10 @@ export default function Leaderboard() {
   return (
     <div>
       <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// rankings</span>
-      <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 mb-8">Leaderboard</h1>
+      <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 mb-8">Leaderboard</h1>
       {err && <div className="text-red-400 font-mono">{err}</div>}
       {!rows ? <div className="text-slate-400 font-mono">Loading…</div> :
-        <div className="card-surface rounded-2xl overflow-hidden" data-testid="leaderboard-list">
+        <div className="card-surface rounded-xl overflow-hidden" data-testid="leaderboard-list">
           <div className="grid grid-cols-12 px-5 py-3 text-xs uppercase tracking-widest text-slate-500 font-bold border-b border-white/5">
             <div className="col-span-1">#</div>
             <div className="col-span-7">Player</div>

@@ -48,10 +48,10 @@ export default function CreateBet() {
   return (
     <div className="max-w-2xl mx-auto">
       <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// new bet</span>
-      <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 mb-2">Bet</h1>
+      <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 mb-2">Bet</h1>
       <p className="text-slate-400 mb-8 text-sm">Stakes are locked in escrow until the bet settles.</p>
 
-      <form onSubmit={submit} className="card-surface rounded-2xl p-8 space-y-7">
+      <form onSubmit={submit} className="card-surface rounded-xl p-8 space-y-7">
         <div>
           <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-3">Game</div>
           <div className="grid grid-cols-2 gap-3">

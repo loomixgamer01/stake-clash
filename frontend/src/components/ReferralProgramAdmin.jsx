@@ -23,6 +23,7 @@ export default function ReferralProgramAdmin() {
         valid_min_deposit: Number(cfg.valid_min_deposit) || 0,
         valid_min_edge: Number(cfg.valid_min_edge) || 1,
         withdraw_min_deposit: Number(cfg.withdraw_min_deposit) || 0,
+        bonus_edge_factor: Number(cfg.bonus_edge_factor ?? 1),
       };
       const r = await api.put("/admin/referral-program", body);
       setCfg(r.data);
@@ -32,7 +33,7 @@ export default function ReferralProgramAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6" data-testid="admin-referral-program">
+    <div className="card-surface rounded-xl p-6" data-testid="admin-referral-program">
       <div className="flex items-center gap-2 mb-2">
         <Network className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Referral program</h2>
@@ -57,6 +58,9 @@ export default function ReferralProgramAdmin() {
         </label>
         <label className="text-xs text-slate-400">Withdraw: min deposit ₹
           <input type="number" value={cfg.withdraw_min_deposit} onChange={(e) => setCfg({ ...cfg, withdraw_min_deposit: e.target.value })} data-testid="rp-withdraw-deposit" className={INPUT} />
+        </label>
+        <label className="text-xs text-slate-400">Bonus play-through factor
+          <input type="number" step="0.1" value={cfg.bonus_edge_factor ?? 1} onChange={(e) => setCfg({ ...cfg, bonus_edge_factor: e.target.value })} data-testid="rp-bonus-factor" className={INPUT} />
         </label>
       </div>
       <div className="text-xs text-slate-400 mb-2">Invite milestones (valid friends → reward ₹)</div>

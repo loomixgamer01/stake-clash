@@ -72,14 +72,14 @@ export default function Friends() {
     <div data-testid="friends-page">
       <div className="mb-8">
         <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// social</span>
-        <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
+        <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 inline-flex items-center gap-3">
           <Users className="w-8 h-8 text-yellow-400" /> Friends
         </h1>
         <p className="text-slate-400 mt-2 text-sm">Add friends by username and challenge them to private 1v1 duels.</p>
       </div>
 
       {/* Add */}
-      <form onSubmit={sendRequest} className="card-surface rounded-2xl p-5 mb-6 flex flex-wrap gap-3 items-end">
+      <form onSubmit={sendRequest} className="card-surface rounded-xl p-5 mb-6 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[200px]">
           <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Add friend by username</label>
           <input
@@ -99,7 +99,7 @@ export default function Friends() {
 
       {/* Pending */}
       {data.pending.length > 0 && (
-        <div className="card-surface rounded-2xl p-5 mb-6" data-testid="friends-pending">
+        <div className="card-surface rounded-xl p-5 mb-6" data-testid="friends-pending">
           <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-3">Pending requests</div>
           <div className="space-y-2">
             {data.pending.map((r) => (
@@ -121,7 +121,7 @@ export default function Friends() {
 
       {/* Sent */}
       {data.sent.length > 0 && (
-        <div className="card-surface rounded-2xl p-5 mb-6" data-testid="friends-sent">
+        <div className="card-surface rounded-xl p-5 mb-6" data-testid="friends-sent">
           <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-3">Sent requests</div>
           <div className="space-y-2">
             {data.sent.map((r) => (
@@ -137,7 +137,7 @@ export default function Friends() {
       )}
 
       {/* Friends list */}
-      <div className="card-surface rounded-2xl p-5" data-testid="friends-list">
+      <div className="card-surface rounded-xl p-5" data-testid="friends-list">
         <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 flex items-center justify-between">
           <span>My friends</span>
           <span className="text-slate-600">{data.friends.length} total</span>
@@ -167,9 +167,9 @@ export default function Friends() {
       {/* Challenge modal */}
       {challenge && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur flex items-center justify-center p-4" onClick={() => setChallenge(null)}>
-          <div className="card-surface rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()} data-testid="challenge-modal">
+          <div className="card-surface rounded-xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()} data-testid="challenge-modal">
             <div className="text-xs uppercase tracking-widest text-slate-500 mb-1">Challenge</div>
-            <h2 className="font-heading text-2xl font-black">@{challenge.username}</h2>
+            <h2 className="font-heading text-2xl font-semibold">@{challenge.username}</h2>
             <div className="mt-5">
               <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">Game</div>
               <div className="grid grid-cols-3 gap-2">

@@ -120,7 +120,7 @@ export default function Lobby() {
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
           <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
-          <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2">Lobby</h1>
+          <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2">Lobby</h1>
           <p className="text-slate-400 mt-2 text-sm flex items-center gap-2">
             Join an open bet or create your own.
             <span className="inline-flex items-center gap-1 text-emerald-400 font-mono text-xs" data-testid="live-indicator">
@@ -162,7 +162,7 @@ export default function Lobby() {
       {loading && bets.length === 0 ? (
         <div className="text-slate-400 font-mono text-sm py-12 text-center">Loading…</div>
       ) : bets.length === 0 ? (
-        <div className="card-surface rounded-2xl p-12 text-center" data-testid="lobby-empty">
+        <div className="card-surface rounded-xl p-12 text-center" data-testid="lobby-empty">
           <Dices className="w-10 h-10 text-slate-600 mx-auto mb-3" />
           <p className="text-slate-400">No bets here yet.</p>
           <Link to="/create" className="mt-4 inline-block text-yellow-400 hover:underline text-sm font-medium">Create the first one →</Link>

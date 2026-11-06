@@ -9,10 +9,10 @@ export default function HowToPlay() {
       </Link>
       <div className="mb-6">
         <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// game rules</span>
-        <h1 className="font-heading text-3xl sm:text-4xl font-black mt-2 inline-flex items-center gap-3">
+        <h1 className="font-heading text-3xl sm:text-4xl font-semibold mt-2 inline-flex items-center gap-3">
           <BookOpen className="w-7 h-7 text-yellow-300" /> How to play
         </h1>
-        <p className="text-slate-400 text-sm mt-2">Pick a game and read the rules carefully. Every round is settled instantly using a provably fair RNG.</p>
+        <p className="text-slate-400 text-sm mt-2">Pick a game and read the rules carefully. Every round is settled instantly using a fair-odds RNG.</p>
       </div>
 
       <Game icon={Circle} title="Color Prediction" badge="30 second round">
@@ -53,8 +53,8 @@ export default function HowToPlay() {
         </ul>
       </Game>
 
-      <div className="card-surface rounded-2xl p-5 mt-6">
-        <div className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold mb-2">Provably fair</div>
+      <div className="card-surface rounded-xl p-5 mt-6">
+        <div className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold mb-2">Fair odds</div>
         <p className="text-sm text-slate-300 leading-relaxed">
           Every settled round writes its resulting secret digit (or coin / dice face) into the database alongside the period ID.
           You can verify any historical result via the in-app <b>History</b> page. Bets are locked at the lock window so no one
@@ -62,7 +62,7 @@ export default function HowToPlay() {
         </p>
       </div>
 
-      <div className="card-surface rounded-2xl p-5 mt-4 border border-red-500/20 bg-red-500/5">
+      <div className="card-surface rounded-xl p-5 mt-4 border border-red-500/20 bg-red-500/5">
         <div className="text-xs uppercase tracking-[0.25em] text-red-300 font-bold mb-1">Responsible play</div>
         <p className="text-sm text-red-200/80 leading-relaxed">
           Only wager what you can comfortably lose. Strictly 18+. If gaming is affecting your life or
@@ -75,7 +75,7 @@ export default function HowToPlay() {
 
 function Game({ icon: Icon, title, badge, children }) {
   return (
-    <div className="card-surface rounded-2xl p-5 mb-4">
+    <div className="card-surface rounded-xl p-5 mb-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-yellow-500/15 text-yellow-300 flex items-center justify-center">

@@ -32,7 +32,7 @@ export default function RebateRatioPage() {
           return (
             <div key={lv.level}
                  data-testid={`rebate-level-${lv.level}`}
-                 className={`rounded-2xl p-4 border ${c.border} bg-gradient-to-br ${c.bg}`}>
+                 className={`rounded-xl p-4 border ${c.border} bg-gradient-to-br ${c.bg}`}>
               <div className="flex items-center justify-between mb-1">
                 <div className="text-xs text-slate-400 tracking-wide font-semibold">Level {lv.level}</div>
                 <div className={`text-3xl font-bold ${c.accent} tabular-nums`}>{lv.rate}</div>

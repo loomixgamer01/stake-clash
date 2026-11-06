@@ -59,7 +59,7 @@ export default function ReferralTreeAdmin() {
   const toggle = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-referral-tree">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-referral-tree">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <Network className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Referral Tree &amp; Top Agents</h2>

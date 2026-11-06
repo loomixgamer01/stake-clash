@@ -51,7 +51,7 @@ export default function AviatorGame() {
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <span className="text-[10px] sm:text-xs uppercase tracking-[0.15em] sm:tracking-[0.25em] text-yellow-400 font-bold font-mono">// instant · auto-cashout</span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
+          <h1 className="font-heading text-3xl sm:text-5xl font-semibold mt-2 inline-flex items-center gap-3">
             <Plane className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-400" /> Aviator
           </h1>
         </div>
@@ -62,7 +62,7 @@ export default function AviatorGame() {
       </div>
 
       {/* Sky stage */}
-      <div className="aurora-stage relative overflow-hidden rounded-2xl border border-emerald-500/20 h-72 sm:h-80 bg-gradient-to-b from-indigo-950 via-slate-900 to-slate-950">
+      <div className="relative overflow-hidden rounded-xl border border-white/[0.06] h-72 sm:h-80 bg-[#14161A]">
         {/* Grid */}
         <svg className="absolute inset-0 w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -95,7 +95,7 @@ export default function AviatorGame() {
                         initial={{ x: 0, y: 0, rotate: -15 }}
                         animate={{ x: "70vw", y: "-60vh", rotate: -35 }}
                         transition={{ duration: 3.2, ease: "easeIn" }}>
-              <Plane className="w-14 h-14 text-emerald-400 drop-shadow-[0_0_18px_rgba(16,185,129,0.7)]" />
+              <Plane className="w-14 h-14 text-emerald-400" />
               <motion.div
                 initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1] }}
                 transition={{ duration: 0.8 }}
@@ -105,7 +105,7 @@ export default function AviatorGame() {
           {phase === "landed" && result && (
             <motion.div key="land" initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                         className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className={`font-heading text-6xl sm:text-7xl font-black ${result.won ? "text-emerald-300" : "text-rose-400"}`}>
+              <div className={`font-heading text-6xl sm:text-7xl font-semibold ${result.won ? "text-emerald-300" : "text-rose-400"}`}>
                 {result.crash.toFixed(2)}×
               </div>
               <div className={`mt-2 text-lg font-bold ${result.won ? "text-emerald-400" : "text-rose-400"}`}>

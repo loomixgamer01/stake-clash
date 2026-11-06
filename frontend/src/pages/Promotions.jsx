@@ -63,7 +63,7 @@ export default function Promotions() {
   return (
     <div data-testid="promotions-page" className="pb-4">
       {/* Gold hero — Yesterday's total commission */}
-      <div className="relative rounded-2xl overflow-hidden mb-4"
+      <div className="relative rounded-xl overflow-hidden mb-4"
            style={{ background: "linear-gradient(135deg, #f6c341 0%, #d99a1e 45%, #a86a0f 100%)" }}
            data-testid="agency-hero">
         <div className="absolute inset-0 opacity-30 pointer-events-none"
@@ -109,7 +109,7 @@ export default function Promotions() {
       <button
         onClick={() => copy(shareUrl, "Invitation link")}
         data-testid="agency-invite-cta"
-        className="w-full py-3 rounded-2xl text-sm font-bold tracking-wide uppercase text-[#2a1a05] mb-3 press-haptic inline-flex items-center justify-center gap-2"
+        className="w-full py-3 rounded-xl text-sm font-bold tracking-wide uppercase text-[#2a1a05] mb-3 press-haptic inline-flex items-center justify-center gap-2"
         style={{ background: "linear-gradient(90deg, #e6b53a 0%, #f6d366 50%, #b98524 100%)",
                  boxShadow: "0 4px 14px rgba(217,154,30,0.35), inset 0 -2px 4px rgba(0,0,0,0.15)" }}
       >

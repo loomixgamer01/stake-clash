@@ -37,7 +37,7 @@ export default function DailyBonusCard() {
   const day = status.next_day;
 
   return (
-    <div className="card-surface rounded-2xl p-5 relative overflow-hidden" data-testid="daily-bonus-card">
+    <div className="card-surface rounded-xl p-5 relative overflow-hidden" data-testid="daily-bonus-card">
       <div className="absolute -top-12 -right-12 w-44 h-44 bg-yellow-500/15 blur-3xl rounded-full" />
       <div className="relative z-10">
         <div className="flex items-start justify-between gap-4">
@@ -50,7 +50,7 @@ export default function DailyBonusCard() {
                 </span>
               )}
             </div>
-            <div className="font-heading text-2xl font-black mt-1">
+            <div className="font-heading text-2xl font-semibold mt-1">
               {status.claimable ? <>Day {day} · <span className="text-yellow-300">+{formatINR(status.next_amount)}</span></> : "Come back tomorrow"}
             </div>
             <div className="text-xs font-mono text-slate-500 mt-1">
@@ -81,7 +81,7 @@ export default function DailyBonusCard() {
                      "border-white/5 bg-black/20"
                    }`}>
                 <div className="text-[9px] uppercase font-mono text-slate-500">Day {pos}</div>
-                <div className={`font-heading font-black text-sm mt-0.5 ${completed ? "text-emerald-300" : isToday ? "text-yellow-300" : "text-slate-300"}`}>
+                <div className={`font-heading font-semibold text-sm mt-0.5 ${completed ? "text-emerald-300" : isToday ? "text-yellow-300" : "text-slate-300"}`}>
                   ₹{amt}
                 </div>
               </div>
@@ -99,9 +99,9 @@ export default function DailyBonusCard() {
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur"
             data-testid="daily-bonus-splash"
           >
-            <div className="card-surface rounded-2xl p-10 text-center">
+            <div className="card-surface rounded-xl p-10 text-center">
               <Sparkles className="w-12 h-12 text-yellow-400 mx-auto mb-3" />
-              <div className="font-heading font-black text-4xl text-yellow-300">+{formatINR(splash.amount)}</div>
+              <div className="font-heading font-semibold text-4xl text-yellow-300">+{formatINR(splash.amount)}</div>
               <div className="mt-2 text-sm text-slate-300 font-mono">Day {splash.day} · streak {splash.streak}</div>
               <div className="text-xs text-slate-500 font-mono mt-1">credited to your wallet</div>
             </div>

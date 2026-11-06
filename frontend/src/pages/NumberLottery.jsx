@@ -137,7 +137,7 @@ export default function NumberLottery() {
 
       <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-xl font-black inline-flex items-center gap-2">
+          <h1 className="font-heading text-xl font-semibold inline-flex items-center gap-2">
             <Hash className="w-5 h-5 text-sky-400" /> Lucky Number
           </h1>
           <p className="text-[11px] text-slate-400 mt-1">15-second rounds. Pick a digit for a 9× payout.</p>
@@ -146,13 +146,13 @@ export default function NumberLottery() {
 
       {/* Last 3 results strip (auto-updates on period_settled) */}
       {history && history.periods?.length > 0 && (
-        <div className="card-surface rounded-2xl p-4 mb-4" data-testid="number-recent-strip">
+        <div className="card-surface rounded-xl p-4 mb-4" data-testid="number-recent-strip">
           <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold mb-2">Last 3 results</div>
           <div className="grid grid-cols-3 gap-2">
             {history.periods.slice(0, 3).map((h) => (
               <div key={h.period_id} className="px-3 py-2 rounded-lg bg-black/40 border border-white/10 flex items-center justify-between">
                 <div className="text-[10px] text-slate-500 font-mono truncate">{h.period_id.slice(-4)}</div>
-                <span className="font-heading text-2xl font-black text-sky-300">{h.secret}</span>
+                <span className="font-heading text-2xl font-semibold text-sky-300">{h.secret}</span>
               </div>
             ))}
           </div>
@@ -160,7 +160,7 @@ export default function NumberLottery() {
       )}
 
       {/* Period header */}
-      <div className="card-surface rounded-2xl p-4 mb-5 relative overflow-hidden">
+      <div className="card-surface rounded-xl p-4 mb-5 relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-44 h-44 bg-sky-500/15 blur-3xl rounded-full" />
 
         {/* Inline result splash */}
@@ -171,11 +171,11 @@ export default function NumberLottery() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.25 }}
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm rounded-2xl"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm rounded-xl"
               data-testid="number-result-splash"
             >
               <div className="text-[10px] uppercase tracking-[0.4em] text-slate-400 mb-2">{recentResult.period_id}</div>
-              <div className="font-heading font-black text-sky-300 text-7xl">{recentResult.secret}</div>
+              <div className="font-heading font-semibold text-sky-300 text-7xl">{recentResult.secret}</div>
               <div className="text-slate-300 mt-2 text-xs uppercase tracking-widest">winning digit</div>
             </motion.div>
           )}
@@ -191,7 +191,7 @@ export default function NumberLottery() {
             <div className="text-[10px] uppercase tracking-widest text-slate-500">
               {locked ? "Locked · drawing" : "Time left"}
             </div>
-            <div className={`font-mono text-4xl font-black mt-0.5 ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`} data-testid="number-countdown">
+            <div className={`font-mono text-4xl font-semibold mt-0.5 ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`} data-testid="number-countdown">
               {secondsLeft}<span className="text-lg text-slate-500">s</span>
             </div>
             {!locked && secondsToLock <= 5 && secondsToLock > 0 && (
@@ -207,11 +207,11 @@ export default function NumberLottery() {
       </div>
 
       {/* Pick a digit */}
-      <div className="card-surface rounded-2xl p-6 mb-4 relative">
+      <div className="card-surface rounded-xl p-6 mb-4 relative">
         {locked && (
-          <div className="absolute inset-0 z-10 rounded-2xl bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center" data-testid="number-locked-overlay">
+          <div className="absolute inset-0 z-10 rounded-xl bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center" data-testid="number-locked-overlay">
             <Lock className="w-10 h-10 text-red-400 mb-2" />
-            <div className="font-heading text-2xl font-black">Bets locked</div>
+            <div className="font-heading text-2xl font-semibold">Bets locked</div>
             <div className="text-slate-400 text-sm mt-1">Drawing in {secondsLeft}s</div>
           </div>
         )}
@@ -229,7 +229,7 @@ export default function NumberLottery() {
                   isPick ? "border-sky-500 bg-sky-500/10 text-sky-300" : "border-white/10 text-slate-200 hover:border-white/30"
                 }`}
               >
-                <div className="font-heading font-black text-2xl leading-none">{d}</div>
+                <div className="font-heading font-semibold text-2xl leading-none">{d}</div>
                 <div className="text-[9px] uppercase font-mono tracking-widest text-slate-500 mt-1 truncate px-1">
                   {info.count}·{formatINR(info.stake)}
                 </div>
@@ -252,7 +252,7 @@ export default function NumberLottery() {
 
       {/* My bets in this period */}
       {data.my_bets.length > 0 && (
-        <div className="card-surface rounded-2xl p-5 mb-4">
+        <div className="card-surface rounded-xl p-5 mb-4">
           <div className="text-xs uppercase tracking-widest text-slate-500 mb-3">Your bets this period</div>
           <div className="flex flex-wrap gap-2" data-testid="number-my-bets">
             {data.my_bets.map((b, i) => (
@@ -266,7 +266,7 @@ export default function NumberLottery() {
       )}
 
       {/* Live picks */}
-      <div className="card-surface rounded-2xl p-5 mb-6">
+      <div className="card-surface rounded-xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3">Live picks</div>
         <div className="max-h-44 overflow-y-auto" data-testid="number-live-feed">
           {data.live_bets.length === 0 && <div className="text-xs text-slate-500 font-mono">No bets yet.</div>}
@@ -283,7 +283,7 @@ export default function NumberLottery() {
       </div>
 
       {/* History */}
-      <div className="card-surface rounded-2xl p-5 mb-6">
+      <div className="card-surface rounded-xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3 flex items-center gap-2">
           <History className="w-3.5 h-3.5" /> Recent results
         </div>
@@ -298,7 +298,7 @@ export default function NumberLottery() {
                     <tr key={h.period_id} className="border-t border-white/5">
                       <td className="py-2 px-2 text-slate-300 truncate max-w-[10rem]">{h.period_id}</td>
                       <td className="py-2 px-2 text-slate-500">{formatIST(h.ended_at)}</td>
-                      <td className="py-2 px-2 text-center font-black text-2xl text-sky-300">{h.secret}</td>
+                      <td className="py-2 px-2 text-center font-semibold text-2xl text-sky-300">{h.secret}</td>
                       <td className="py-2 px-2 text-right text-slate-400">{h.total_bets}</td>
                     </tr>
                   ))}
@@ -309,7 +309,7 @@ export default function NumberLottery() {
       </div>
 
       {/* Instructions */}
-      <div className="card-surface rounded-2xl p-5">
+      <div className="card-surface rounded-xl p-5">
         <button onClick={() => setShowInstructions(!showInstructions)} className="flex items-center justify-between w-full" data-testid="number-toggle-instructions">
           <span className="text-xs uppercase tracking-widest text-slate-400 font-bold inline-flex items-center gap-2">
             <Info className="w-3.5 h-3.5" /> How to play
@@ -321,7 +321,7 @@ export default function NumberLottery() {
             <p>• A new round starts every <b className="text-yellow-300">15 seconds</b>. Bets close in the last <b className="text-red-300">5 seconds</b>.</p>
             <p>• Pick a digit from <b>0 to 9</b> and choose your stake.</p>
             <p>• When the timer hits zero, the system draws one digit. If it matches, you win <b className="text-yellow-300">9× your stake</b>.</p>
-            <p>• Each round is independent and provably fair.</p>
+            <p>• Each round is independent and fair-odds.</p>
           </div>
         )}
       </div>

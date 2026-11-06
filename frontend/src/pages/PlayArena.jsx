@@ -75,7 +75,7 @@ export default function PlayArena() {
       {bet.status === "open" && bet.game === "numberguess" && isInvitee && (
         <div className="text-center max-w-md">
           <div className="text-xs uppercase tracking-[0.4em] text-yellow-400 font-mono mb-3">// invitation</div>
-          <h1 className="font-heading text-5xl font-black">@{bet.creator_username}</h1>
+          <h1 className="font-heading text-5xl font-semibold">@{bet.creator_username}</h1>
           <p className="text-slate-300 mt-2">challenges you to a number-guess for</p>
           <div className="font-mono text-6xl text-yellow-400 font-bold mt-4">{formatINR(bet.stake)}</div>
           <button onClick={acceptBet} disabled={busy} data-testid="arena-accept" className="btn-gold mt-10 px-10 py-4 rounded-md text-sm inline-flex items-center gap-2">
@@ -113,17 +113,17 @@ function ArenaShell({ bet, children }) {
       {/* Ambient glow */}
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[900px] rounded-full"
-             style={{ background: "radial-gradient(circle, rgba(234,179,8,0.18), transparent 60%)" }} />
+             style={{ background: "radial-gradient(circle, rgba(245,197,24,0.05), transparent 60%)" }} />
         <div className="absolute inset-0 grid-bg opacity-30" />
       </div>
 
       {/* Top bar */}
       <div className="relative z-10 flex items-center justify-between px-6 py-4 border-b border-white/5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black font-black">
+          <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black font-semibold">
             <Swords className="w-5 h-5" />
           </div>
-          <div className="font-heading font-black tracking-tight">LOOM<span className="text-yellow-400">IX</span></div>
+          <div className="font-heading font-semibold tracking-tight">LOOM<span className="text-yellow-400">IX</span></div>
           {bet && (
             <span className="ml-3 text-xs font-mono uppercase tracking-widest text-slate-500">
               {bet.game === "coinflip" ? "coin flip" : "number guess"}
@@ -154,7 +154,7 @@ function Waiting({ label, subtitle }) {
   return (
     <div className="text-center" data-testid="arena-waiting">
       <Hourglass className="w-12 h-12 text-sky-400 mx-auto mb-4 animate-pulse" />
-      <div className="font-heading text-3xl font-black">{label}</div>
+      <div className="font-heading text-3xl font-semibold">{label}</div>
       <div className="text-slate-400 mt-2">{subtitle}</div>
     </div>
   );
@@ -166,7 +166,7 @@ function PickingPhase({ bet, isCreator, number, setNumber, submitPick, busy, opp
     return (
       <div className="text-center" data-testid="arena-pick-locked">
         <Lock className="w-12 h-12 text-amber-400 mx-auto mb-4" />
-        <div className="font-heading text-3xl font-black">Pick locked</div>
+        <div className="font-heading text-3xl font-semibold">Pick locked</div>
         <div className="text-slate-400 mt-2">Waiting for @{opponentName} to pick…</div>
         <div className="mt-6 font-mono text-6xl text-yellow-400 font-bold">{isCreator ? bet.creator_choice : bet.opponent_choice}</div>
       </div>
@@ -176,7 +176,7 @@ function PickingPhase({ bet, isCreator, number, setNumber, submitPick, busy, opp
     <div className="w-full max-w-lg" data-testid="arena-pick-form">
       <div className="text-center mb-6">
         <div className="text-xs uppercase tracking-[0.4em] text-amber-400 font-mono mb-2">// your turn</div>
-        <div className="font-heading text-3xl font-black">Pick a number 1–100</div>
+        <div className="font-heading text-3xl font-semibold">Pick a number 1–100</div>
       </div>
       <div className="font-mono font-bold text-yellow-400 text-9xl text-center mb-4 tabular-nums" data-testid="arena-pick-display">{number}</div>
       <input type="range" min={1} max={100} value={number} onChange={(e) => setNumber(Number(e.target.value))}
@@ -245,10 +245,10 @@ function RevealStage({ bet, meId }) {
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           >
             {bet.is_draw ? (
-              <div className="text-slate-200 font-heading text-3xl font-black" data-testid="reveal-draw">It is a draw — stakes refunded</div>
+              <div className="text-slate-200 font-heading text-3xl font-semibold" data-testid="reveal-draw">It is a draw — stakes refunded</div>
             ) : youWon ? (
               <div data-testid="reveal-win">
-                <div className="inline-flex items-center gap-3 text-emerald-400 font-heading font-black text-5xl">
+                <div className="inline-flex items-center gap-3 text-emerald-400 font-heading font-semibold text-5xl">
                   <Trophy className="w-10 h-10" /> You won!
                 </div>
                 <div className="text-yellow-400 font-mono text-4xl mt-3 flex items-center justify-center gap-2">
@@ -258,7 +258,7 @@ function RevealStage({ bet, meId }) {
               </div>
             ) : youLost ? (
               <div data-testid="reveal-loss">
-                <div className="text-red-400 font-heading font-black text-5xl">You lost</div>
+                <div className="text-red-400 font-heading font-semibold text-5xl">You lost</div>
                 <div className="text-slate-400 font-mono mt-2 text-xl">−{formatINR(bet.stake)}</div>
               </div>
             ) : (
@@ -320,17 +320,17 @@ function CinematicCoin({ phase, secret }) {
         }}
         style={{ transformStyle: "preserve-3d" }}
       >
-        <div className="absolute inset-0 rounded-full coin-face flex items-center justify-center text-6xl font-heading font-black text-amber-900"
+        <div className="absolute inset-0 rounded-full coin-face flex items-center justify-center text-6xl font-heading font-semibold text-amber-900"
              style={{
                background: "radial-gradient(circle at 30% 28%, #fef3c7, #f59e0b 50%, #92400e 95%)",
-               boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 30px 80px rgba(234,179,8,0.45), 0 0 0 6px rgba(180,83,9,0.4)",
+               boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 12px 24px rgba(0,0,0,0.35), 0 0 0 4px rgba(180,83,9,0.35)",
              }}>
           H
         </div>
-        <div className="absolute inset-0 rounded-full coin-face back flex items-center justify-center text-6xl font-heading font-black text-amber-900"
+        <div className="absolute inset-0 rounded-full coin-face back flex items-center justify-center text-6xl font-heading font-semibold text-amber-900"
              style={{
                background: "radial-gradient(circle at 30% 28%, #fef3c7, #f59e0b 50%, #92400e 95%)",
-               boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 30px 80px rgba(234,179,8,0.45), 0 0 0 6px rgba(180,83,9,0.4)",
+               boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 12px 24px rgba(0,0,0,0.35), 0 0 0 4px rgba(180,83,9,0.35)",
              }}>
           T
         </div>
@@ -342,7 +342,7 @@ function CinematicCoin({ phase, secret }) {
           initial={{ opacity: 0, scale: 0.6 }}
           animate={{ opacity: 1, scale: 1.3 }}
           transition={{ duration: 0.6 }}
-          style={{ boxShadow: "0 0 80px 20px rgba(234,179,8,0.35)" }}
+          style={{ boxShadow: "none" }}
         />
       )}
     </div>
@@ -383,7 +383,7 @@ function SlotReel({ target, phase, index }) {
         }}
       >
         {list.map((d, j) => (
-          <div key={j} className="h-24 flex items-center justify-center font-mono font-black text-6xl text-yellow-400">{d}</div>
+          <div key={j} className="h-24 flex items-center justify-center font-mono font-semibold text-6xl text-yellow-400">{d}</div>
         ))}
       </motion.div>
       <div className="absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none" />

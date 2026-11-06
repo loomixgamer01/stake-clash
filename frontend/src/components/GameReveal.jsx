@@ -77,7 +77,7 @@ export default function GameReveal({ bet, currentUserId }) {
   const youLost = !bet.is_draw && bet.winner_id && bet.winner_id !== currentUserId;
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/40 p-10 text-center overflow-hidden relative" data-testid="game-reveal">
+    <div className="rounded-xl border border-white/10 bg-black/40 p-10 text-center overflow-hidden relative" data-testid="game-reveal">
       {bet.game === "coinflip" ? (
         <CoinAnimation phase={phase} secret={bet.secret} />
       ) : (
@@ -96,7 +96,7 @@ export default function GameReveal({ bet, currentUserId }) {
               <div className="text-slate-200 text-lg" data-testid="reveal-draw">It is a draw — stakes refunded.</div>
             ) : youWon ? (
               <div className="space-y-2" data-testid="reveal-win">
-                <div className="inline-flex items-center gap-2 text-emerald-400 font-heading font-black text-2xl">
+                <div className="inline-flex items-center gap-2 text-emerald-400 font-heading font-semibold text-2xl">
                   <Trophy className="w-6 h-6" /> You won!
                 </div>
                 <div className="text-yellow-400 font-mono text-3xl flex items-center justify-center gap-2">
@@ -105,7 +105,7 @@ export default function GameReveal({ bet, currentUserId }) {
               </div>
             ) : youLost ? (
               <div className="space-y-1" data-testid="reveal-loss">
-                <div className="text-red-400 font-heading font-black text-2xl">You lost.</div>
+                <div className="text-red-400 font-heading font-semibold text-2xl">You lost.</div>
                 <div className="text-slate-400 font-mono">−{formatINR(bet.stake)}</div>
               </div>
             ) : (
@@ -141,11 +141,11 @@ function CoinAnimation({ phase, secret }) {
         }}
         style={{ transformStyle: "preserve-3d" }}
       >
-        <div className="absolute inset-0 rounded-full coin-face flex items-center justify-center text-3xl font-heading font-black text-black"
+        <div className="absolute inset-0 rounded-full coin-face flex items-center justify-center text-3xl font-heading font-semibold text-black"
              style={{ background: "radial-gradient(circle at 30% 30%, #fde68a, #eab308 60%, #a16207)", boxShadow: "0 18px 60px rgba(234,179,8,0.45)" }}>
           H
         </div>
-        <div className="absolute inset-0 rounded-full coin-face back flex items-center justify-center text-3xl font-heading font-black text-black"
+        <div className="absolute inset-0 rounded-full coin-face back flex items-center justify-center text-3xl font-heading font-semibold text-black"
              style={{ background: "radial-gradient(circle at 30% 30%, #fde68a, #eab308 60%, #a16207)", boxShadow: "0 18px 60px rgba(234,179,8,0.45)" }}>
           T
         </div>

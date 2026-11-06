@@ -37,7 +37,7 @@ export default function InvitationRulesPage() {
       </div>
 
       {/* Referral card */}
-      <div className="rounded-2xl p-4 mb-4 border border-yellow-500/40 bg-gradient-to-br from-yellow-500/15 via-amber-500/10 to-transparent">
+      <div className="rounded-xl p-4 mb-4 border border-yellow-500/40 bg-gradient-to-br from-yellow-500/15 via-amber-500/10 to-transparent">
         <div className="text-[11px] tracking-wide text-yellow-300/80 font-semibold">Your invitation code</div>
         <div className="text-3xl font-bold text-yellow-300 tracking-wider mt-1 break-all tabular-nums">{data.code}</div>
         <div className="flex gap-2 mt-3">

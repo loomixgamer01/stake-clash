@@ -136,7 +136,7 @@ export default function GamesHub() {
               key={g.id}
               to={g.to}
               data-testid={`game-tile-${g.id}`}
-              className="block rounded-2xl overflow-hidden border border-white/10 bg-slate-950/60 press-haptic hover:border-yellow-500/40 transition-colors"
+              className="block rounded-xl overflow-hidden border border-white/[0.06] bg-[#1B1D21] press-haptic hover:border-white/15 transition-colors"
             >
               {Preview ? <Preview /> : (
                 <div className={`aspect-[16/7] w-full bg-gradient-to-br ${g.accent}`} />
@@ -145,11 +145,11 @@ export default function GamesHub() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-semibold text-slate-100">{g.title}</h2>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-300 font-medium tracking-wide">{g.badge}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 font-medium">{g.badge}</span>
                   </div>
                   <p className="text-slate-400 text-xs mt-0.5 truncate">{g.tagline}</p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-yellow-400 flex-shrink-0" />
+                <ChevronRight className="w-5 h-5 text-zinc-500 flex-shrink-0" />
               </div>
             </Link>
           );
@@ -157,73 +157,8 @@ export default function GamesHub() {
       </div>
 
       <div className="mt-10 inline-flex items-center gap-2 text-xs text-slate-500 font-mono">
-        <Sparkles className="w-3 h-3 text-yellow-400" /> Min stake ₹1 · Provably fair · Play responsibly
+        <Sparkles className="w-3 h-3 text-zinc-500" /> Min stake ₹1 · Fair odds · Play responsibly
       </div>
     </div>
   );
 }
-
-function GamePoster({ game }) {
-  const Icon = game.icon;
-  // Custom poster per game for a more premium feel
-  if (game.coinPoster) {
-    return (
-      <div className="relative w-20 h-20" style={{ perspective: "300px" }}>
-        <div className="absolute inset-0 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-700 shadow-[0_10px_30px_rgba(234,179,8,0.4),inset_0_2px_4px_rgba(255,255,255,0.5),inset_0_-3px_8px_rgba(0,0,0,0.25)]" />
-        <div className="absolute inset-2 rounded-full border-2 border-amber-200/60" />
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="font-heading font-black text-3xl text-amber-950">₹</span>
-        </div>
-      </div>
-    );
-  }
-  if (game.dicePoster) {
-    return (
-      <div className="relative w-20 h-20 flex items-center justify-center">
-        <div className="absolute w-16 h-16 rounded-2xl rotate-12 bg-gradient-to-br from-rose-400 to-red-600 shadow-[0_8px_24px_rgba(244,63,94,0.5),inset_0_2px_4px_rgba(255,255,255,0.4)]" />
-        <div className="absolute w-16 h-16 rounded-2xl -rotate-12 -translate-x-3 translate-y-1 bg-gradient-to-br from-rose-300 to-rose-600 shadow-[0_6px_18px_rgba(244,63,94,0.4)] opacity-70" />
-        <div className="relative grid grid-cols-2 gap-1.5 z-10">
-          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-        </div>
-      </div>
-    );
-  }
-  if (game.digits) {
-    return (
-      <div className="relative w-20 h-20">
-        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-700 shadow-[0_10px_28px_rgba(56,189,248,0.4),inset_0_2px_4px_rgba(255,255,255,0.3)]" />
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="font-heading font-black text-3xl text-white">7</span>
-        </div>
-        <span className="absolute top-1 right-2 text-[10px] text-sky-200/70 font-bold">0-9</span>
-      </div>
-    );
-  }
-  if (game.deco) {
-    // Color Prediction — three color dots stacked
-    return (
-      <div className="relative w-20 h-20">
-        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-700 shadow-[0_10px_28px_rgba(168,85,247,0.4),inset_0_2px_4px_rgba(255,255,255,0.3)]" />
-        <div className="absolute inset-0 flex items-center justify-center gap-1">
-          {game.deco.map((c, i) => (
-            <span key={i} className="w-3 h-3 rounded-full border-2 border-white/70" style={{ background: c, boxShadow: `0 0 8px ${c}` }} />
-          ))}
-        </div>
-        <div className="absolute bottom-1.5 left-0 right-0 text-center text-[9px] text-white/70 font-bold tracking-widest">PREDICT</div>
-      </div>
-    );
-  }
-  // Default for Number Duel (Sparkles)
-  return (
-    <div className="relative w-20 h-20">
-      <div className={`absolute inset-0 rounded-2xl bg-gradient-to-br ${game.iconBg} shadow-[0_10px_28px_rgba(16,185,129,0.4),inset_0_2px_4px_rgba(255,255,255,0.3)]`} />
-      <div className="absolute inset-0 flex items-center justify-center">
-        <Icon className={`w-9 h-9 ${game.iconColor}`} strokeWidth={2} />
-      </div>
-    </div>
-  );
-}
-

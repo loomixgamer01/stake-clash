@@ -52,12 +52,12 @@ export default function History() {
       {err && <div className="text-red-400 text-sm">{err}</div>}
       {!items ? <div className="text-slate-400 text-sm">Loading…</div> :
         wins.length === 0 ? (
-          <div className="card-surface rounded-2xl p-6 text-center text-slate-400 text-sm">
+          <div className="card-surface rounded-xl p-6 text-center text-slate-400 text-sm">
             No wins yet — <Link to="/games" className="text-yellow-400 underline underline-offset-2">pick a game</Link> and grab your first prize.
           </div>
         ) : (
           <>
-            <div className="card-surface rounded-2xl divide-y divide-white/5 overflow-hidden" data-testid="history-list">
+            <div className="card-surface rounded-xl divide-y divide-white/5 overflow-hidden" data-testid="history-list">
               {wins.map((b) => {
                 const opponent = b.creator_id === user.id ? b.opponent_username : b.creator_username;
                 const rematchLink = `/create?game=${b.game}&stake=${b.stake}&invited=${opponent || ""}`;

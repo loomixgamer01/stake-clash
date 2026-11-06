@@ -36,7 +36,7 @@ export default function QuickPlayModal({ open, onOpenChange }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="quickplay-modal" className="bg-[#0e0e13] border-white/10 max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-heading text-2xl font-black inline-flex items-center gap-2">
+          <DialogTitle className="font-heading text-2xl font-semibold inline-flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-yellow-400" /> Quick Play <span className="text-xs font-mono uppercase tracking-widest text-slate-400 ml-2">vs house bot</span>
           </DialogTitle>
           <DialogDescription className="text-slate-400 text-sm">

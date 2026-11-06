@@ -26,7 +26,7 @@ export default function VipCard() {
           <Crown className="w-7 h-7" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="font-heading text-2xl font-black" style={{ color: cur.perks.badge_color }}>{cur.name}</div>
+          <div className="font-heading text-2xl font-semibold" style={{ color: cur.perks.badge_color }}>{cur.name}</div>
           {next ? (
             <div className="text-xs text-slate-400 mt-0.5">
               {formatINR(data.to_next)} more to <b className="text-yellow-300">{next.name}</b>

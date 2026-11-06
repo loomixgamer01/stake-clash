@@ -80,7 +80,7 @@ export default function TierUpCelebration() {
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.85, y: 20 }}
             transition={{ type: "spring", stiffness: 200, damping: 18 }}
-            className="card-surface rounded-3xl p-10 text-center max-w-md mx-4 relative overflow-hidden"
+            className="card-surface rounded-xl p-10 text-center max-w-md mx-4 relative overflow-hidden"
             style={{
               borderColor: event.badge_color || "#facc15",
               borderWidth: "2px",
@@ -110,17 +110,17 @@ export default function TierUpCelebration() {
             <div className="text-xs uppercase tracking-[0.4em] text-yellow-300 font-bold relative">
               Tier up!
             </div>
-            <h2 className="font-heading text-4xl font-black mt-2 relative" style={{ color: event.badge_color || "#facc15" }}>
+            <h2 className="font-heading text-4xl font-semibold mt-2 relative" style={{ color: event.badge_color || "#facc15" }}>
               {event.tier_name} VIP
             </h2>
             <div className="text-sm text-slate-300 mt-2 relative">
-              Welcome to the {event.tier_name} club 👑
+              Welcome to the {event.tier_name} club
             </div>
 
             {event.reward > 0 && (
               <div className="mt-5 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-yellow-500/15 border border-yellow-500/40 relative">
                 <Sparkles className="w-5 h-5 text-yellow-300" />
-                <span className="font-heading font-black text-2xl text-yellow-300">
+                <span className="font-heading font-semibold text-2xl text-yellow-300">
                   +₹{event.reward.toLocaleString()}
                 </span>
                 <span className="text-[10px] uppercase tracking-widest text-slate-400">reward</span>

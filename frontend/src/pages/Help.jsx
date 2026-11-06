@@ -129,7 +129,7 @@ const SECTIONS = [
   {
     id: "fair",
     icon: Shield,
-    title: "Provably fair & safety",
+    title: "Fair odds & safety",
     body: [
       "Every lottery round secret is drawn from a uniformly random distribution at the moment the timer hits zero — independent of how much was bet on any side.",
       "Past 20 rounds for both Color and Number lotteries are visible in the history table so you can verify outcomes yourself.",
@@ -167,7 +167,7 @@ export default function Help() {
     <div className="max-w-3xl mx-auto" data-testid="help-page">
       <div className="mb-8">
         <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold">// help centre</span>
-        <h1 className="font-heading text-4xl sm:text-5xl font-black mt-2 inline-flex items-center gap-3">
+        <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 inline-flex items-center gap-3">
           <HelpCircle className="w-8 h-8 text-yellow-400" /> How everything works
         </h1>
         <p className="text-slate-400 mt-2 text-sm">
@@ -180,7 +180,7 @@ export default function Help() {
           const Icon = s.icon;
           const isOpen = open === s.id;
           return (
-            <div key={s.id} className="card-surface rounded-2xl overflow-hidden" data-testid={`help-section-${s.id}`}>
+            <div key={s.id} className="card-surface rounded-xl overflow-hidden" data-testid={`help-section-${s.id}`}>
               <button
                 onClick={() => setOpen(isOpen ? null : s.id)}
                 className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-white/5 transition-colors"
@@ -208,10 +208,10 @@ export default function Help() {
         })}
       </div>
 
-      <div className="card-surface rounded-2xl p-5 mt-6" data-testid="help-support-card">
+      <div className="card-surface rounded-xl p-5 mt-6" data-testid="help-support-card">
         <div className="flex items-center justify-center gap-2 mb-3">
           <Award className="w-7 h-7 text-yellow-400" />
-          <div className="font-heading text-lg font-black">Still have a question?</div>
+          <div className="font-heading text-lg font-semibold">Still have a question?</div>
         </div>
         {support && support.support_enabled && (support.support_email || support.telegram_url) ? (
           <>
@@ -259,7 +259,7 @@ export default function Help() {
       </div>
 
       <div className="text-center text-[10px] text-slate-600 mt-6 uppercase tracking-widest">
-        Loomix · Provably fair · Play responsibly
+        Loomix · Fair odds · Play responsibly
       </div>
     </div>
   );

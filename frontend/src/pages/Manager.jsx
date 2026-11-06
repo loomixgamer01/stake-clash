@@ -87,7 +87,7 @@ export default function Manager() {
       </header>
 
       <main className="max-w-6xl mx-auto p-4 sm:p-8">
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight" data-testid="manager-title">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight" data-testid="manager-title">
           {tab === "recharges" ? "Team recharges" : "Team withdrawals"}
         </h1>
         <p className="text-sm text-slate-500 mt-1">

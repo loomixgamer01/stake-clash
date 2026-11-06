@@ -99,7 +99,7 @@ export default function BetDetail() {
         </div>
       )}
 
-      <div className="card-surface rounded-2xl p-8">
+      <div className="card-surface rounded-xl p-8">
         <div className="flex items-center justify-between mb-6">
           <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest font-bold px-2 py-1 rounded bg-white/5 text-slate-300">
             {isCoin ? <Coins className="w-3 h-3" /> : <Dices className="w-3 h-3" />}

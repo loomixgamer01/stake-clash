@@ -12,7 +12,7 @@ export default function InviteMilestones() {
   const pct = next ? Math.min(100, Math.round((p.valid_referrals / next.friends) * 100)) : 100;
 
   return (
-    <div className="rounded-2xl border border-yellow-500/25 bg-black/40 p-4 mb-4" data-testid="invite-milestones">
+    <div className="rounded-xl border border-yellow-500/25 bg-black/40 p-4 mb-4" data-testid="invite-milestones">
       <div className="flex items-center gap-2 mb-1">
         <Gift className="w-4 h-4 text-yellow-400" />
         <div className="text-sm font-semibold text-slate-100">Invite bonus</div>

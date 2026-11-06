@@ -104,7 +104,7 @@ export default function MinesGame() {
 
       <div className="flex items-end justify-between gap-3 mt-4 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+          <h1 className="font-heading text-2xl font-semibold inline-flex items-center gap-2">
             <Bomb className="w-6 h-6 text-rose-400" /> Mines
           </h1>
           <p className="text-xs text-slate-400 mt-1">Reveal gems, dodge bombs. Cash out anytime.</p>
@@ -114,11 +114,11 @@ export default function MinesGame() {
       {/* Tabs */}
       <div className="flex gap-1 mb-4 bg-black/40 border border-white/10 rounded-lg p-1">
         <button onClick={() => setTab("play")} data-testid="mines-tab-play"
-                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+                className={`flex-1 py-2 rounded-md text-sm font-medium transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
           Play
         </button>
         <button onClick={() => setTab("history")} data-testid="mines-tab-history"
-                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+                className={`flex-1 py-2 rounded-md text-sm font-medium inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
           <History className="w-3.5 h-3.5" /> History
         </button>
       </div>
@@ -141,7 +141,7 @@ export default function MinesGame() {
                       <> · {h.status}</>
                     </div>
                   </div>
-                  <div className={`font-heading font-black text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                  <div className={`font-heading font-semibold text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
                     {h.net > 0 ? "+" : ""}{formatINR(h.net)}
                   </div>
                 </div>
@@ -153,16 +153,16 @@ export default function MinesGame() {
         <>
           {/* Multiplier bar (only visible during round) */}
       {session && (
-        <div className="mb-4 rounded-xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/40 to-slate-950 px-4 py-3 flex items-center justify-between" data-testid="mines-status">
+        <div className="mb-4 rounded-xl border border-white/[0.06] bg-[#1B1D21] px-4 py-3 flex items-center justify-between" data-testid="mines-status">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-slate-400">Winning so far</div>
-            <div className="font-heading text-2xl font-black text-emerald-300">{fmtMult(session.multiplier || 1)}×</div>
+            <div className="font-heading text-2xl font-semibold text-emerald-300">{fmtMult(session.multiplier || 1)}×</div>
             <div className="text-[10px] text-slate-500">Cash out {formatINR(potential)}</div>
           </div>
           <div className="text-slate-600 text-xl">→</div>
           <div className="text-right">
             <div className="text-[10px] uppercase tracking-widest text-slate-400">Next pick worth</div>
-            <div className="font-heading text-2xl font-black text-yellow-300" data-testid="mines-next-mult">
+            <div className="font-heading text-2xl font-semibold text-yellow-300" data-testid="mines-next-mult">
               {fmtMult(calcMultiplier(gemsPicked + 1, mines))}×
             </div>
             <div className="text-[10px] text-slate-500">{gemsPicked} safe · {mines} bombs</div>
@@ -171,7 +171,7 @@ export default function MinesGame() {
       )}
 
       {/* Board 5x5 */}
-      <div className="aurora-stage relative rounded-2xl border border-rose-500/20 p-3 sm:p-5 bg-slate-950/60">
+      <div className="relative rounded-xl border border-white/[0.06] p-3 sm:p-5 bg-[#14161A]">
         <div className="grid grid-cols-5 gap-2 sm:gap-3 max-w-sm sm:max-w-md mx-auto">
           {[...Array(BOARD)].map((_, i) => {
             const rev = session?.revealed[i];
@@ -247,7 +247,7 @@ export default function MinesGame() {
                   <button key={m} onClick={() => setMines(m)}
                           data-testid={`mines-count-${m}`}
                           className={`flex flex-col items-center rounded-md py-2 px-0 transition-colors ${active ? "btn-gold" : "border border-white/10 hover:bg-white/5 bg-black/30"}`}>
-                    <span className={`font-heading text-base font-black leading-none ${active ? "" : "text-white"}`}>{m}</span>
+                    <span className={`font-heading text-base font-semibold leading-none ${active ? "" : "text-white"}`}>{m}</span>
                     <span className={`text-[9px] font-mono mt-1 leading-none ${active ? "opacity-80" : "text-emerald-400"}`}>
                       {fmtMult(firstMult)}×
                     </span>
@@ -267,7 +267,7 @@ export default function MinesGame() {
                   return (
                     <div key={i}>
                       <div className="text-[9px] text-slate-500 font-mono">{picks} safe</div>
-                      <div className="text-sm font-heading font-black text-emerald-300">{display}</div>
+                      <div className="text-sm font-heading font-semibold text-emerald-300">{display}</div>
                     </div>
                   );
                 })}

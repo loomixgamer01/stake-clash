@@ -33,11 +33,11 @@ export default function Security() {
       </Link>
       <div className="mb-6">
         <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// security</span>
-        <h1 className="font-heading text-3xl font-black mt-2 inline-flex items-center gap-3">
+        <h1 className="font-heading text-3xl font-semibold mt-2 inline-flex items-center gap-3">
           <KeyRound className="w-6 h-6 text-yellow-300" /> Change password
         </h1>
       </div>
-      <form onSubmit={submit} className="card-surface rounded-2xl p-5 space-y-4">
+      <form onSubmit={submit} className="card-surface rounded-xl p-5 space-y-4">
         <div>
           <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1.5 block">Current password</label>
           <input type="password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })}

@@ -9,13 +9,13 @@ export default function Privacy() {
       </Link>
       <div className="mb-6">
         <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// legal</span>
-        <h1 className="font-heading text-3xl sm:text-4xl font-black mt-2 inline-flex items-center gap-3">
+        <h1 className="font-heading text-3xl sm:text-4xl font-semibold mt-2 inline-flex items-center gap-3">
           <ShieldCheck className="w-7 h-7 text-yellow-300" /> Privacy policy
         </h1>
         <div className="text-slate-500 text-xs mt-1">Effective: Feb 2026 · v1.1 · Strictly 18+ platform</div>
       </div>
 
-      <div className="card-surface rounded-2xl p-6 space-y-5 text-sm text-slate-300 leading-relaxed">
+      <div className="card-surface rounded-xl p-6 space-y-5 text-sm text-slate-300 leading-relaxed">
         <Section title="What we collect">
           • Account: email, username, referral chain.<br />
           • Transactions: deposits, withdrawals, bets, UPI / bank / USDT payout details when you save them.<br />

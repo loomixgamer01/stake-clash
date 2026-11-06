@@ -83,7 +83,7 @@ export default function RewardsList({ onSalaryStub }) {
 
       {/* Daily check-in */}
       {daily && (
-        <div className="rounded-2xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-daily-wrap">
+        <div className="rounded-xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-daily-wrap">
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCalendar />
             <div className="flex-1 min-w-0">
@@ -172,7 +172,7 @@ export default function RewardsList({ onSalaryStub }) {
 
       {/* VIP tier */}
       {vip && (
-        <div className="rounded-2xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-vip-card">
+        <div className="rounded-xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-vip-card">
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCrown />
             <div className="flex-1 min-w-0">
@@ -234,7 +234,7 @@ function RewardCard({ testid, poster, title, amount, subtitle, badge, onClick })
     <button
       onClick={onClick}
       data-testid={testid}
-      className="w-full text-left rounded-2xl border border-yellow-500/20 bg-[#141416] hover:border-yellow-500/40 active:bg-[#1a1a1d] press-haptic transition-colors flex items-center gap-3 px-3 py-3"
+      className="w-full text-left rounded-xl border border-yellow-500/20 bg-[#141416] hover:border-yellow-500/40 active:bg-[#1a1a1d] press-haptic transition-colors flex items-center gap-3 px-3 py-3"
     >
       {poster}
       <div className="flex-1 min-w-0">

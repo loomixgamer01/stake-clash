@@ -37,11 +37,11 @@ export default function FloatingSupport() {
   return (
     <div className="fixed bottom-24 z-[45] flex flex-col items-end gap-3" style={{right: 'calc(max(0px, (100vw - 430px) / 2) + 12px)'}} data-testid="floating-support">
       {open && (
-        <div className="card-surface rounded-2xl p-4 w-[260px] sm:w-72 shadow-2xl border border-yellow-500/30 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="floating-support-panel">
+        <div className="card-surface rounded-xl p-4 w-[260px] sm:w-72 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="floating-support-panel">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
-              <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-400 font-bold">// support</div>
-              <div className="font-heading text-lg font-black mt-0.5">We&apos;ve got you</div>
+              <div className="text-[11px] text-zinc-400 font-medium">Support</div>
+              <div className="font-heading text-lg font-semibold mt-0.5">We&apos;ve got you</div>
             </div>
             <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white" data-testid="fs-close">
               <X className="w-4 h-4" />
@@ -93,13 +93,13 @@ export default function FloatingSupport() {
 
       <button
         onClick={() => setOpen((v) => !v)}
-        className="relative w-14 h-14 rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 text-black shadow-2xl shadow-yellow-500/30 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+        className="relative w-11 h-11 rounded-full bg-[#1B1D21] border border-white/10 text-zinc-200 flex items-center justify-center hover:bg-[#22252B] active:scale-95 transition-[background-color,transform] duration-150"
         aria-label="Open support"
         data-testid="floating-support-btn"
       >
-        {open ? <X className="w-6 h-6" /> : <Headphones className="w-6 h-6" />}
+        {open ? <X className="w-5 h-5" strokeWidth={2} /> : <Headphones className="w-5 h-5" strokeWidth={2} />}
         {!open && (
-          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-black animate-pulse" />
+          <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#101114]" />
         )}
       </button>
     </div>

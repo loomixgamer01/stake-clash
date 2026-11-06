@@ -87,7 +87,7 @@ export default function PlinkoGame() {
 
       <div className="flex items-end justify-between gap-3 mt-4 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+          <h1 className="font-heading text-2xl font-semibold inline-flex items-center gap-2">
             <Triangle className="w-6 h-6 text-fuchsia-400" /> BeadFall
           </h1>
           <p className="text-xs text-slate-400 mt-1">Drop the bead. Multipliers up to 1000×.</p>
@@ -97,11 +97,11 @@ export default function PlinkoGame() {
       {/* Tabs */}
       <div className="flex gap-1 mb-4 bg-black/40 border border-white/10 rounded-lg p-1">
         <button onClick={() => setTab("play")} data-testid="plinko-tab-play"
-                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+                className={`flex-1 py-2 rounded-md text-sm font-medium transition-colors ${tab === "play" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
           Play
         </button>
         <button onClick={() => setTab("history")} data-testid="plinko-tab-history"
-                className={`flex-1 py-2 rounded-md text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
+                className={`flex-1 py-2 rounded-md text-sm font-medium inline-flex items-center justify-center gap-1 transition-colors ${tab === "history" ? "btn-gold" : "text-slate-400 hover:text-white"}`}>
           <History className="w-3.5 h-3.5" /> History
         </button>
       </div>
@@ -122,7 +122,7 @@ export default function PlinkoGame() {
                       Stake <b className="text-yellow-300">₹{h.stake}</b> · <b className="text-fuchsia-300">{h.multiplier}×</b>
                     </div>
                   </div>
-                  <div className={`font-heading font-black text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                  <div className={`font-heading font-semibold text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
                     {h.net > 0 ? "+" : ""}{formatINR(h.net)}
                   </div>
                 </div>
@@ -133,7 +133,7 @@ export default function PlinkoGame() {
       ) : (
         <>
           {/* Plinko board */}
-      <div className="aurora-stage relative rounded-2xl border border-fuchsia-500/20 p-4 sm:p-6 bg-slate-950/60">
+      <div className="relative rounded-xl border border-white/[0.06] p-4 sm:p-6 bg-[#14161A]">
         <div className="relative w-full mx-auto" style={{ aspectRatio: "1 / 1.05", maxWidth: 520 }}>
           {/* Pegs */}
           <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
@@ -176,7 +176,7 @@ export default function PlinkoGame() {
                               top: wp.map((p) => `${p.y}%`),
                             }}
                             transition={{ duration: dur, times: wp.map((_, i) => i / (wp.length - 1)), ease: "linear" }}
-                            className="absolute w-3 h-3 rounded-full bg-yellow-300 shadow-[0_0_12px_rgba(253,224,71,0.9)]"
+                            className="absolute w-3 h-3 rounded-full bg-[#F5C518]"
                             style={{ transform: "translate(-50%, -50%)" }}
                 />
               );
@@ -191,7 +191,7 @@ export default function PlinkoGame() {
                 <motion.div key={i}
                             animate={highlight ? { scale: [1, 1.2, 1] } : { scale: 1 }}
                             transition={{ duration: 0.4 }}
-                            className={`flex-1 rounded-md flex items-center justify-center text-[8px] sm:text-[11px] font-black font-mono ${multiplierColor(m)}`}
+                            className={`flex-1 rounded-md flex items-center justify-center text-[8px] sm:text-[11px] font-semibold font-mono ${multiplierColor(m)}`}
                             data-testid={`plinko-slot-${i}`}>
                   {m}×
                 </motion.div>
@@ -239,7 +239,7 @@ export default function PlinkoGame() {
               {RISK_OPTIONS.map((r) => (
                 <button key={r} onClick={() => setRisk(r)} disabled={busy}
                         data-testid={`plinko-risk-${r}`}
-                        className={`flex-1 px-2 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${risk === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
+                        className={`flex-1 px-2 py-2 rounded-md text-sm font-medium transition-colors ${risk === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
                   {r}
                 </button>
               ))}
@@ -275,19 +275,19 @@ export default function PlinkoGame() {
         <div className="rounded-lg bg-black/40 border border-fuchsia-500/20 px-4 py-3 grid grid-cols-3 gap-2 text-center" data-testid="beadfall-payout">
           <div>
             <div className="text-[9px] uppercase tracking-widest text-slate-500">Best case</div>
-            <div className="font-heading text-lg font-black text-yellow-300">
+            <div className="font-heading text-lg font-semibold text-yellow-300">
               {table.length > 0 ? Math.max(...table) : "—"}×
             </div>
           </div>
           <div>
             <div className="text-[9px] uppercase tracking-widest text-slate-500">Winning potential</div>
-            <div className="font-heading text-lg font-black text-emerald-300">
+            <div className="font-heading text-lg font-semibold text-emerald-300">
               {table.length > 0 ? formatINR(Math.round(stake * Math.max(...table))) : "—"}
             </div>
           </div>
           <div>
             <div className="text-[9px] uppercase tracking-widest text-slate-500">Worst case</div>
-            <div className="font-heading text-lg font-black text-rose-300">
+            <div className="font-heading text-lg font-semibold text-rose-300">
               {table.length > 0 ? Math.min(...table) : "—"}×
             </div>
           </div>

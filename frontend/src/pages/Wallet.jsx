@@ -67,7 +67,7 @@ export default function Wallet() {
   return (
     <div data-testid="wallet-page">
       <div className="mb-6">
-        <h1 className="font-heading text-3xl font-black inline-flex items-center gap-2">
+        <h1 className="font-heading text-3xl font-semibold inline-flex items-center gap-2">
           <WalletIcon className="w-7 h-7 text-yellow-400" /> Wallet
         </h1>
         <p className="text-sm text-slate-400 mt-1">
@@ -139,7 +139,7 @@ export default function Wallet() {
 
 function ChannelGrid({ channels, onPick, currency }) {
   if (channels.length === 0) {
-    return <div className="card-surface rounded-2xl p-10 text-center text-sm text-slate-500 font-mono">
+    return <div className="card-surface rounded-xl p-10 text-center text-sm text-slate-500 font-mono">
       No {currency === "usdt" ? "USDT" : "INR"} recharge channels available right now. Please check back soon.
     </div>;
   }
@@ -157,7 +157,7 @@ function ChannelGrid({ channels, onPick, currency }) {
           key={c.id}
           onClick={() => onPick(c)}
           data-testid={`channel-${c.id}`}
-          className="card-surface rounded-2xl p-6 text-left hover:border-yellow-500/40 transition-all group"
+          className="card-surface rounded-xl p-6 text-left hover:border-yellow-500/40 transition-all group"
         >
           <div className="flex items-start justify-between mb-3">
             {typeIcon[c.type] || typeIcon.manual_upi}
@@ -165,7 +165,7 @@ function ChannelGrid({ channels, onPick, currency }) {
               {c.type === "manual_usdt" ? `USDT · ${c.usdt_network || "TRC-20"}` : c.type.replace("_", " ")}
             </span>
           </div>
-          <h3 className="font-heading text-xl font-black">{c.name}</h3>
+          <h3 className="font-heading text-xl font-semibold">{c.name}</h3>
           <p className="text-xs text-slate-400 mt-2 font-mono">
             {c.currency === "usdt" || c.type === "nowpayments" ? "$" : "₹"}{c.min_amount.toLocaleString()} – {c.currency === "usdt" || c.type === "nowpayments" ? "$" : "₹"}{c.max_amount.toLocaleString()}
           </p>
@@ -194,9 +194,9 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
 
   if (!(channel.type === "manual_upi" || channel.type === "manual_usdt" || channel.type === "nowpayments")) {
     return (
-      <div className="card-surface rounded-2xl p-8 text-center">
+      <div className="card-surface rounded-xl p-8 text-center">
         <button onClick={onBack} className="inline-flex items-center gap-2 text-xs text-slate-400 mb-6"><ArrowLeft className="w-4 h-4" /> back</button>
-        <h2 className="font-heading text-2xl font-black">{channel.name}</h2>
+        <h2 className="font-heading text-2xl font-semibold">{channel.name}</h2>
         <p className="text-amber-400 mt-4 font-mono text-sm">
           This gateway ({channel.type}) is not connected yet. Admin will enable it shortly.
         </p>
@@ -245,18 +245,18 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
           <ArrowLeft className="w-4 h-4" /> all channels
         </button>
         <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
-        <h2 className="font-heading text-3xl font-black mt-1">{channel.name}</h2>
+        <h2 className="font-heading text-3xl font-semibold mt-1">{channel.name}</h2>
 
         {isUsdt && channel.usdt_address && !channel.qr_image_url ? (
           <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3" data-testid="usdt-qr">
-            <div className="bg-white rounded-2xl p-3"><QRCodeSVG value={channel.usdt_address} size={208} /></div>
+            <div className="bg-white rounded-xl p-3"><QRCodeSVG value={channel.usdt_address} size={208} /></div>
           </div>
         ) : channel.qr_image_url ? (
           <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3">
             <img
               src={channel.qr_image_url}
               alt="UPI QR"
-              className="w-full h-full object-contain bg-white rounded-2xl"
+              className="w-full h-full object-contain bg-white rounded-xl"
               data-testid="channel-qr"
             />
           </div>
@@ -303,8 +303,8 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
       </div>
 
       {/* Submit UTR */}
-      <form onSubmit={submit} className="card-surface rounded-2xl p-6 space-y-4" data-testid="manual-form">
-        <h3 className="font-heading text-xl font-black">Submit your payment</h3>
+      <form onSubmit={submit} className="card-surface rounded-xl p-6 space-y-4" data-testid="manual-form">
+        <h3 className="font-heading text-xl font-semibold">Submit your payment</h3>
 
         <div>
           <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">Amount ({isUsdt ? "USDT" : "₹"})</label>
@@ -383,7 +383,7 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
 
 function MyRechargeHistory({ items }) {
   if (items.length === 0) return (
-    <div className="card-surface rounded-2xl p-10 text-center text-sm text-slate-500 font-mono">
+    <div className="card-surface rounded-xl p-10 text-center text-sm text-slate-500 font-mono">
       <ScrollText className="w-7 h-7 mx-auto mb-3 text-slate-700" />
       No recharge requests yet.
     </div>
@@ -394,7 +394,7 @@ function MyRechargeHistory({ items }) {
     rejected: { icon: <XCircle className="w-4 h-4" />, color: "text-red-300", border: "border-red-500/30", bg: "bg-red-500/10" },
   };
   return (
-    <div className="card-surface rounded-2xl overflow-hidden" data-testid="my-recharges">
+    <div className="card-surface rounded-xl overflow-hidden" data-testid="my-recharges">
       {items.map((p) => {
         const s = statusMeta[p.status] || statusMeta.pending;
         return (
@@ -468,10 +468,10 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
   };
 
   return (
-    <form onSubmit={submit} className="card-surface rounded-2xl p-6 space-y-4 max-w-xl" data-testid="withdraw-form">
+    <form onSubmit={submit} className="card-surface rounded-xl p-6 space-y-4 max-w-xl" data-testid="withdraw-form">
       <div className="flex items-center gap-2 mb-2">
         <Banknote className="w-5 h-5 text-yellow-400" />
-        <h2 className="font-heading text-xl font-black">Withdraw funds</h2>
+        <h2 className="font-heading text-xl font-semibold">Withdraw funds</h2>
       </div>
       <p className="text-xs text-slate-400">
         Coins are deducted instantly. Admin pays within a few hours after approval.
@@ -507,6 +507,20 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         </div>
       )}
 
+      {limits.bonus_playthrough && !limits.bonus_playthrough.met && (
+        <div className="p-4 rounded-lg border border-white/10 bg-[#1B1D21] text-xs" data-testid="bonus-playthrough-banner">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-zinc-200 font-medium">Bonus play-through</span>
+            <span className="font-mono tabular-nums text-[#F5C518]" data-testid="bonus-playthrough-pct">{limits.bonus_playthrough.pct}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+            <div className="h-full bg-[#F5C518] transition-[width] duration-500" style={{ width: `${limits.bonus_playthrough.pct}%` }} />
+          </div>
+          <p className="text-zinc-400 mt-2 leading-relaxed">
+            Bonuses unlock as you play. Each bet counts by the game's margin — Color Red/Green and single digits clear fastest, Coin Flip and BeadFall slowest.
+          </p>
+        </div>
+      )}
       {limits.deposit && !limits.deposit.met && (
         <div className="p-4 rounded-lg border border-yellow-500/30 bg-yellow-500/10 text-yellow-200 text-xs" data-testid="deposit-lock-banner">
           <b>Recharge required:</b> make at least ₹{limits.deposit.required.toLocaleString()} in total recharges before your first withdrawal
@@ -594,7 +608,7 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
 
 function MyWithdrawals({ items }) {
   if (items.length === 0) return (
-    <div className="card-surface rounded-2xl p-10 text-center text-sm text-slate-500" data-testid="my-withdrawals">
+    <div className="card-surface rounded-xl p-10 text-center text-sm text-slate-500" data-testid="my-withdrawals">
       <ScrollText className="w-7 h-7 mx-auto mb-3 text-slate-700" />
       No withdrawals yet.
     </div>
@@ -605,7 +619,7 @@ function MyWithdrawals({ items }) {
     rejected: { icon: <XCircle className="w-4 h-4" />, color: "text-red-300", border: "border-red-500/30", bg: "bg-red-500/10" },
   };
   return (
-    <div className="card-surface rounded-2xl overflow-hidden" data-testid="my-withdrawals">
+    <div className="card-surface rounded-xl overflow-hidden" data-testid="my-withdrawals">
       {items.map((p) => {
         const s = statusMeta[p.status] || statusMeta.pending;
         return (
@@ -650,7 +664,7 @@ function FirstDepositBonusBanner() {
       </div>
       <div className="flex-1 min-w-0">
         <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-300/70 font-bold">First recharge bonus</div>
-        <div className="font-heading text-lg sm:text-xl font-black text-yellow-100 mt-0.5">
+        <div className="font-heading text-lg sm:text-xl font-semibold text-yellow-100 mt-0.5">
           Get +{bonus.percent}% extra <span className="text-yellow-300">— up to ₹{bonus.max_bonus.toLocaleString()}</span>
         </div>
         <div className="text-xs text-yellow-100/70 mt-1">
@@ -696,7 +710,7 @@ function NowPaymentsForm({ channel, onBack }) {
       </button>
       <div className="aurora-card p-7" data-testid="nowp-form">
         <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
-        <h2 className="font-heading text-3xl font-black mt-1">{channel.name}</h2>
+        <h2 className="font-heading text-3xl font-semibold mt-1">{channel.name}</h2>
         <p className="text-slate-400 text-sm mt-2">
           Hosted crypto checkout powered by NOWPayments. <b className="text-emerald-300">+2% bonus</b> auto-applied when your payment confirms.
         </p>
@@ -768,7 +782,7 @@ function WagerLockBanner({ wager }) {
     >
       <div className="flex items-center justify-between gap-2">
         <div className="font-bold">
-          {wager.unlocked ? "✅ Withdrawal unlocked" : "🔒 Withdrawal locked · wager more to unlock"}
+          {wager.unlocked ? "Withdrawal unlocked" : "Withdrawal locked · wager more to unlock"}
         </div>
         <div className="font-mono text-sm" data-testid="wager-progress-text">
           ₹{progress.toLocaleString()} / ₹{required.toLocaleString()}

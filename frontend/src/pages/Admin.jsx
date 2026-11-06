@@ -160,7 +160,7 @@ export default function Admin() {
         <div className="flex items-end justify-between gap-4 mb-8 pl-12 lg:pl-0">
           <div>
             <span className="text-xs uppercase tracking-[0.25em] text-slate-500 font-bold font-mono">// admin · private</span>
-            <h1 className="text-2xl sm:text-3xl font-black mt-2 capitalize text-slate-900" data-testid="admin-section-title">
+            <h1 className="text-2xl sm:text-3xl font-semibold mt-2 capitalize text-slate-900" data-testid="admin-section-title">
               {ADMIN_SECTIONS.find((x) => x.id === section)?.label || "Dashboard"}
             </h1>
           </div>
@@ -183,7 +183,7 @@ export default function Admin() {
       {section === "dashboard" && (
         <>
           {/* Stripe key */}
-          <div className="card-surface rounded-2xl p-6 mb-6">
+          <div className="card-surface rounded-xl p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
               <CreditCard className="w-4 h-4 text-yellow-400" />
               <h2 className="font-heading font-bold text-lg">Stripe payments</h2>
@@ -211,7 +211,7 @@ export default function Admin() {
           </div>
 
           {/* Payout factor */}
-          <div className="card-surface rounded-2xl p-6 mb-10">
+          <div className="card-surface rounded-xl p-6 mb-10">
             <div className="flex items-center gap-2 mb-4">
               <Settings className="w-4 h-4 text-yellow-400" />
               <h2 className="font-heading font-bold text-lg">Payout factor</h2>
@@ -233,7 +233,7 @@ export default function Admin() {
             <p className="text-xs text-slate-500 mt-4 font-mono">Default: {settings.default_rtp} · Currency: {settings.currency.toUpperCase()}</p>
           </div>
 
-          <div className="card-surface rounded-2xl overflow-hidden">
+          <div className="card-surface rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
               <h2 className="font-heading font-bold text-lg">Recent bets</h2>
             </div>
@@ -330,7 +330,7 @@ function InviteTreeBrowser() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-invite-tree">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-invite-tree">
       <div className="flex items-center gap-2 mb-4">
         <Network className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Invite tree & commissions</h2>
@@ -433,7 +433,7 @@ function PaymentChannelsAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-channels">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-channels">
       <div className="flex items-center gap-2 mb-4">
         <Smartphone className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Payment channels</h2>
@@ -522,8 +522,8 @@ function ChannelEditModal({ channel, onClose, onSaved }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur flex items-center justify-center p-4" onClick={onClose}>
       <form onSubmit={save} onClick={(e) => e.stopPropagation()} data-testid="channel-edit-modal"
-            className="card-surface rounded-2xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-3">
-        <h3 className="font-heading text-xl font-black mb-2">{isNew ? "New channel" : `Edit ${form.name}`}</h3>
+            className="card-surface rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto space-y-3">
+        <h3 className="font-heading text-xl font-semibold mb-2">{isNew ? "New channel" : `Edit ${form.name}`}</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testid="ch-name" />
           <SelectField label="Type" value={form.type} onChange={(v) => setForm({
@@ -628,7 +628,7 @@ function ManualPaymentsAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-manual-payments">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-manual-payments">
       <div className="flex items-center gap-2 mb-4">
         <WalletIcon className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Recharge approvals</h2>
@@ -735,7 +735,7 @@ function WithdrawalsAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-withdrawals">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-withdrawals">
       <div className="flex items-center gap-2 mb-4">
         <Banknote className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Withdrawal approvals</h2>
@@ -804,7 +804,7 @@ function AuditLogsAdmin() {
     })();
   }, []);
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-audit-logs">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-audit-logs">
       <div className="flex items-center gap-2 mb-4">
         <FileText className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Audit log</h2>
@@ -853,7 +853,7 @@ function FirstDepositBonusAdmin() {
   };
   if (!cfg) return null;
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-first-deposit-bonus">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-first-deposit-bonus">
       <div className="flex items-center gap-2 mb-4">
         <Gift className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">First-deposit bonus</h2>
@@ -953,7 +953,7 @@ function EmailSettingsAdmin() {
   if (!cfg) return null;
   const provider = cfg.provider || "smtp";
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-email-settings">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-email-settings">
       <div className="flex items-center gap-2 mb-4">
         <Mail className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Email notifications</h2>
@@ -1061,7 +1061,7 @@ function ManagerCommissionAdmin() {
   };
   if (!cfg) return null;
   return (
-    <div className="card-surface rounded-2xl p-6" data-testid="admin-manager-commission">
+    <div className="card-surface rounded-xl p-6" data-testid="admin-manager-commission">
       <div className="flex items-center gap-2 mb-3">
         <Shield className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Manager commission</h2>
@@ -1135,7 +1135,7 @@ function SupportConfigAdmin() {
 
   if (!cfg) return null;
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-support-config">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-support-config">
       <div className="flex items-center gap-2 mb-4">
         <Headphones className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Customer support contacts</h2>
@@ -1212,7 +1212,7 @@ function WagerPointsAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-wager-points">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-wager-points">
       <div className="flex items-center gap-2 mb-2 flex-wrap">
         <Award className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">User Wager Points</h2>
@@ -1351,7 +1351,7 @@ function UserEditorAdmin() {
   };
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-user-editor">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-user-editor">
       <div className="flex items-center gap-2 mb-4">
         <UserCog className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">User accounts</h2>
@@ -1470,11 +1470,11 @@ function UserEditorModal({ user, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur flex items-center justify-center p-4" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" data-testid="ue-modal">
+      <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" data-testid="ue-modal">
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
             <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500">User</div>
-            <h3 className="font-heading text-2xl font-black mt-0.5">@{user.username}</h3>
+            <h3 className="font-heading text-2xl font-semibold mt-0.5">@{user.username}</h3>
             <div className="text-xs text-slate-400 mt-0.5">{user.email} · UID {user.id.slice(-6).toUpperCase()}</div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white"><XCircle className="w-5 h-5" /></button>
@@ -1560,11 +1560,11 @@ function UserEditorModal({ user, onClose, onSaved }) {
       </div>
       {pwModal && (
         <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur flex items-center justify-center p-4" onClick={closePwModal}>
-          <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-2xl p-6 w-full max-w-md" data-testid="ue-reset-pw-modal">
+          <div onClick={(e) => e.stopPropagation()} className="card-surface rounded-xl p-6 w-full max-w-md" data-testid="ue-reset-pw-modal">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <div className="text-[10px] uppercase tracking-[0.3em] text-red-300">Force reset</div>
-                <h3 className="font-heading text-xl font-black mt-0.5">Reset @{user.username}&apos;s password</h3>
+                <h3 className="font-heading text-xl font-semibold mt-0.5">Reset @{user.username}&apos;s password</h3>
               </div>
               <button onClick={closePwModal} className="text-slate-400 hover:text-white"><XCircle className="w-5 h-5" /></button>
             </div>
@@ -1671,7 +1671,7 @@ function AllUsersAdmin() {
   const totalPages = data ? Math.max(1, Math.ceil(data.filtered / limit)) : 1;
 
   return (
-    <div className="card-surface rounded-2xl p-6 mt-8" data-testid="admin-all-users">
+    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-all-users">
       <div className="flex items-center gap-2 mb-4 flex-wrap">
         <Users className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">All users · high winners</h2>

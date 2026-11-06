@@ -54,7 +54,7 @@ export default function BankAccounts() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// withdrawals</span>
-          <h1 className="font-heading text-3xl sm:text-4xl font-black mt-2">Bank card</h1>
+          <h1 className="font-heading text-3xl sm:text-4xl font-semibold mt-2">Bank card</h1>
           <p className="text-slate-400 text-sm mt-1">Saved UPI / bank accounts used when you withdraw.</p>
         </div>
         <button onClick={() => setOpen(!open)} data-testid="bank-add-btn"
@@ -64,7 +64,7 @@ export default function BankAccounts() {
       </div>
 
       {open && (
-        <form onSubmit={submit} className="card-surface rounded-2xl p-5 mb-6" data-testid="bank-form">
+        <form onSubmit={submit} className="card-surface rounded-xl p-5 mb-6" data-testid="bank-form">
           <div className="grid grid-cols-2 gap-2 mb-4">
             <button type="button" onClick={() => setMode("upi")}
                     className={`px-3 py-2 rounded-lg text-xs uppercase tracking-widest border inline-flex items-center justify-center gap-2
@@ -117,7 +117,7 @@ export default function BankAccounts() {
       )}
 
       {items.length === 0 ? (
-        <div className="card-surface rounded-2xl p-8 text-center">
+        <div className="card-surface rounded-xl p-8 text-center">
           <Banknote className="w-10 h-10 text-slate-600 mx-auto mb-3" />
           <div className="text-sm text-slate-400">No accounts saved yet.</div>
           <div className="text-xs text-slate-500 mt-1">Add one to enable bank/UPI withdrawals.</div>

@@ -46,7 +46,7 @@ function PeriodCountdown({ p, now }) {
       <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 mb-2">
         {locked ? "Drawing result…" : secondsToLock <= 5 ? "Bets locking soon" : "Place your bets"}
       </div>
-      <div className={`flex items-center justify-center gap-1 font-mono font-black ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`}
+      <div className={`flex items-center justify-center gap-1 font-mono font-semibold ${locked ? "text-red-400" : secondsToLock < 5 ? "text-amber-400" : "text-yellow-400"}`}
            data-testid="color-countdown">
         {[mm[0], mm[1], ":", ss[0], ss[1]].map((c, i) => (
           c === ":"
@@ -201,10 +201,10 @@ export default function ColorLottery() {
 
       <div className="flex items-end justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
-            <Sparkles className="w-6 h-6 text-violet-400" /> Color Prediction
+          <h1 className="font-heading text-2xl font-semibold inline-flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[#F5C518]" strokeWidth={2} /> Color Prediction
           </h1>
-          <p className="text-xs text-slate-400 mt-1">30-second rounds. Provably fair.</p>
+          <p className="text-xs text-slate-400 mt-1">30-second rounds. Fair odds.</p>
         </div>
       </div>
 
@@ -220,8 +220,8 @@ export default function ColorLottery() {
                   <div className="text-[9px] text-slate-600 uppercase">{h.size}</div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: COLOR_HEX[h.color], boxShadow: `0 0 12px ${COLOR_HEX[h.color]}` }} />
-                  <span className="font-heading text-xl font-black" style={{ color: COLOR_HEX[h.color], textShadow: `0 0 10px ${COLOR_HEX[h.color]}88` }}>{h.secret}</span>
+                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: COLOR_HEX[h.color] }} />
+                  <span className="font-heading text-xl font-semibold" style={{ color: COLOR_HEX[h.color], textShadow: `0 0 10px ${COLOR_HEX[h.color]}88` }}>{h.secret}</span>
                 </div>
               </div>
             ))}
@@ -230,8 +230,7 @@ export default function ColorLottery() {
       )}
 
       {/* Period header */}
-      <div className="aurora-card p-6 mb-6 relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-44 h-44 bg-violet-500/15 blur-3xl rounded-full" />
+      <div className="aurora-card p-5 mb-4 relative overflow-hidden">
 
         {/* Inline result splash inside the prediction box */}
         <AnimatePresence>
@@ -241,18 +240,17 @@ export default function ColorLottery() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.25 }}
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm rounded-2xl"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm rounded-xl"
               data-testid="color-result-splash"
             >
               <div className="text-[10px] uppercase tracking-[0.4em] text-slate-400 mb-2">{recentResult.period_id}</div>
               <div
-                className="font-heading font-black text-6xl sm:text-7xl w-24 h-24 rounded-full flex items-center justify-center"
+                className="font-heading font-semibold text-6xl sm:text-7xl w-24 h-24 rounded-full flex items-center justify-center"
                 style={{
                   background: DIGIT_COLOR(recentResult.secret) === "violet"
                     ? `linear-gradient(135deg, ${COLOR_HEX.red}, ${COLOR_HEX.violet})`
                     : COLOR_HEX[DIGIT_COLOR(recentResult.secret)],
                   color: "white",
-                  boxShadow: "0 18px 50px rgba(0,0,0,0.55)",
                 }}
               >
                 {recentResult.secret}
@@ -278,11 +276,11 @@ export default function ColorLottery() {
       </div>
 
       {/* Color buttons */}
-      <div className="aurora-card p-6 mb-4 relative">
+      <div className="aurora-card p-4 mb-4 relative">
         {locked && (
-          <div className="absolute inset-0 z-10 rounded-[22px] bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center" data-testid="color-locked-overlay">
+          <div className="absolute inset-0 z-10 rounded-xl bg-[#101114]/85 backdrop-blur-sm flex flex-col items-center justify-center" data-testid="color-locked-overlay">
             <Lock className="w-10 h-10 text-red-400 mb-2" />
-            <div className="font-heading text-2xl font-black">Bets locked</div>
+            <div className="font-heading text-2xl font-semibold">Bets locked</div>
             <div className="text-slate-400 text-sm mt-1">Drawing in {secondsLeft}s</div>
           </div>
         )}
@@ -294,11 +292,10 @@ export default function ColorLottery() {
               data-testid={`color-pick-${c}`}
               onClick={() => openPicker(c, c === "violet" ? 4.5 : 2)}
               style={{ background: COLOR_HEX[c], color: "white" }}
-              className="glow-chip press-haptic aurora-ring rounded-xl py-5 font-heading font-black text-xl shadow-lg hover:brightness-110 transition-all relative overflow-hidden"
-              data-pulse="true"
+              className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center hover:brightness-110 transition-[filter,transform] duration-150"
             >
-              <span className="relative">{c.toUpperCase()}</span>
-              <span className="absolute right-2 bottom-1 text-[10px] opacity-80 font-mono">{c === "violet" ? "4.5×" : "2×"}</span>
+              <span className="text-sm font-semibold leading-none">{c[0].toUpperCase() + c.slice(1)}</span>
+              <span className="text-[11px] font-mono tabular-nums opacity-85 mt-1 leading-none">{c === "violet" ? "4.5×" : "2×"}</span>
             </button>
           ))}
         </div>
@@ -313,19 +310,18 @@ export default function ColorLottery() {
                 key={d}
                 data-testid={`color-digit-${d}`}
                 onClick={() => openPicker(String(d), 9)}
-                className="press-haptic relative rounded-xl border border-white/10 py-3 hover:border-yellow-500/40 hover:bg-white/[0.03] transition-all group backdrop-blur-md"
+                className="press-haptic relative rounded-lg border border-white/[0.06] bg-[#14161A] py-2.5 hover:border-white/15 transition-colors"
               >
                 <div
-                  className="mx-auto w-10 h-10 rounded-full flex items-center justify-center font-heading font-black text-2xl shadow-lg"
+                  className="mx-auto w-9 h-9 rounded-full flex items-center justify-center font-semibold text-lg tabular-nums"
                   style={{
                     background: dc === "violet"
                       ? `linear-gradient(135deg, ${COLOR_HEX.red}, ${COLOR_HEX.violet})`
                       : COLOR_HEX[dc],
                     color: "white",
-                    boxShadow: `0 6px 16px ${dc === "violet" ? "rgba(168,85,247,0.4)" : `${COLOR_HEX[dc]}55`}`,
                   }}
                 >{d}</div>
-                <div className="text-[10px] uppercase font-mono tracking-widest text-slate-500 mt-2">
+                <div className="text-[10px] font-mono tabular-nums text-zinc-500 mt-1.5">
                   {info.count}·{formatINR(info.stake)}
                 </div>
               </button>
@@ -338,27 +334,25 @@ export default function ColorLottery() {
           <button
             data-testid="color-pick-big"
             onClick={() => openPicker("big", 1.96)}
-            className="glow-chip press-haptic rounded-xl py-4 font-heading font-black text-amber-200 text-xl border-2 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 transition-all"
-            data-pulse="true"
-            style={{ color: "#fbbf24" }}
+            className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-300 transition-colors duration-150"
           >
-            BIG <span className="block text-xs font-mono opacity-70">5–9 · 1.96×</span>
+            <span className="text-sm font-semibold leading-none">Big</span>
+            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">5–9 · 1.96×</span>
           </button>
           <button
             data-testid="color-pick-small"
             onClick={() => openPicker("small", 1.96)}
-            className="glow-chip press-haptic rounded-xl py-4 font-heading font-black text-sky-200 text-xl border-2 border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 transition-all"
-            data-pulse="true"
-            style={{ color: "#7dd3fc" }}
+            className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/15 text-sky-300 transition-colors duration-150"
           >
-            SMALL <span className="block text-xs font-mono opacity-70">0–4 · 1.96×</span>
+            <span className="text-sm font-semibold leading-none">Small</span>
+            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">0–4 · 1.96×</span>
           </button>
         </div>
       </div>
 
       {/* My bets in this period */}
       {data.my_bets.length > 0 && (
-        <div className="card-surface rounded-2xl p-5 mb-4">
+        <div className="card-surface rounded-xl p-5 mb-4">
           <div className="text-xs uppercase tracking-widest text-slate-500 mb-3">Your bets this period</div>
           <div className="flex flex-wrap gap-2" data-testid="color-my-bets">
             {data.my_bets.map((b, i) => (
@@ -372,7 +366,7 @@ export default function ColorLottery() {
       )}
 
       {/* Live picks ticker */}
-      <div className="card-surface rounded-2xl p-5 mb-6">
+      <div className="card-surface rounded-xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3 flex items-center justify-between">
           <span>Live picks</span>
           <span className="text-slate-600">real players only</span>
@@ -394,37 +388,32 @@ export default function ColorLottery() {
       </div>
 
       {/* History */}
-      <div className="card-surface rounded-2xl p-5 mb-6">
+      <div className="card-surface rounded-xl p-5 mb-6">
         <div className="text-xs uppercase tracking-widest text-slate-500 mb-3 flex items-center gap-2">
           <History className="w-3.5 h-3.5" /> Recent results
         </div>
         {history && (
-          <div className="overflow-x-auto" data-testid="color-history">
-            <table className="w-full text-xs font-mono">
-              <thead className="text-slate-500">
-                <tr><th className="text-left py-2 px-2">Period</th><th className="text-left py-2 px-2">Time</th><th className="text-center py-2 px-2">Number</th><th className="text-center py-2 px-2">Color</th><th className="text-center py-2 px-2">B/S</th></tr>
-              </thead>
-              <tbody>
-                {history.periods.map((h) => (
-                  <tr key={h.period_id} className="border-t border-white/5">
-                    <td className="py-2 px-2 text-slate-300 truncate max-w-[10rem]">{h.period_id}</td>
-                    <td className="py-2 px-2 text-slate-500">{formatIST(h.ended_at, { showSeconds: false })}</td>
-                    <td className="py-2 px-2 text-center font-black text-lg text-yellow-300">{h.secret}</td>
-                    <td className="py-2 px-2 text-center">
-                      <span className="inline-block w-3.5 h-3.5 rounded-full align-middle mr-1" style={{ background: COLOR_HEX[h.color] }} />
-                      <span className="uppercase" style={{ color: COLOR_HEX[h.color] }}>{h.color}</span>
-                    </td>
-                    <td className="py-2 px-2 text-center uppercase text-slate-300">{h.size}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div data-testid="color-history">
+            <div className="grid grid-cols-[1fr_48px_72px_52px] gap-2 px-1 pb-2 text-[11px] text-zinc-500">
+              <span>Period</span><span className="text-center">No.</span><span className="text-center">Color</span><span className="text-right">Size</span>
+            </div>
+            {history.periods.map((h) => (
+              <div key={h.period_id} className="grid grid-cols-[1fr_48px_72px_52px] gap-2 items-center px-1 py-2 border-t border-white/5 text-xs">
+                <span className="font-mono tabular-nums text-zinc-300 truncate">{h.period_id}</span>
+                <span className="text-center font-semibold text-base tabular-nums text-zinc-100">{h.secret}</span>
+                <span className="inline-flex items-center justify-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ background: COLOR_HEX[h.color] }} />
+                  <span className="capitalize" style={{ color: COLOR_HEX[h.color] }}>{h.color}</span>
+                </span>
+                <span className="text-right capitalize text-zinc-400">{h.size}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
       {/* Instructions */}
-      <div className="card-surface rounded-2xl p-5">
+      <div className="card-surface rounded-xl p-5">
         <button onClick={() => setShowInstructions(!showInstructions)} className="flex items-center justify-between w-full" data-testid="color-toggle-instructions">
           <span className="text-xs uppercase tracking-widest text-slate-400 font-bold inline-flex items-center gap-2">
             <Info className="w-3.5 h-3.5" /> How to play
@@ -438,7 +427,7 @@ export default function ColorLottery() {
             <p>• The system draws one digit 0–9 at the end of the round.</p>
             <p>• <span style={{ color: COLOR_HEX.red }}>Red</span> (2,4,6,8) and <span style={{ color: COLOR_HEX.green }}>Green</span> (1,3,7,9) pay <b>2×</b>. <span style={{ color: COLOR_HEX.violet }}>Violet</span> (0 or 5) pays <b>4.5×</b>.</p>
             <p>• Big (5–9) and Small (0–4) pay <b>1.96×</b>. Matching the exact digit pays <b>9×</b>.</p>
-            <p>• Results are 100% random — provably fair.</p>
+            <p>• Results are 100% random — fair-odds.</p>
           </div>
         )}
       </div>
@@ -453,11 +442,11 @@ export default function ColorLottery() {
             <motion.div
               initial={{ scale: 0.85, y: 30 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.85 }}
               onClick={(e) => e.stopPropagation()}
-              className="card-surface rounded-2xl p-6 w-full max-w-md"
+              className="card-surface rounded-xl p-6 w-full max-w-md"
             >
               <div className="text-center mb-5">
                 <div className="text-xs uppercase tracking-widest text-slate-500">Confirm bet</div>
-                <div className="font-heading text-3xl font-black mt-2 uppercase"
+                <div className="font-heading text-3xl font-semibold mt-2 uppercase"
                      style={{ color: ["red","green","violet"].includes(pick) ? COLOR_HEX[pick] : "#fde047" }}>
                   {PICK_LABEL[pick] || pick}
                 </div>

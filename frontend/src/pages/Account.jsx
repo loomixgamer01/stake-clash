@@ -85,12 +85,12 @@ export default function Account() {
         <div className="aurora-card p-6 relative overflow-hidden">
         <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-yellow-500/15 blur-3xl pointer-events-none" />
         <div className="relative z-10 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-yellow-400 to-amber-700 flex items-center justify-center font-heading font-black text-2xl text-[#1a1208]">
+          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-yellow-400 to-amber-700 flex items-center justify-center font-heading font-semibold text-2xl text-[#1a1208]">
             {user.username.slice(0, 2).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-xs uppercase tracking-widest text-yellow-400">@{user.username}</div>
-            <div className="font-heading text-xl font-black mt-0.5 truncate">{user.email}</div>
+            <div className="font-heading text-xl font-semibold mt-0.5 truncate">{user.email}</div>
             <div className="text-[11px] text-slate-500 mt-1">UID · {user.id.slice(-8).toUpperCase()}</div>
           </div>
         </div>
@@ -98,15 +98,15 @@ export default function Account() {
         <div className="grid grid-cols-3 gap-3 mt-5">
           <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
             <div className="text-[10px] uppercase tracking-widest text-slate-500">Balance</div>
-            <div className="font-heading text-xl text-yellow-300 font-black mt-1" data-testid="account-balance">{formatINR(user.coins)}</div>
+            <div className="font-heading text-xl text-yellow-300 font-semibold mt-1" data-testid="account-balance">{formatINR(user.coins)}</div>
           </div>
           <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
             <div className="text-[10px] uppercase tracking-widest text-slate-500">Wins</div>
-            <div className="font-heading text-xl text-emerald-300 font-black mt-1">{user.wins}</div>
+            <div className="font-heading text-xl text-emerald-300 font-semibold mt-1">{user.wins}</div>
           </div>
           <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
             <div className="text-[10px] uppercase tracking-widest text-slate-500">Losses</div>
-            <div className="font-heading text-xl text-red-300 font-black mt-1">{user.losses}</div>
+            <div className="font-heading text-xl text-red-300 font-semibold mt-1">{user.losses}</div>
           </div>
         </div>
         </div>
@@ -115,10 +115,10 @@ export default function Account() {
       <VipCard />
 
       {/* Referral code */}
-      <div className="card-surface rounded-2xl p-5 mb-5">
+      <div className="card-surface rounded-xl p-5 mb-5">
         <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
         <div className="flex items-center justify-between gap-3">
-          <div className="font-heading font-black text-3xl text-yellow-300 tracking-widest" data-testid="account-referral-code">
+          <div className="font-heading font-semibold text-3xl text-yellow-300 tracking-widest" data-testid="account-referral-code">
             {user.referral_code || "—"}
           </div>
           <button onClick={copyCode} data-testid="account-copy-code"
@@ -131,7 +131,7 @@ export default function Account() {
       </div>
 
       {/* Telegram username — for agents / top referrers so admin can reach you */}
-      <div className="card-surface rounded-2xl p-5 mb-5" data-testid="account-telegram-card">
+      <div className="card-surface rounded-xl p-5 mb-5" data-testid="account-telegram-card">
         <div className="flex items-center gap-2 mb-2">
           <Send className="w-4 h-4 text-sky-400" />
           <div className="text-xs uppercase tracking-widest text-slate-400 font-bold">Telegram username</div>
@@ -199,7 +199,7 @@ export default function Account() {
       </div>
 
       <div className="text-center text-[10px] text-slate-600 mt-8 uppercase tracking-widest">
-        Loomix · Provably Fair · v1.1 · Strictly 18+
+        Loomix · Fair odds · v1.1 · Strictly 18+
       </div>
     </div>
   );

@@ -17,7 +17,7 @@ const GAME_INSTRUCTIONS = {
   coin: [
     "Pick Heads or Tails, then set your stake.",
     "We flip a coin instantly — winners get 1.96× the stake (2% house edge).",
-    "Pure 50/50 odds — every flip is independent and provably fair.",
+    "Pure 50/50 odds — every flip is independent and fair-odds.",
   ],
   dice: [
     "Pick High (4-6) or Low (1-3), then set your stake.",
@@ -94,7 +94,7 @@ export default function GamePlay() {
 
       <div className="flex items-end justify-between gap-3 mb-6">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-black inline-flex items-center gap-2">
+          <h1 className="font-heading text-2xl font-semibold inline-flex items-center gap-2">
             <meta.icon className="w-6 h-6 text-yellow-400" /> {meta.title}
           </h1>
           <p className="text-xs text-slate-400 mt-1">1v1 vs the house. Instant match.</p>
@@ -122,7 +122,7 @@ export default function GamePlay() {
           </motion.div>
         )}
         {phase === "playing" && !bet && (
-          <div className="card-surface rounded-2xl p-20 text-center">
+          <div className="card-surface rounded-xl p-20 text-center">
             <Loader2 className="w-10 h-10 text-yellow-400 mx-auto animate-spin" />
             <div className="mt-4 text-slate-400 font-mono text-sm">rolling…</div>
           </div>
@@ -140,7 +140,7 @@ export default function GamePlay() {
 
 function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceChoice, setDiceChoice, numChoice, setNumChoice, onPlay, userCoins }) {
   return (
-    <div className="card-surface rounded-2xl p-8 space-y-7">
+    <div className="card-surface rounded-xl p-8 space-y-7">
       {gameId === "coin" && (
         <div>
           <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-3">Your pick</div>
@@ -162,14 +162,14 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
               className={`py-6 rounded-xl border transition-all ${
                 diceChoice === "low" ? "border-rose-500 bg-rose-500/5 text-rose-300" : "border-white/10 text-slate-300 hover:border-white/20"
               }`}>
-              <div className="font-heading font-black text-2xl">LOW</div>
+              <div className="font-heading font-semibold text-2xl">LOW</div>
               <div className="text-xs font-mono mt-1 opacity-70">1 · 2 · 3</div>
             </button>
             <button type="button" onClick={() => setDiceChoice("high")} data-testid="pick-high"
               className={`py-6 rounded-xl border transition-all ${
                 diceChoice === "high" ? "border-rose-500 bg-rose-500/5 text-rose-300" : "border-white/10 text-slate-300 hover:border-white/20"
               }`}>
-              <div className="font-heading font-black text-2xl">HIGH</div>
+              <div className="font-heading font-semibold text-2xl">HIGH</div>
               <div className="text-xs font-mono mt-1 opacity-70">4 · 5 · 6</div>
             </button>
           </div>
@@ -211,11 +211,11 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
       <div className="rounded-lg bg-black/40 border border-yellow-500/20 px-4 py-3 flex items-center justify-between" data-testid="payout-preview">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-slate-500">If you win</div>
-          <div className="font-heading text-xl font-black text-yellow-300 mt-0.5">1.96×</div>
+          <div className="font-heading text-xl font-semibold text-yellow-300 mt-0.5">1.96×</div>
         </div>
         <div className="text-right">
           <div className="text-[10px] uppercase tracking-widest text-slate-500">Winning potential</div>
-          <div className="font-heading text-2xl font-black text-emerald-300 mt-0.5">{formatINR(Math.floor(stake * 1.96))}</div>
+          <div className="font-heading text-2xl font-semibold text-emerald-300 mt-0.5">{formatINR(Math.floor(stake * 1.96))}</div>
         </div>
       </div>
 
@@ -228,7 +228,7 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
 
 function PlayingStage({ gameId, bet, userId }) {
   return (
-    <div className="card-surface rounded-2xl p-12 flex items-center justify-center min-h-[420px]" data-testid="playing-stage">
+    <div className="card-surface rounded-xl p-12 flex items-center justify-center min-h-[420px]" data-testid="playing-stage">
       {gameId === "coin" && <FlippingCoin secret={bet.secret} />}
       {gameId === "dice" && <RollingDice secret={bet.secret} />}
       {gameId === "number" && <SpinningNumber secret={bet.secret} />}
@@ -241,7 +241,7 @@ function ResultStage({ gameId, bet, userId, onReplay }) {
   const youLost = !bet.is_draw && bet.winner_id && bet.winner_id !== userId;
 
   return (
-    <div className="card-surface rounded-2xl p-12 text-center relative overflow-hidden" data-testid="result-stage">
+    <div className="card-surface rounded-xl p-12 text-center relative overflow-hidden" data-testid="result-stage">
       {/* Settled visual */}
       <div className="mb-6 flex justify-center">
         {gameId === "coin" && <StaticCoin face={bet.secret} />}
@@ -257,10 +257,10 @@ function ResultStage({ gameId, bet, userId, onReplay }) {
 
       {/* Outcome */}
       {bet.is_draw ? (
-        <div data-testid="reveal-draw" className="text-slate-200 font-heading text-3xl font-black">Draw — stake refunded</div>
+        <div data-testid="reveal-draw" className="text-slate-200 font-heading text-3xl font-semibold">Draw — stake refunded</div>
       ) : youWon ? (
         <div data-testid="reveal-win">
-          <div className="inline-flex items-center gap-3 text-emerald-400 font-heading font-black text-5xl">
+          <div className="inline-flex items-center gap-3 text-emerald-400 font-heading font-semibold text-5xl">
             <Trophy className="w-10 h-10" /> You won!
           </div>
           <div className="text-yellow-400 font-mono text-3xl mt-3 flex items-center justify-center gap-2">
@@ -270,7 +270,7 @@ function ResultStage({ gameId, bet, userId, onReplay }) {
         </div>
       ) : youLost ? (
         <div data-testid="reveal-loss">
-          <div className="text-red-400 font-heading font-black text-5xl">You lost</div>
+          <div className="text-red-400 font-heading font-semibold text-5xl">You lost</div>
           <div className="text-slate-400 font-mono mt-2 text-xl">−{formatINR(bet.stake)}</div>
         </div>
       ) : null}
@@ -297,14 +297,14 @@ function ChoiceTile({ label, value, active }) {
 function Instructions({ gameId }) {
   const steps = GAME_INSTRUCTIONS[gameId] || [];
   return (
-    <div className="card-surface rounded-2xl p-5 mt-6" data-testid={`instructions-${gameId}`}>
+    <div className="card-surface rounded-xl p-5 mt-6" data-testid={`instructions-${gameId}`}>
       <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 inline-flex items-center gap-2">
         <Info className="w-3.5 h-3.5" /> How to play
       </div>
       <ol className="space-y-2 text-sm text-slate-300 font-mono leading-relaxed">
         {steps.map((s, i) => (
           <li key={i} className="flex gap-3">
-            <span className="text-yellow-400 font-black">{i + 1}.</span>
+            <span className="text-yellow-400 font-semibold">{i + 1}.</span>
             <span>{s}</span>
           </li>
         ))}
@@ -349,10 +349,10 @@ function FlippingCoin({ secret }) {
 
 function CoinFace({ label, back }) {
   return (
-    <div className={`absolute inset-0 rounded-full coin-face ${back ? "back" : ""} flex items-center justify-center text-6xl font-heading font-black text-amber-900`}
+    <div className={`absolute inset-0 rounded-full coin-face ${back ? "back" : ""} flex items-center justify-center text-6xl font-heading font-semibold text-amber-900`}
          style={{
            background: "radial-gradient(circle at 30% 28%, #fef3c7, #f59e0b 50%, #92400e 95%)",
-           boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 30px 80px rgba(234,179,8,0.45), 0 0 0 6px rgba(180,83,9,0.4)",
+           boxShadow: "inset 0 0 30px rgba(120,53,15,0.5), 0 12px 24px rgba(0,0,0,0.35), 0 0 0 4px rgba(180,83,9,0.35)",
          }}>
       {label}
     </div>
@@ -498,7 +498,7 @@ function Reel({ target, index }) {
         transition={{ duration: 2.2, delay: index * 0.3, ease: [0.22, 1, 0.36, 1] }}
       >
         {list.map((d, j) => (
-          <div key={j} className="h-24 flex items-center justify-center font-mono font-black text-6xl text-yellow-400">{d}</div>
+          <div key={j} className="h-24 flex items-center justify-center font-mono font-semibold text-6xl text-yellow-400">{d}</div>
         ))}
       </motion.div>
       <div className="absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none" />
@@ -509,7 +509,7 @@ function Reel({ target, index }) {
 
 function StaticNumber({ value }) {
   return (
-    <div className="font-mono font-black text-yellow-400 text-7xl tabular-nums">{value}</div>
+    <div className="font-mono font-semibold text-yellow-400 text-7xl tabular-nums">{value}</div>
   );
 }
 

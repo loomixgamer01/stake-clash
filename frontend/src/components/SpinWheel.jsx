@@ -6,7 +6,7 @@ import { Sparkles, Users, Crown, Loader2, X, Share2, Copy, Check } from "lucide-
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 
-const COLORS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#a855f7", "#ec4899", "#06b6d4", "#84cc16", "#eab308", "#f97316"];
+const COLORS = ["#1B1D21", "#24272D"];
 
 function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
   // SVG wheel — segments evenly distributed, pointer on top.
@@ -20,14 +20,14 @@ function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
     <div className="relative" style={{ width: size, height: size }}>
       {/* Outer glow ring */}
       <div className="absolute -inset-3 rounded-full opacity-50 blur-2xl"
-           style={{ background: "radial-gradient(circle, rgba(234,179,8,0.6), transparent 70%)" }} />
+           style={{ background: "radial-gradient(circle, rgba(245,197,24,0.12), transparent 70%)" }} />
 
       {/* Pointer (top) */}
       <div className="absolute left-1/2 -translate-x-1/2 -top-1 z-20"
            style={{ width: 0, height: 0,
                     borderLeft: "16px solid transparent",
                     borderRight: "16px solid transparent",
-                    borderTop: "26px solid #facc15",
+                    borderTop: "26px solid #F5C518",
                     filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.45))" }} />
 
       <motion.svg
@@ -38,7 +38,7 @@ function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
         style={{ filter: "drop-shadow(0 12px 24px rgba(0,0,0,0.45))" }}
       >
         {/* Outer ring */}
-        <circle cx={cx} cy={cy} r={r + 4} fill="#0b0b10" />
+        <circle cx={cx} cy={cy} r={r + 4} fill="#101114" stroke="rgba(245,197,24,0.35)" strokeWidth="1.5" />
         {segments.map((seg, i) => {
           const start = i * angle - 90 - angle / 2;
           const end = start + angle;
@@ -49,7 +49,7 @@ function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
           const x2 = cx + r * Math.cos(endRad);
           const y2 = cy + r * Math.sin(endRad);
           const largeArc = angle > 180 ? 1 : 0;
-          const fill = COLORS[i % COLORS.length];
+          const fill = seg.kind === "jackpot" ? "#F5C518" : COLORS[i % COLORS.length];
           const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
           // Label position
           const midRad = ((start + end) / 2 * Math.PI) / 180;
@@ -59,23 +59,23 @@ function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
           const isJackpot = seg.kind === "jackpot";
           return (
             <g key={i}>
-              <path d={path} fill={fill} stroke="#0b0b10" strokeWidth="2" />
+              <path d={path} fill={fill} stroke="#101114" strokeWidth="2" />
               <text x={tx} y={ty}
                     transform={`rotate(${rotateLabel} ${tx} ${ty})`}
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    fontSize={isJackpot ? 20 : 16}
-                    fontWeight={isJackpot ? 900 : 700}
-                    fill="#0b0b10"
-                    style={{ fontFamily: "Unbounded, sans-serif" }}>
+                    fontSize={isJackpot ? 18 : 15}
+                    fontWeight={600}
+                    fill={isJackpot ? "#101114" : "#E4E4E7"}
+                    style={{ fontFamily: "Inter, sans-serif", fontVariantNumeric: "tabular-nums" }}>
                 {seg.label}
               </text>
             </g>
           );
         })}
         {/* Center hub */}
-        <circle cx={cx} cy={cy} r={28} fill="#facc15" stroke="#0b0b10" strokeWidth="3" />
-        <circle cx={cx} cy={cy} r={10} fill="#0b0b10" />
+        <circle cx={cx} cy={cy} r={26} fill="#F5C518" stroke="#101114" strokeWidth="3" />
+        <circle cx={cx} cy={cy} r={8} fill="#101114" />
       </motion.svg>
     </div>
   );
@@ -148,17 +148,17 @@ export default function SpinWheel({ onClose }) {
 
       <div className="text-center mb-2">
         <div className="text-[10px] uppercase tracking-[0.3em] text-yellow-400 font-bold">Lucky Spin · Win up to ₹500</div>
-        <h2 className="font-heading text-2xl font-black mt-1">Spin the golden wheel</h2>
+        <h2 className="font-heading text-2xl font-semibold mt-1">Spin the golden wheel</h2>
         <p className="text-[11px] text-slate-400 mt-1 leading-tight">
-          1 free spin every day · prizes ₹5 to ₹5,000 · resets at 00:00 IST
+          1 free spin every day · prizes ₹1 to ₹500 · resets at 00:00 IST
         </p>
         {!status.jackpot_unlocked && (
           <p className="text-[10px] text-yellow-300/80 mt-1">
-            🔒 Jackpot locked · refer {status.jackpot_threshold - status.qualified_referrals} more friend{status.jackpot_threshold - status.qualified_referrals === 1 ? "" : "s"} who recharge ₹{status.qualified_deposit_min}+
+            Jackpot locked · refer {status.jackpot_threshold - status.qualified_referrals} more friend{status.jackpot_threshold - status.qualified_referrals === 1 ? "" : "s"} who recharge ₹{status.qualified_deposit_min}+
           </p>
         )}
         {status.jackpot_unlocked && (
-          <p className="text-[10px] text-emerald-300 mt-1">✅ Jackpot unlocked · you can now hit ₹500</p>
+          <p className="text-[10px] text-emerald-300 mt-1">Jackpot unlocked · you can now hit ₹500</p>
         )}
       </div>
 
@@ -169,7 +169,7 @@ export default function SpinWheel({ onClose }) {
       <div className="grid grid-cols-3 gap-2 mb-4">
         <Tile label="Free today" value={status.free_spins_today} accent="text-yellow-300" testid="spin-free" />
         <Tile label="Bonus spins" value={status.bonus_spins} accent="text-emerald-300" testid="spin-bonus" />
-        <Tile label="Qualified ref" value={`${status.qualified_referrals}/${status.jackpot_threshold}`} accent="text-violet-300" testid="spin-qualified" />
+        <Tile label="Qualified ref" value={`${status.qualified_referrals}/${status.jackpot_threshold}`} accent="text-zinc-100" testid="spin-qualified" />
       </div>
 
       <button
@@ -230,14 +230,14 @@ export default function SpinWheel({ onClose }) {
         {result && (
           <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center rounded-2xl bg-black/85 backdrop-blur"
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center rounded-xl bg-black/85 backdrop-blur"
             data-testid="spin-result"
             onClick={() => setResult(null)}
           >
             <Crown className={`w-10 h-10 mb-2 ${result.kind === "jackpot" ? "text-yellow-300" : result.kind === "near" ? "text-amber-300" : "text-emerald-300"}`} />
-            <div className="font-heading font-black text-5xl text-yellow-300">+{formatINR(result.value)}</div>
+            <div className="font-heading font-semibold text-5xl text-yellow-300">+{formatINR(result.value)}</div>
             <div className="text-[11px] text-slate-300 mt-2 uppercase tracking-widest">
-              {result.kind === "jackpot" ? "🎉 jackpot won!" :
+              {result.kind === "jackpot" ? "Jackpot won!" :
                result.kind === "near" ? "so close! big win" :
                "added to your balance"}
             </div>
@@ -253,7 +253,7 @@ function Tile({ label, value, accent, testid }) {
   return (
     <div className="text-center p-3 rounded-lg border border-white/5 bg-black/30" data-testid={testid}>
       <div className="text-[9px] uppercase tracking-widest text-slate-500">{label}</div>
-      <div className={`font-heading font-black text-lg mt-0.5 ${accent}`}>{value}</div>
+      <div className={`font-heading font-semibold text-lg mt-0.5 ${accent}`}>{value}</div>
     </div>
   );
 }

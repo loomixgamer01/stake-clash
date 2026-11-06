@@ -78,7 +78,7 @@ function Header() {
     <header className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between sticky top-0 z-40 bg-[#0A0A0F]/70 backdrop-blur-md">
       <Link to="/" className="flex items-center gap-2" data-testid="landing-logo">
         <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black"><Swords className="w-5 h-5" /></div>
-        <span className="font-heading font-black text-lg tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
+        <span className="font-heading font-semibold text-lg tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
       </Link>
       <div className="flex items-center gap-2">
         <Link to="/login" data-testid="cta-login" className="px-4 py-2 text-sm text-slate-300 hover:text-white">Sign in</Link>
@@ -99,7 +99,7 @@ function Hero() {
           <span className="inline-block text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold mb-5 font-mono">// PvP betting arena</span>
         </Reveal>
         <Reveal delay={1}>
-          <h1 className="font-heading font-black tracking-tight text-5xl sm:text-6xl lg:text-7xl leading-[0.95]">
+          <h1 className="font-heading font-semibold tracking-tight text-5xl sm:text-6xl lg:text-7xl leading-[0.95]">
             Stake. Flip.<br /><span className="text-yellow-400">Win in seconds.</span>
           </h1>
         </Reveal>
@@ -128,7 +128,7 @@ function Hero() {
 
       <Reveal delay={2}>
         <div className="relative">
-          <div className="card-surface rounded-3xl p-7 sm:p-10 relative overflow-hidden">
+          <div className="card-surface rounded-xl p-7 sm:p-10 relative overflow-hidden">
             <div className="absolute -top-24 -right-24 w-64 h-64 bg-yellow-500/15 blur-3xl rounded-full" />
             <div className="relative z-10 space-y-5">
               <Feature icon={<Palette className="w-5 h-5" />} title="Color prediction · 30s rounds" desc="Pick Red, Green or Violet. 2× to 4.5× payouts every 30 seconds." />
@@ -224,13 +224,13 @@ function HowItWorks() {
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// 3 steps</span>
-        <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight max-w-2xl">From signup to <span className="text-yellow-400">withdrawal</span> in under 10 minutes.</h2>
+        <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight max-w-2xl">From signup to <span className="text-yellow-400">withdrawal</span> in under 10 minutes.</h2>
       </Reveal>
       <div className="grid sm:grid-cols-3 gap-5 mt-12">
         {steps.map((s, i) => (
           <Reveal key={i} delay={i}>
-            <div className="card-surface rounded-2xl p-6 h-full relative overflow-hidden group hover:border-yellow-500/30 transition-colors border border-white/5">
-              <div className="absolute top-4 right-5 font-heading text-6xl font-black text-white/5 group-hover:text-yellow-500/15 transition-colors">{i + 1}</div>
+            <div className="card-surface rounded-xl p-6 h-full relative overflow-hidden group hover:border-yellow-500/30 transition-colors border border-white/5">
+              <div className="absolute top-4 right-5 font-heading text-6xl font-semibold text-white/5 group-hover:text-yellow-500/15 transition-colors">{i + 1}</div>
               <div className="w-12 h-12 rounded-xl bg-yellow-500/10 text-yellow-400 flex items-center justify-center mb-4 relative">{s.icon}</div>
               <h3 className="font-heading font-bold text-lg mb-2 relative">{s.t}</h3>
               <p className="text-sm text-slate-400 leading-relaxed relative">{s.d}</p>
@@ -258,12 +258,12 @@ function GamesShowcase() {
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// games</span>
-        <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight">Six ways to win. <span className="text-yellow-400">Pick yours.</span></h2>
+        <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Six ways to win. <span className="text-yellow-400">Pick yours.</span></h2>
       </Reveal>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-12">
         {games.map((g, i) => (
           <Reveal key={i} delay={i}>
-            <div className={`card-surface rounded-2xl p-6 h-full relative overflow-hidden border border-white/5 hover:border-yellow-500/30 hover:-translate-y-1 transition-all bg-gradient-to-br ${g.c}`}>
+            <div className={`card-surface rounded-xl p-6 h-full relative overflow-hidden border border-white/5 hover:border-yellow-500/30 hover:-translate-y-1 transition-all bg-gradient-to-br ${g.c}`}>
               <div className="flex items-start justify-between mb-4">
                 <div className="w-10 h-10 rounded-lg bg-black/40 border border-white/10 text-yellow-400 flex items-center justify-center">{g.icon}</div>
                 <span className="text-[10px] uppercase tracking-widest text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 px-2 py-1 rounded-full font-mono">{g.tag}</span>
@@ -293,15 +293,15 @@ function VipLadder() {
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// vip program</span>
-        <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight">Wager more, win <span className="text-yellow-400">2× more</span>.</h2>
+        <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Wager more, win <span className="text-yellow-400">2× more</span>.</h2>
         <p className="text-slate-400 mt-3 max-w-xl">Every bet you place levels up your tier. Diamond players win 2× more on every game, free daily spins, dedicated support, and priority withdrawals.</p>
       </Reveal>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-12">
         {tiers.map((t, i) => (
           <Reveal key={i} delay={i}>
-            <div className={`card-surface rounded-2xl p-5 h-full bg-gradient-to-br ${t.color} border border-white/5 text-center relative overflow-hidden`}>
+            <div className={`card-surface rounded-xl p-5 h-full bg-gradient-to-br ${t.color} border border-white/5 text-center relative overflow-hidden`}>
               <Crown className={`w-7 h-7 mx-auto mb-3 ${t.text}`} />
-              <div className={`font-heading font-black text-lg ${t.text}`}>{t.t}</div>
+              <div className={`font-heading font-semibold text-lg ${t.text}`}>{t.t}</div>
               <div className="text-[10px] uppercase tracking-widest text-slate-500 mt-2">Wagered</div>
               <div className="font-mono text-sm text-white">{t.wager}</div>
               <div className="text-[10px] uppercase tracking-widest text-slate-500 mt-3">Win bonus</div>
@@ -328,12 +328,12 @@ function WhyLoomix() {
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// why coinclash</span>
-        <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight">Built for <span className="text-yellow-400">serious</span> players.</h2>
+        <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Built for <span className="text-yellow-400">serious</span> players.</h2>
       </Reveal>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-12">
         {pillars.map((p, i) => (
           <Reveal key={i} delay={i}>
-            <div className="card-surface rounded-2xl p-6 h-full border border-white/5 hover:border-yellow-500/30 transition-colors">
+            <div className="card-surface rounded-xl p-6 h-full border border-white/5 hover:border-yellow-500/30 transition-colors">
               <div className="w-12 h-12 rounded-xl bg-yellow-500/10 text-yellow-400 flex items-center justify-center mb-4">{p.icon}</div>
               <h3 className="font-heading font-bold">{p.t}</h3>
               <p className="text-sm text-slate-400 mt-2 leading-relaxed">{p.d}</p>
@@ -356,13 +356,13 @@ function ReferralBlock() {
   ];
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
-      <div className="card-surface rounded-3xl p-7 sm:p-12 border border-yellow-500/20 relative overflow-hidden">
+      <div className="card-surface rounded-xl p-7 sm:p-12 border border-yellow-500/20 relative overflow-hidden">
         <div className="absolute -top-32 -right-32 w-80 h-80 bg-yellow-500/15 blur-3xl rounded-full" />
         <div className="relative z-10 grid lg:grid-cols-2 gap-10 items-center">
           <Reveal>
             <div>
               <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// referral</span>
-              <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight">Earn <span className="text-yellow-400">3 levels</span> deep. Forever.</h2>
+              <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Earn <span className="text-yellow-400">3 levels</span> deep. Forever.</h2>
               <p className="text-slate-300 mt-5 leading-relaxed">Invite friends with your referral link. Every wager they place — and every wager <em>their</em> friends place — pays you commission. No cap. No expiry.</p>
               <Link to="/register" className="btn-gold px-6 py-3 rounded-md text-sm mt-6 inline-flex items-center gap-2">Start earning <ArrowRight className="w-4 h-4" /></Link>
             </div>
@@ -371,7 +371,7 @@ function ReferralBlock() {
             {levels.map((l, i) => (
               <Reveal key={i} delay={i}>
                 <div className="flex items-center gap-4 p-4 rounded-xl bg-black/30 border border-white/5">
-                  <div className="font-heading font-black text-3xl text-yellow-400 w-12 shrink-0">{l.lvl}</div>
+                  <div className="font-heading font-semibold text-3xl text-yellow-400 w-12 shrink-0">{l.lvl}</div>
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-white">{l.who}</div>
                     <div className="text-xs text-slate-400 truncate">{l.desc}</div>
@@ -403,7 +403,7 @@ function StatsCounter() {
         {items.map((it, i) => (
           <Reveal key={i} delay={i}>
             <div className="text-center">
-              <div className="font-heading font-black text-2xl sm:text-4xl text-yellow-400">{it.v}</div>
+              <div className="font-heading font-semibold text-2xl sm:text-4xl text-yellow-400">{it.v}</div>
               <div className="text-[10px] sm:text-xs uppercase tracking-[0.2em] text-slate-500 mt-2">{it.l}</div>
             </div>
           </Reveal>
@@ -430,7 +430,7 @@ function FaqBlock() {
     <section className="max-w-3xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// faq</span>
-        <h2 className="font-heading font-black text-3xl sm:text-5xl mt-3 leading-tight text-center">Got <span className="text-yellow-400">questions?</span></h2>
+        <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight text-center">Got <span className="text-yellow-400">questions?</span></h2>
       </Reveal>
       <div className="mt-12 space-y-3">
         {faqs.map((f, i) => (
@@ -463,7 +463,7 @@ function FinalCTA() {
     <section className="max-w-5xl mx-auto px-6 py-20 sm:py-32 text-center">
       <Reveal>
         <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// your turn</span>
-        <h2 className="font-heading font-black text-4xl sm:text-6xl lg:text-7xl mt-4 leading-[0.95]">
+        <h2 className="font-heading font-semibold text-4xl sm:text-6xl lg:text-7xl mt-4 leading-[0.95]">
           ₹1,000 in your wallet.<br /><span className="text-yellow-400">Free.</span> Right now.
         </h2>
         <p className="text-slate-400 mt-6 text-base sm:text-lg max-w-xl mx-auto leading-relaxed">
@@ -493,7 +493,7 @@ function Footer({ support }) {
         <div className="col-span-2 sm:col-span-1">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-yellow-500 flex items-center justify-center text-black"><Swords className="w-5 h-5" /></div>
-            <span className="font-heading font-black tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
+            <span className="font-heading font-semibold tracking-tight">LOOM<span className="text-yellow-400">IX</span></span>
           </div>
           <p className="text-xs text-slate-500 mt-4 leading-relaxed">PvP betting arena. Lottery, dice, coin flip — settled in seconds. 18+ only.</p>
         </div>

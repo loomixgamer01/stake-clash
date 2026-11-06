@@ -621,6 +621,8 @@ async def register(payload: RegisterIn, response: Response):
         # Wager-progress lock: must wager STARTER_COINS × 2 before withdrawing
         "wager_progress": 0,
         "withdraw_unlock_required": SIGNUP_BONUS_TURNOVER_REQUIRED,
+        "bonus_edge_required": STARTER_COINS * float(DEFAULT_REFERRAL_PROGRAM["bonus_edge_factor"]),
+        "edge_generated": 0.0,
         "hedge_bet_count": 0,
         "hedge_wager_total": 0,
         "daily_wagered": 0,
@@ -2357,6 +2359,7 @@ DEFAULT_REFERRAL_PROGRAM = {
     "valid_min_deposit": 300,
     "valid_min_edge": 250,
     "withdraw_min_deposit": 300,
+    "bonus_edge_factor": 1.0,
 }
 MAX_LEVEL_COMMISSION = 10.0
 ROOT_MANAGER_CODE = "000000009"
@@ -2534,7 +2537,7 @@ async def _credit_commissions_for_date(date_key: str) -> dict:
             uid_obj = ObjectId(uid)
         except Exception:
             continue
-        await _credit_bonus_with_turnover(uid_obj, total, extra_inc={"commission_earned_total": total})
+        await _credit_bonus_with_turnover(uid_obj, total, extra_inc={"commission_earned_total": total}, edge_lock=False)
         await db.commission_ledger.update_many(
             {"_id": {"$in": row["entries"]}},
             {"$set": {"credited": True, "credited_at": datetime.now(timezone.utc), "credited_amount": total}},
@@ -2911,6 +2914,7 @@ class ReferralProgramIn(BaseModel):
     valid_min_deposit: int = Field(ge=0)
     valid_min_edge: int = Field(ge=1)
     withdraw_min_deposit: int = Field(ge=0)
+    bonus_edge_factor: float = Field(default=1.0, ge=0, le=5)
 
 
 @api.get("/admin/referral-program")
@@ -2940,7 +2944,8 @@ DAILY_BONUS_LADDER = [5, 10, 20, 40, 80, 150, 300]  # 7-day cycle — total ₹6
 # ---------------------------------------------------------------------------
 # Bonus turnover locking
 # ---------------------------------------------------------------------------
-async def _credit_bonus_with_turnover(user_id, amount: int, *, extra_inc: dict | None = None, extra_set: dict | None = None):
+async def _credit_bonus_with_turnover(user_id, amount: int, *, extra_inc: dict | None = None,
+                                      extra_set: dict | None = None, edge_lock: bool = True):
     """Credit `amount` free coins to `user_id` and extend their withdraw
     turnover requirement by the same amount (1× wagering rule).
 
@@ -2965,6 +2970,26 @@ async def _credit_bonus_with_turnover(user_id, amount: int, *, extra_inc: dict |
     if extra_set:
         update["$set"] = extra_set
     await db.users.update_one({"_id": uid}, update)
+    if edge_lock:
+        await _add_bonus_playthrough(uid, int(amount))
+
+
+async def _add_bonus_playthrough(uid, amount: int) -> None:
+    """Bonus play-through: the player must generate `amount × factor` of house edge
+    (bet × game margin) after this credit before withdrawing. Higher-margin games clear faster."""
+    factor = float((await get_referral_program())["bonus_edge_factor"])
+    await db.users.update_one({"_id": uid}, [{"$set": {"bonus_edge_required": {"$add": [
+        {"$max": [{"$ifNull": ["$bonus_edge_required", 0]}, {"$ifNull": ["$edge_generated", 0]}]},
+        amount * factor,
+    ]}}}])
+
+
+def _bonus_playthrough(user: dict) -> dict:
+    req = float(user.get("bonus_edge_required", 0) or 0)
+    got = float(user.get("edge_generated", 0) or 0)
+    pct = 100 if req <= 0 else min(100, int(got / req * 100))
+    return {"required": round(req, 2), "progress": round(min(got, req), 2), "pct": pct,
+            "met": got >= req or bool(user.get("is_demo"))}
 
 
 
@@ -3935,8 +3960,10 @@ async def withdrawal_limits(user=Depends(get_current_user)):
     hedge_total = int(user.get("hedge_wager_total", 0))
     min_dep = int((await get_referral_program())["withdraw_min_deposit"])
     dep_total = int(user.get("deposit_total", 0))
-    unlocked = progress >= required and dep_total >= min_dep
+    bp = _bonus_playthrough(user)
+    unlocked = progress >= required and dep_total >= min_dep and bp["met"]
     return {
+        "bonus_playthrough": bp,
         "deposit": {"required": min_dep, "total": dep_total, "met": dep_total >= min_dep},
         "min": WITHDRAW_MIN,
         "max": WITHDRAW_MAX,
@@ -4099,6 +4126,11 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
         raise HTTPException(status_code=400, detail=(
             f"Make at least ₹{min_dep} in total recharges before your first withdrawal "
             f"(you have ₹{int(user.get('deposit_total', 0))})."))
+    bp = _bonus_playthrough(user)
+    if not bp["met"]:
+        raise HTTPException(status_code=400, detail=(
+            f"Bonus play-through {bp['pct']}% complete. Keep playing to unlock withdrawals — "
+            "higher-margin games (Color Red/Green, digits) clear it fastest."))
     # Hedge bets (Red+Green / Big+Small / Heads+Tails in same period) do NOT count.
     progress = int(user.get("wager_progress", 0))
     required = int(user.get("withdraw_unlock_required", SIGNUP_BONUS_TURNOVER_REQUIRED))
@@ -5884,6 +5916,8 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
     if res.modified_count == 0:
         return  # already settled or vanished
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": coins_credit, "withdraw_unlock_required": bonus_credit}})
+    if bonus_credit > 0:
+        await _add_bonus_playthrough(uid, bonus_credit)
     await _on_deposit_credited(uid, base_credit)
     dep_user = await db.users.find_one({"_id": uid})
     if dep_user:
