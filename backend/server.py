@@ -305,19 +305,27 @@ def public_bet(doc: dict, users_cache: dict | None = None, viewer_id: str | None
 
 
 async def get_current_user(request: Request) -> dict:
-    token = request.cookies.get("access_token")
-    if not token:
-        auth = request.headers.get("Authorization", "")
-        if auth.startswith("Bearer "):
-            token = auth[7:]
-    if not token:
+    candidates = []
+    if request.cookies.get("access_token"):
+        candidates.append(request.cookies["access_token"])
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        candidates.append(auth[7:])
+    if request.url.path.endswith("/events") and request.query_params.get("token"):
+        candidates.append(request.query_params["token"])  # EventSource cannot send headers
+    if not candidates:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    try:
-        payload = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expired")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    payload, err = None, "Invalid token"
+    for token in candidates:
+        try:
+            payload = jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+            break
+        except jwt.ExpiredSignatureError:
+            err = "Token expired"
+        except jwt.InvalidTokenError:
+            pass
+    if not payload:
+        raise HTTPException(status_code=401, detail=err)
     user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
@@ -621,7 +629,7 @@ async def register(payload: RegisterIn, response: Response):
         # Wager-progress lock: must wager STARTER_COINS × 2 before withdrawing
         "wager_progress": 0,
         "withdraw_unlock_required": SIGNUP_BONUS_TURNOVER_REQUIRED,
-        "bonus_edge_required": STARTER_COINS * float(DEFAULT_REFERRAL_PROGRAM["bonus_edge_factor"]),
+        "bonus_edge_required": STARTER_COINS * float((await get_referral_program())["bonus_edge_factor"]),
         "edge_generated": 0.0,
         "hedge_bet_count": 0,
         "hedge_wager_total": 0,
@@ -2946,13 +2954,8 @@ DAILY_BONUS_LADDER = [5, 10, 20, 40, 80, 150, 300]  # 7-day cycle — total ₹6
 # ---------------------------------------------------------------------------
 async def _credit_bonus_with_turnover(user_id, amount: int, *, extra_inc: dict | None = None,
                                       extra_set: dict | None = None, edge_lock: bool = True):
-    """Credit `amount` free coins to `user_id` and extend their withdraw
-    turnover requirement by the same amount (1× wagering rule).
-
-    Every free credit — welcome bonus, daily check-in, spin, referral
-    commission, VIP tier reward, admin gift — flows through this helper so
-    the house never loses on unwagered bonus money.
-    """
+    """Credit `amount` free coins, add 1× raw turnover, and (unless edge_lock=False,
+    used for earned referral commission) add edge-weighted bonus play-through."""
     if not amount or amount <= 0:
         return
     if isinstance(user_id, str):

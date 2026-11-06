@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 26: tested the edge-weighted bonus play-through on the backend with a new pytest suite (16 tests: 15 pass, 1 fail). Covered: state after signup, edge weights per game, signup/first-deposit/daily/spin/crypto bonuses adding play-through, the max() rule, the limits/submit gates, the demo and legacy bypasses, and the admin factor (GET, PUT, validation). The 1 failure: the signup play-through ignores the configured bonus_edge_factor. Tested on mobile (390x844): the Wallet Withdraw banners, the admin rp-bonus-factor field (save 0.5, then restore to 1), all game pages (no horizontal overflow, no emoji), and the game flows. A color bet, a Mines round with cash-out, a BeadFall drop, a coin flip and the Spin modal all work. Referral program config restored to commission 0.7/0.5/0.3 and factor 1.0. All TEST users and payments created were removed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/register", "issue": "bonus_edge_required uses STARTER_COINS * DEFAULT_REFERRAL_PROGRAM['bonus_edge_factor'] (hardcoded 1.0), not the configured factor. With the factor set to 0.5, a new user still gets 1000 instead of 500. Other credits honour the factor. Fix: read (await get_referral_program())['bonus_edge_factor'] in register."},
+      {"endpoint": "GET /api/auth/me, /api/events", "issue": "Every page load fires 401s on /api/auth/me (twice) and /api/events before the session settles, even when a token is in localStorage or right after login. These show up as console errors. Likely an initial cookie-only call or a request sent before the token is attached."},
+      {"endpoint": "_credit_bonus_with_turnover docstring", "issue": "The docstring still says the referral commission is turnover/edge-locked, but commission now uses edge_lock=False. Update the docstring."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MinesGame status card after cash-out", "issue": "After a cash-out the card still shows 'WINNING SO FAR 1.21× · Cash out ₹61 → NEXT PICK WORTH 1.53×'. This is stale in-round wording, even though the board shows 'Won ₹61'.", "selector": "[data-testid=mines-status]", "priority": "LOW"},
+      {"component": "BeadFall result pill", "issue": "A loss shows as '0.6× · ₹-4'. It should read '−₹4'.", "selector": "[data-testid=plinko-result]", "priority": "LOW"},
+      {"component": "ReferralProgramAdmin factor input", "issue": "Number('') = 0, so clearing the field and saving silently sets bonus_edge_factor to 0 (play-through disabled). Use ?? 1 for empty input, or require a value.", "selector": "[data-testid=rp-bonus-factor]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/games hub + /games/beadfall", "issues": ["The BeadFall preview and the in-game multiplier row still use rainbow colours (red/orange/yellow/green slots). The preview pegs are purple, which conflicts with 'no rainbow colors'.", "The Coin Flip hub preview is a glossy gold gradient coin, not flat.", "The Lucky Number preview digits have teal/cyan tinted tiles."]},
+      {"screen": "/games/beadfall", "issues": ["The risk 'high' button's right edge is at x=376 on a 390 viewport, about 3-4px past the card gutter. The low/medium/high row is slightly too tight."]},
+      {"screen": "Floating support button", "issues": ["Small dark circle (44px, rgb(27,29,33)) as intended. But it overlaps right-aligned content (e.g. 'Small' in Color recent results, Wallet banners).", "On the desktop admin page it sits in the middle of the content area because the right offset is calculated for a 430px mobile frame."]},
+      {"screen": "Wallet > Withdraw", "issues": ["The deposit-lock banner text is partly covered by the bottom nav and the support button until the user scrolls. This is acceptable."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter26_bonus_playthrough.py", "/app/test_reports/pytest/iter26.xml"],
+  "action_items": [
+    "register: use the configured bonus_edge_factor for the signup play-through (bonus_edge_required).",
+    "ReferralProgramAdmin: do not turn an empty bonus factor into 0.",
+    "Investigate the 401s on /api/auth/me and /api/events at startup (console errors).",
+    "Flatten the remaining colourful previews: the BeadFall slot colours and purple pegs, the gradient Coin Flip coin, the teal Lucky Number tiles.",
+    "Mines: reset the status card after cash-out. BeadFall: format negative amounts as −₹X."
+  ],
+  "critical_code_review_comments": [
+    "edge_generated only grows inside _record_commission, so any future game that skips _record_commission will never clear play-through. Consider a dedicated _record_edge helper.",
+    "_add_bonus_playthrough runs a second update after the coin credit, without a transaction. This is a small race, but acceptable.",
+    "Commission credit correctly uses edge_lock=False. The referral milestone, VIP reward, daily bonus, spin and first-deposit bonus all use the default edge_lock=True (verified in code; daily, spin and first-deposit also verified in tests)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter26_bonus_playthrough.py"],
+  "success_rate": {"backend": "94% (15/16)", "frontend": "95%"},
+  "seed_data_creation": "None persisted. TEST_ users and manual_payments were created and deleted by id. Small bets were placed on the player@coinclash.io account (color red ₹10, mines, beadfall ₹10, coin flip).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter26_bonus_playthrough.py -p no:xdist -o addopts=''. test_register_uses_factor fails until register reads the configured factor. The fixture restores bonus_edge_factor=1.0. /games/gemgrid redirects to /games, and Mines lives at /games/mines (test_credentials.md lists /games/gemgrid). On mobile, color-pick buttons can sit under the fixed bottom nav: scrollIntoView({block:'center'}) before clicking, or a forced click lands on bnav-account."
+}

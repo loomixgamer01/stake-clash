@@ -14,11 +14,11 @@ const ROWS_OPTIONS = [8, 12, 16];
 const RISK_OPTIONS = ["low", "medium", "high"];
 
 function multiplierColor(m) {
-  if (m >= 10) return "bg-rose-500 text-white";
-  if (m >= 3) return "bg-orange-500 text-white";
-  if (m >= 1.5) return "bg-yellow-500 text-slate-900";
-  if (m >= 1.0) return "bg-emerald-500 text-slate-900";
-  return "bg-slate-700 text-slate-300";
+  if (m >= 10) return "bg-[#F5C518] text-[#101114]";
+  if (m >= 3) return "bg-[#F5C518]/70 text-[#101114]";
+  if (m >= 1.5) return "bg-[#F5C518]/35 text-zinc-100";
+  if (m >= 1.0) return "bg-white/[0.12] text-zinc-100";
+  return "bg-white/[0.05] text-zinc-500";
 }
 
 export default function PlinkoGame() {
@@ -123,7 +123,7 @@ export default function PlinkoGame() {
                     </div>
                   </div>
                   <div className={`font-heading font-semibold text-lg ${h.net > 0 ? "text-emerald-400" : h.net < 0 ? "text-rose-400" : "text-slate-400"}`}>
-                    {h.net > 0 ? "+" : ""}{formatINR(h.net)}
+                    {h.net > 0 ? "+" : h.net < 0 ? "−" : ""}{formatINR(Math.abs(h.net))}
                   </div>
                 </div>
               ))}
@@ -141,7 +141,7 @@ export default function PlinkoGame() {
               [...Array(r + 3)].map((_, c) => {
                 const x = 50 + (c - (r + 2) / 2) * (85 / (pegRows + 2));
                 const y = 6 + ((r + 1) / (pegRows + 1)) * 84;
-                return <circle key={`${r}-${c}`} cx={x} cy={y} r="0.7" fill="#a78bfa" opacity="0.8" />;
+                return <circle key={`${r}-${c}`} cx={x} cy={y} r="0.7" fill="#71717A" opacity="0.9" />;
               })
             ))}
           </svg>
@@ -211,7 +211,7 @@ export default function PlinkoGame() {
                    data-testid="plinko-result">
                 {lastResult.multiplier}× · {lastResult.won
                   ? `+${formatINR(lastResult.payout - lastResult.stake)}`
-                  : `${formatINR(lastResult.payout - lastResult.stake)}`}
+                  : `−${formatINR(lastResult.stake - lastResult.payout)}`}
               </div>
             </motion.div>
           )}
@@ -220,14 +220,14 @@ export default function PlinkoGame() {
 
       {/* Controls */}
       <div className="mt-6 space-y-5">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4">
           <div>
             <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-2">Rows</div>
             <div className="flex gap-2">
               {ROWS_OPTIONS.map((r) => (
                 <button key={r} onClick={() => setRows(r)} disabled={busy}
                         data-testid={`plinko-rows-${r}`}
-                        className={`flex-1 px-3 py-2 rounded-md text-sm font-bold transition-colors ${rows === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
+                        className={`flex-1 px-3 h-11 rounded-lg text-sm font-medium tabular-nums transition-colors ${rows === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
                   {r}
                 </button>
               ))}
@@ -239,7 +239,7 @@ export default function PlinkoGame() {
               {RISK_OPTIONS.map((r) => (
                 <button key={r} onClick={() => setRisk(r)} disabled={busy}
                         data-testid={`plinko-risk-${r}`}
-                        className={`flex-1 px-2 py-2 rounded-md text-sm font-medium transition-colors ${risk === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
+                        className={`flex-1 px-2 h-11 rounded-lg text-sm font-medium capitalize transition-colors ${risk === r ? "btn-gold" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}>
                   {r}
                 </button>
               ))}

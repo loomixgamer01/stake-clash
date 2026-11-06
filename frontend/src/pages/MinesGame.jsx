@@ -152,7 +152,7 @@ export default function MinesGame() {
       ) : (
         <>
           {/* Multiplier bar (only visible during round) */}
-      {session && (
+      {session?.status === "active" && (
         <div className="mb-4 rounded-xl border border-white/[0.06] bg-[#1B1D21] px-4 py-3 flex items-center justify-between" data-testid="mines-status">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-slate-400">Winning so far</div>

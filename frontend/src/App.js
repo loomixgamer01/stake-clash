@@ -113,8 +113,8 @@ export default function App() {
               <Route path="/manager" element={<ManagerOnly><Manager /></ManagerOnly>} />
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
+            <FloatingSupport />
           </BrowserRouter>
-          <FloatingSupport />
           <Toaster theme="dark" position="top-right" richColors />
         </PresenceProvider>
       </LiveEventsProvider>

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "./AuthContext";
-import { API_BASE } from "../lib/api";
+import { API_BASE, getStoredToken } from "../lib/api";
 
 const LiveEventsContext = createContext({ subscribe: () => () => {} });
 
@@ -17,7 +17,8 @@ export function LiveEventsProvider({ children }) {
     const connect = () => {
       if (stopped) return;
       try {
-        es = new EventSource(`${API_BASE}/events`, { withCredentials: true });
+        const t = getStoredToken();
+        es = new EventSource(`${API_BASE}/events${t ? `?token=${encodeURIComponent(t)}` : ""}`, { withCredentials: true });
       } catch {
         reconnectTimer = setTimeout(connect, 2000);
         return;

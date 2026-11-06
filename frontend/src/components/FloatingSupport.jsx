@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Headphones, Mail, Send, X, Clock } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import api from "@/lib/api";
 
 /**
@@ -14,6 +15,7 @@ import api from "@/lib/api";
  */
 export default function FloatingSupport() {
   const [cfg, setCfg] = useState(null);
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export default function FloatingSupport() {
   }, []);
 
   if (!cfg || !cfg.support_enabled) return null;
+  if (pathname.startsWith("/admin") || pathname.startsWith("/games/")) return null;
   const email = (cfg.support_email || "").trim();
   const tg = (cfg.telegram_url || "").trim();
   if (!email && !tg) return null;

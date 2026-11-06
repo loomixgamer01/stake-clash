@@ -625,3 +625,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - UI refresh is global via shared tokens; individual game pages (ColorLottery/Mines/BeadFall decorative art) not hand-audited pixel-by-pixel.
 - Welcome-bonus economics still risky on low-edge games (see earlier note).
 - Domain: buy bare domain only; deploy on Grow tier+ (Starter scales to zero, stops engines/pollers).
+
+## Iteration 26 — Edge-weighted bonus play-through + game polish (Jun 2026)
+- Bonus play-through: every bonus (signup ₹1000, first-deposit 50%, daily, spin, VIP, milestone, 2% crypto) adds bonus_edge_required = max(prev, edge_generated) + amount × bonus_edge_factor (admin, default 1.0). Progress = edge_generated (wager × game edge). Commission credits exempt (edge_lock=False). Withdraw blocked until met; demo + legacy users bypass. Wallet shows play-through % banner.
+- Game screens polished: flat hub tiles, neutral badges, Gem/Bomb icons (no emoji), Color pick buttons two-line, compact recent-results list (no h-scroll), flat Mines/BeadFall boards, monochrome gold multiplier scale, sentence-case tabs, 44px controls, flat Spin wheel (dark segments, only ₹500 yellow, copy fixed ₹1–₹500), small dark support button hidden on /games/* and /admin.
+- "Provably fair" wording replaced with "Fair odds" (no commit-reveal exists).
+- Auth: get_current_user tries cookie, Bearer and (SSE only) ?token= — stale cookie no longer causes 401; SSE works when cookies are blocked.
+- Test report iteration_26.json: backend 15/16 → fixed (signup uses configured factor), frontend 95%; all follow-ups fixed and verified.

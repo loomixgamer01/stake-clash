@@ -23,7 +23,7 @@ export default function ReferralProgramAdmin() {
         valid_min_deposit: Number(cfg.valid_min_deposit) || 0,
         valid_min_edge: Number(cfg.valid_min_edge) || 1,
         withdraw_min_deposit: Number(cfg.withdraw_min_deposit) || 0,
-        bonus_edge_factor: Number(cfg.bonus_edge_factor ?? 1),
+        bonus_edge_factor: cfg.bonus_edge_factor === "" || cfg.bonus_edge_factor == null ? 1 : Number(cfg.bonus_edge_factor),
       };
       const r = await api.put("/admin/referral-program", body);
       setCfg(r.data);
