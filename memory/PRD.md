@@ -632,3 +632,14 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - "Provably fair" wording replaced with "Fair odds" (no commit-reveal exists).
 - Auth: get_current_user tries cookie, Bearer and (SSE only) ?token= — stale cookie no longer causes 401; SSE works when cookies are blocked.
 - Test report iteration_26.json: backend 15/16 → fixed (signup uses configured factor), frontend 95%; all follow-ups fixed and verified.
+
+## Iteration 27 — Manager business system, sounds, USDT-only (Jun 2026)
+- Admin › "Managers & salary": one-time manager invite links (/register?mgr=CODE, salary % set per link), invite list (copy/delete unused), monthly salary table per manager (team size, deposits, withdrawals, net cash, %, salary), edit % per manager, Pay button (once per manager per month, notification + audit). Click manager → full TeamStats.
+- Salary = salary_pct × team NET CASH (approved deposits − approved withdrawals in IST month, floor 0). USDT deposits count base cash only (amount × USDT_INR_RATE, excludes 2% bonus). Demo users excluded. Team traversal stops at sub-managers (no double salary).
+- Old 2% per-deposit manager commission removed (commission_credited = 0).
+- Manager page: default "Team & salary" tab (cards + per-player table + copy team invite link) + existing recharge/withdrawal approvals.
+- Invite consumed only after user insert succeeds (race-safe).
+- First-deposit bonus now also granted on USDT deposits (helper _maybe_first_deposit_bonus shared with INR).
+- USDT-only: UPI + NOWPayments channels disabled (preview DB); Wallet defaults to USDT and hides INR toggle when no INR channel. TRC-20 poll every 15s (USDT_POLL_INTERVAL_SECONDS).
+- Game sounds: Mines gem (rising pitch)/boom/cashout, BeadFall peg ticks + win/loss, Spin wheel ticks + win.
+- Test report iteration_27.json: backend 15/16 (fixed: bad manager_id → 404), frontend 92% (fixed: Manager header, double refresh, USDT default, Pay label, IST month default).

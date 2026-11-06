@@ -43,6 +43,7 @@ export default function Wallet() {
         api.get("/withdrawals/limits"),
       ]);
       setChannels(ch.data.channels);
+      if (!ch.data.channels.some((c) => c.type === "manual_upi" || c.type === "razorpay")) setCurrency("usdt");
       setPacks(pk.data.packs || []);
       setMyPayments(mp.data.items);
       setWithdrawals(wd.data.items);
@@ -100,12 +101,14 @@ export default function Wallet() {
           />
         ) : (
           <>
+            {channels.some((c) => c.type === "manual_upi") && (
             <div className="inline-flex gap-2 bg-black/30 border border-white/10 rounded-lg p-1 mb-5" data-testid="recharge-currency-toggle">
               <button onClick={() => setCurrency("inr")} data-testid="recharge-cur-inr"
                       className={`px-4 py-1.5 rounded-md text-xs uppercase tracking-widest ${currency === "inr" ? "bg-yellow-500/15 text-yellow-300" : "text-slate-400"}`}>₹ INR</button>
               <button onClick={() => setCurrency("usdt")} data-testid="recharge-cur-usdt"
                       className={`px-4 py-1.5 rounded-md text-xs uppercase tracking-widest ${currency === "usdt" ? "bg-emerald-500/15 text-emerald-300" : "text-slate-400"}`}>USDT</button>
             </div>
+            )}
             <ChannelGrid
               channels={channels.filter((c) => (currency === "usdt" ? (c.type === "manual_usdt" || c.type === "nowpayments") : c.type === "manual_upi"))}
               onPick={setActiveChannel}

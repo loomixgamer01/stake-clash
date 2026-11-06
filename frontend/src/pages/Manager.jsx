@@ -89,12 +89,12 @@ export default function Manager() {
 
       <main className="max-w-6xl mx-auto p-4 sm:p-8">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight" data-testid="manager-title">
-          {tab === "recharges" ? "Team recharges" : "Team withdrawals"}
+          {tab === "team" ? "Team & salary" : tab === "recharges" ? "Team recharges" : "Team withdrawals"}
         </h1>
         <p className="text-sm text-slate-500 mt-1">
           {user.role === "admin"
-            ? "Admin · seeing all recharges & withdrawals across all users."
-            : `Manager · seeing only recharges & withdrawals from your ${scope?.team_count || 0}-user team.`}
+            ? "Admin · seeing all teams across all users."
+            : `Manager · your ${scope?.team_count || 0}-member team: stats, salary, recharge & withdrawal approvals.`}
         </p>
 
         {false && (
@@ -127,7 +127,7 @@ export default function Manager() {
             <ArrowUpFromLine className="w-4 h-4" /> Withdrawals
           </button>
           <button onClick={() => tab === "recharges" ? loadRecharges() : loadWithdrawals()}
-                  disabled={busy} data-testid="manager-refresh"
+                  disabled={busy} data-testid="manager-refresh" hidden={tab === "team"}
                   className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs border border-slate-200 hover:bg-slate-100">
             <RefreshCw className={"w-3.5 h-3.5 " + (busy ? "animate-spin" : "")} /> Refresh
           </button>

@@ -354,7 +354,7 @@ async def _team_user_ids_of(manager_id: str, max_depth: int = 5) -> List[str]:
     for _ in range(max_depth):
         if not frontier:
             break
-        cursor = db.users.find({"referred_by_user_id": {"$in": list(frontier)}}, {"_id": 1})
+        cursor = db.users.find({"referred_by_user_id": {"$in": list(frontier)}, "role": {"$ne": "manager"}}, {"_id": 1})
         next_frontier = set()
         async for u in cursor:
             uid = str(u["_id"])
@@ -640,6 +640,13 @@ async def register(payload: RegisterIn, response: Response):
     }
     result = await db.users.insert_one(doc)
     doc["_id"] = result.inserted_id
+    if doc.get("manager_invite_code"):
+        claimed = await db.manager_invites.find_one_and_update(
+            {"code": doc["manager_invite_code"], "used": False},
+            {"$set": {"used": True, "used_by_username": username, "used_at": datetime.now(timezone.utc)}})
+        if not claimed:  # lost a race for the same invite
+            await db.users.update_one({"_id": result.inserted_id}, {"$set": {"role": "user"}, "$unset": {"salary_pct": ""}})
+            doc["role"] = "user"
     # Welcome bonus notification (always created so the in-app daily banner has a reminder)
     try:
         fdb = await get_first_deposit_bonus()
@@ -2499,6 +2506,33 @@ async def _check_valid_referral(friend: dict, cfg: dict | None = None) -> None:
                                       {"friends": m["friends"], "reward": m["reward"]})
 
 
+async def _maybe_first_deposit_bonus(uid, amount_inr: int) -> int:
+    """Grant the one-time first-deposit bonus (if enabled, unexpired, not yet received)."""
+    u = await db.users.find_one({"_id": uid})
+    if not u or u.get("first_deposit_bonus_received") or u.get("first_deposit_bonus_expired") or u.get("is_demo"):
+        return 0
+    exp = u.get("first_deposit_bonus_expires_at")
+    if isinstance(exp, datetime):
+        exp = exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) >= exp:
+            await db.users.update_one({"_id": uid}, {"$set": {"first_deposit_bonus_expired": True}})
+            return 0
+    elif not exp:
+        return 0
+    cfg = await get_first_deposit_bonus()
+    if not cfg["enabled"] or amount_inr < cfg["min_deposit"]:
+        return 0
+    bonus = min(int(round(amount_inr * cfg["percent"] / 100)), cfg["max_bonus"])
+    if bonus <= 0:
+        return 0
+    await _credit_bonus_with_turnover(uid, bonus, extra_set={"first_deposit_bonus_received": True,
+                                                             "first_deposit_bonus_amount": bonus})
+    await create_notification(str(uid), "first_deposit_bonus",
+                              f"First-deposit bonus credited: +₹{bonus} ({int(cfg['percent'])}% on ₹{amount_inr})",
+                              {"amount": bonus, "percent": cfg["percent"]})
+    return bonus
+
+
 async def _on_deposit_credited(uid, coins: int) -> None:
     """Every real deposit adds 1× turnover and counts toward deposit_total."""
     if coins <= 0:
@@ -3739,32 +3773,8 @@ async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str |
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": int(p["amount"])}})
     await _on_deposit_credited(uid, int(p["amount"]))
 
-    # First-deposit bonus (only if not received AND not expired)
+    bonus_credited = await _maybe_first_deposit_bonus(uid, int(p["amount"]))
     deposited_user = await db.users.find_one({"_id": uid})
-    bonus_credited = 0
-    if (deposited_user
-            and not deposited_user.get("first_deposit_bonus_received")
-            and not deposited_user.get("first_deposit_bonus_expired")):
-        exp = deposited_user.get("first_deposit_bonus_expires_at")
-        if exp and isinstance(exp, datetime):
-            exp = exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) >= exp:
-                await db.users.update_one({"_id": uid}, {"$set": {"first_deposit_bonus_expired": True}})
-                exp = None
-        if exp:
-            cfg = await get_first_deposit_bonus()
-            if cfg["enabled"] and int(p["amount"]) >= cfg["min_deposit"]:
-                bonus_credited = min(int(round(p["amount"] * cfg["percent"] / 100)), cfg["max_bonus"])
-                if bonus_credited > 0:
-                    await _credit_bonus_with_turnover(
-                        uid, bonus_credited,
-                        extra_set={"first_deposit_bonus_received": True, "first_deposit_bonus_amount": bonus_credited},
-                    )
-                    await create_notification(
-                        p["user_id"], "first_deposit_bonus",
-                        f"🎁 First-deposit bonus credited: +₹{bonus_credited} ({int(cfg['percent'])}% on ₹{p['amount']})",
-                        {"amount": bonus_credited, "percent": cfg["percent"]},
-                    )
 
     commission_credited = 0  # replaced by monthly manager salary
 
@@ -5677,13 +5687,11 @@ DEFAULT_MANAGER_SALARY_PCT = 10.0
 async def _consume_manager_invite(code: Optional[str], username: str) -> dict:
     if not code:
         return {}
-    inv = await db.manager_invites.find_one_and_update(
-        {"code": code, "used": False},
-        {"$set": {"used": True, "used_by_username": username, "used_at": datetime.now(timezone.utc)}})
+    inv = await db.manager_invites.find_one({"code": code, "used": False})
     if not inv:
         raise HTTPException(status_code=400, detail="Manager invite link is invalid or already used")
     return {"role": "manager", "salary_pct": float(inv.get("salary_pct", DEFAULT_MANAGER_SALARY_PCT)),
-            "promoted_to_manager_at": datetime.now(timezone.utc)}
+            "promoted_to_manager_at": datetime.now(timezone.utc), "manager_invite_code": code}
 
 
 def _month_range(month: str) -> tuple[datetime, datetime]:
@@ -5696,6 +5704,13 @@ def _month_range(month: str) -> tuple[datetime, datetime]:
     return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
 
 
+def _oid_or_404(x: str) -> ObjectId:
+    try:
+        return ObjectId(x)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Manager not found")
+
+
 def _current_month() -> str:
     return datetime.now(timezone.utc).astimezone(IST).strftime("%Y-%m")
 
@@ -5705,7 +5720,8 @@ async def _team_month_stats(manager: dict, month: str) -> dict:
     team_ids = await _team_user_ids_of(str(manager["_id"]))
     dep = {r["_id"]: r for r in await db.manual_payments.aggregate([
         {"$match": {"user_id": {"$in": team_ids}, "status": "approved", "reviewed_at": {"$gte": start, "$lt": end}}},
-        {"$group": {"_id": "$user_id", "total": {"$sum": {"$ifNull": ["$credited_coins", "$amount"]}}, "n": {"$sum": 1}}},
+        {"$group": {"_id": "$user_id", "n": {"$sum": 1}, "total": {"$sum": {"$cond": [
+            {"$eq": ["$currency", "usdt"]}, {"$multiply": ["$amount", USDT_INR_RATE]}, "$amount"]}}}},
     ]).to_list(length=None)}
     wd = {r["_id"]: r for r in await db.withdrawals.aggregate([
         {"$match": {"user_id": {"$in": team_ids}, "status": {"$in": ["approved", "paid"]},
@@ -5740,7 +5756,7 @@ async def _team_month_stats(manager: dict, month: str) -> dict:
 async def manager_team_stats(month: str = "", manager_id: str = "", user=Depends(get_manager_or_admin)):
     month = month or _current_month()
     if user.get("role") == "admin" and manager_id:
-        mgr = await db.users.find_one({"_id": ObjectId(manager_id), "role": "manager"})
+        mgr = await db.users.find_one({"_id": _oid_or_404(manager_id), "role": "manager"})
         if not mgr:
             raise HTTPException(status_code=404, detail="Manager not found")
     else:
@@ -5788,7 +5804,7 @@ class ManagerSalaryPctIn(BaseModel):
 
 @api.put("/admin/managers/{manager_id}/salary")
 async def admin_set_manager_salary_pct(manager_id: str, payload: ManagerSalaryPctIn, admin=Depends(get_admin_user)):
-    res = await db.users.update_one({"_id": ObjectId(manager_id), "role": "manager"}, {"$set": {"salary_pct": payload.salary_pct}})
+    res = await db.users.update_one({"_id": _oid_or_404(manager_id), "role": "manager"}, {"$set": {"salary_pct": payload.salary_pct}})
     if not res.matched_count:
         raise HTTPException(status_code=404, detail="Manager not found")
     return {"ok": True, "salary_pct": payload.salary_pct}
@@ -5813,7 +5829,7 @@ class ManagerSalaryPayIn(BaseModel):
 
 @api.post("/admin/manager-salaries/pay")
 async def admin_pay_manager_salary(payload: ManagerSalaryPayIn, admin=Depends(get_admin_user), request: Request = None):
-    mgr = await db.users.find_one({"_id": ObjectId(payload.manager_id), "role": "manager"})
+    mgr = await db.users.find_one({"_id": _oid_or_404(payload.manager_id), "role": "manager"})
     if not mgr:
         raise HTTPException(status_code=404, detail="Manager not found")
     st = await _team_month_stats(mgr, payload.month)
@@ -6067,6 +6083,10 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
     if bonus_credit > 0:
         await _add_bonus_playthrough(uid, bonus_credit)
     await _on_deposit_credited(uid, base_credit)
+    try:
+        await _maybe_first_deposit_bonus(uid, base_credit)
+    except Exception:
+        logger.exception("first deposit bonus failed (usdt)")
     dep_user = await db.users.find_one({"_id": uid})
     if dep_user:
         try:

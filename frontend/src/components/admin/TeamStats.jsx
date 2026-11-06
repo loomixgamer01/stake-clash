@@ -5,7 +5,7 @@ import api, { errorText } from "../../lib/api";
 import { safeCopy as copyToClipboard } from "../../lib/clipboard";
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const thisMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
 
 export default function TeamStats({ managerId = "" }) {
   const [month, setMonth] = useState(thisMonth());

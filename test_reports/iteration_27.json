@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 27: tested the manager business system end to end. Backend pytest (16 tests): 15 pass, 1 fail. The failure: an invalid manager_id makes the endpoint return 500. Covered: invite create/list/delete (only unused ones can be deleted), register via invite (role manager, salary_pct 12, invite marked used with username, reuse and invalid code both give 400), normal register regression (role user, coins 1000, play-through set), team stats for a 3-depth team M->P1,P2->P3 (deposits 1500, withdrawals 300, net 1200, salary 144 at 12%), invited_by, the 2020-01 month showing zero, bad month giving 400, the admin manager_id view, a player getting 403, the salaries list (root manager excluded), the PUT salary % (15 -> 180, 80 gives 422, a non-manager gives 404), pay (+180 coins, notification, paid flag, second pay 400, zero-net month 400), the 2% commission removal (manager coins and manager_earnings unchanged after a manager approves a recharge, commission_credited 0), a stale cookie with a valid bearer on /auth/me, and /events?token= streaming. Frontend at 1366x800: the Admin 'Managers & salary' section (invite create gives a toast and a new row; the salary table; clicking a manager name opens TeamStats; Pay with confirm gives a 'Salary paid' toast and the row shows Paid; the Settings page no longer shows the commission card). /register?mgr=CODE lands on /manager; the Team & salary tab shows all 5 ts-* cards, the member table, the month picker and the team-copy-link toast; the Recharges and Withdrawals tabs load. Wallet USDT tab shows only USDT TRC-20. Mines (2 gems + cash-out), BeadFall drop and Spin (mobile) all work with sound ON, with no page errors or console errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/manager-salaries/pay, PUT /api/admin/managers/{id}/salary, GET /api/manager/team-stats?manager_id=", "issue": "A malformed manager_id makes ObjectId() raise, so the endpoint returns 500. It should return 400 or 404."},
+      {"endpoint": "_team_month_stats", "issue": "For USDT payments, deposits sum credited_coins, which includes the +2% crypto bonus. This inflates team net cash and the salary: the bonus is house money, not cash in. USDT is now the only deposit channel, so this affects every deposit. Consider summing the base amount (amount*USDT_INR_RATE) instead."},
+      {"endpoint": "_team_user_ids_of", "issue": "The downline depth is capped at 5. A sub-manager's team is also counted in the parent manager's team, so the same net cash can be paid as salary twice. Confirm this is the intended business rule."},
+      {"endpoint": "POST /api/auth/register", "issue": "The manager invite is consumed before users.insert_one. If the insert fails (for example a race on a duplicate email or username), the invite is burned and the user is not created."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Manager.jsx page header", "issue": "On the default 'Team & salary' tab the H1 reads 'Team withdrawals'. Line 92 uses a ternary: recharges ? 'Team recharges' : 'Team withdrawals'. The subtitle also still says 'seeing only recharges & withdrawals'. The tab also shows two Refresh buttons: the page-level one and the TeamStats one.", "selector": "pages/Manager.jsx:92", "priority": "MEDIUM"},
+      {"component": "Wallet recharge", "issue": "Currency defaults to INR, so with UPI disabled users first see 'No INR recharge channels available'. They must click USDT. Default to USDT or hide the INR toggle when there are no manual_upi channels.", "selector": "[data-testid=recharge-cur-inr]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "First-recharge bonus banner on Wallet", "issue": "The banner advertises '+50% up to ₹500 on ₹100+ recharge', but _credit_approved_usdt never grants the first-deposit bonus. Only INR does, and INR is disabled, so the promise can't be fulfilled.", "affected_selectors": ["wallet-page first recharge banner"]}
+    ],
+    "design_issues": [
+      {"screen": "Admin > Managers & salary", "issues": ["A disabled Pay button (salary 0) renders as a blank grey pill with no visible 'Pay' label.", "Default months use new Date().toISOString().slice(0,7), which is the UTC month, but the backend uses IST. On the last day of a month after 18:30 UTC, the UI defaults to the previous month. This affects TeamStats.jsx and ManagersAdmin.jsx."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter27_manager_salary.py", "/app/test_reports/pytest/iter27.xml"],
+  "action_items": [
+    "Wrap ObjectId(manager_id) in try/except and return 404 in the pay, salary PUT and team-stats endpoints.",
+    "Fix the Manager.jsx header title and subtitle for the 'team' tab.",
+    "Default the Wallet recharge currency to USDT, or hide INR when no UPI channel is enabled.",
+    "Decide whether the USDT crypto bonus counts toward team deposits, and whether the first-deposit bonus applies to USDT. Then update the banner or the logic.",
+    "Use an IST-based current month on the frontend month pickers."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 6267 lines; split the manager, salary and payments modules.",
+    "ManagerCommissionAdmin in Admin.jsx (around line 1043) is now dead code; remove it.",
+    "Consume the manager invite after a successful user insert, or roll it back on failure.",
+    "Salary pay is protected by the unique index (manager_id, month). Good.",
+    "Auth checks pass: bcrypt $2b$, an HttpOnly Secure cookie, CORS with an explicit origin and credentials."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter27_manager_salary.py"],
+  "success_rate": {"backend": "94% (15/16)", "frontend": "92% (core flows all work; 2 UX bugs)"},
+  "seed_data_creation": "All temporary data was created and then removed: TEST_ managers, players, invites, payments, withdrawals, manager_salaries and notifications. The pytest fixture toggles only the 'enabled' flag of Manual Recharge directly in mongo. A PUT would require the full body and would rewrite every field. The flag is restored to False. Final state: Manual Recharge False, NOWPayments False, USDT TRC-20 True (untouched). Side effect: player@coinclash.io used its daily spin (+₹15) and played a few ₹10 rounds.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter27_manager_salary.py -p no:xdist -o addopts=''. test_pay_bad_manager_id fails until the ObjectId validation is fixed. The env clock is Nov 2026 (server and browser), and months are computed in IST. Withdrawals for the team test are inserted directly as pending docs because the submit gates are too strict for fresh users, then approved via the manager API. Mines is at /games/mines; the Spin modal opens via bnav-spin at mobile width."
+}

@@ -89,7 +89,7 @@ function InvitePanel() {
 }
 
 function SalaryPanel({ onView }) {
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7));
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState("");
   const load = useCallback(() => api.get("/admin/manager-salaries", { params: { month } }).then((r) => setD(r.data)).catch((e) => toast.error(errorText(e))), [month]);
@@ -142,7 +142,7 @@ function SalaryPanel({ onView }) {
                   <td className="py-2.5 text-right pl-3">
                     {r.paid ? <span className="text-xs text-emerald-700">Paid</span> : (
                       <button onClick={() => pay(r)} disabled={busy === r.manager_id || r.salary <= 0} data-testid={`mgr-pay-${r.manager_username}`}
-                              className={`${BTN} h-8 px-3 bg-slate-900 text-white hover:bg-slate-800`}>Pay</button>
+                              className={`${BTN} h-8 px-3 btn-gold`}>Pay</button>
                     )}
                   </td>
                 </tr>
