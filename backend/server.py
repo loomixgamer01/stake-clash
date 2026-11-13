@@ -3603,7 +3603,8 @@ async def create_usdt_order(payload: UsdtOrderIn, user=Depends(get_current_user)
         {"user_id": str(user["_id"]), "channel_id": ch_id, "status": "awaiting"},
         {"$set": {"status": "expired", "review_note": "Replaced by a newer order"}})
     taken = {d["pay_micro"] async for d in db.manual_payments.find(
-        {"channel_id": ch_id, "status": "awaiting"}, {"pay_micro": 1})}
+        {"channel_id": ch_id, "kind": "usdt_order", "status": {"$in": ["awaiting", "expired"]},
+         "created_at": {"$gte": now - timedelta(hours=24)}}, {"pay_micro": 1})}
     free = [k for k in range(1, 1000) if payload.amount * 1_000_000 + k * 100 not in taken]
     if not free:
         raise HTTPException(status_code=429, detail="Too many open orders right now, try again in a minute")
@@ -6161,7 +6162,7 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
     try:
         uid = ObjectId(payment["user_id"])
     except Exception:
-        return
+        return False
     # Convert USDT amount → coins (₹). 1 USDT = USDT_INR_RATE coins.
     base_credit = int(round(int(payment.get("amount", 0)) * USDT_INR_RATE))
     bonus_credit = int(round(base_credit * CRYPTO_RECHARGE_BONUS_PERCENT / 100))

@@ -3,14 +3,15 @@ import { QRCodeSVG } from "qrcode.react";
 import { ArrowLeft, Copy, Check, Loader2, CheckCircle2, Clock, AlertTriangle, Zap } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../../lib/api";
+import { safeCopy } from "../../lib/clipboard";
 
 const INPUT = "w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500";
 
 function CopyRow({ label, value, testid, big }) {
   const [ok, setOk] = useState(false);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(String(value)); setOk(true); setTimeout(() => setOk(false), 1400); }
-    catch { toast.error("Copy failed"); }
+    if (await safeCopy(value)) { setOk(true); setTimeout(() => setOk(false), 1400); }
+    else toast.error("Copy failed, long-press to copy");
   };
   return (
     <div className="rounded-lg border border-white/10 bg-[#16181C] p-3">
@@ -26,11 +27,13 @@ function CopyRow({ label, value, testid, big }) {
   );
 }
 
+const secsLeft = (iso) => Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000));
+
 function useCountdown(iso) {
-  const [left, setLeft] = useState(0);
+  const [left, setLeft] = useState(() => (iso ? secsLeft(iso) : 0));
   useEffect(() => {
     if (!iso) return undefined;
-    const tick = () => setLeft(Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000)));
+    const tick = () => setLeft(secsLeft(iso));
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);

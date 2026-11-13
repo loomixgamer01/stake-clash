@@ -1,0 +1,40 @@
+{
+  "summary": "Tested USDT TRC-20 auto-order deposit flow, own-payment fetch, admin stuck-deposit alerts, unmatched transfers, audit-log filters/actions, txid auto-credit, exact-amount order auto-match (internal _try_match_incoming), and the INR/UPI manual submit + one-tap approve/reject regression. Backend: 13/13 pytest pass plus an internal match script that passed (expired order matched, awaiting order matched, wrong amount left unmatched, each credited 847 = 10*83 + 2%). Frontend: player USDT flow at 390px and 360px works with no horizontal overflow: countdown runs, amount shows 4 decimals, QR/warning/txid fallback with 64-hex check, back button. History labels and status styling are correct. Admin: badge, alerts, Review button, mp-stuck tag and audit filters with the 'auto' tag all work. UPI dynamic QR and deep link update with the amount. I found no functional blockers. The issues I found are design/UX ones and one stale-history bug.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "_credit_approved_usdt", "issue": "Early return on bad user_id returns None while other paths return bool. Harmless, but inconsistent."},
+      {"endpoint": "POST /api/payments/usdt/order", "issue": "The 'taken' pay_micro set only checks 'awaiting' orders. _try_match_incoming also matches 'expired' orders from the last 24h, so a new order can share pay_micro with a recently expired one. The newest order wins, which can credit the wrong user if the old order's owner pays late. Consider also excluding expired orders from the last 24h when picking pay_micro."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Wallet Recharge history", "issue": "History is stale after creating USDT orders. myPayments only reloads on mount or credit, so new awaiting/expired orders don't appear until a page reload. switchTab('history') should call loadAll().", "selector": "[data-testid='wallet-tab-history']", "priority": "MEDIUM"},
+      {"component": "UsdtOrderFlow CopyRow", "issue": "navigator.clipboard failure only shows a 'Copy failed' toast. There is no execCommand/select fallback, which matters for in-app browsers and http contexts.", "selector": "[data-testid='usdt-pay-amount-copy']", "priority": "LOW"},
+      {"component": "UsdtOrderFlow useCountdown", "issue": "left starts at 0, so the first render briefly counts as expired (red 'timed out' plus a retry button flash). Initialize useState with the computed remaining time.", "selector": "[data-testid='usdt-countdown']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin Dashboard", "issues": ["stuck-deposits-alert is rendered at the bottom of the dashboard, below Recent bets (y~1386px, below the fold) and touching that card with no margin. Move it to the top under the heading."]},
+      {"screen": "Admin Recharges / Audit logs (light theme)", "issues": ["mp-row uses bg-black/20 with yellow/amber text (amount, 'waiting N min', status) and faded approve/reject buttons, which gives very low contrast on the grey rows. Audit rows have the same problem: yellow action text on grey is unreadable.", "'waiting 202658 min' for very old pending rows. Format as hours/days.", "The counts include 'awaiting', but there is no Awaiting tab in the admin approvals list (optional)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter28_usdt_orders_stuck_audit.py", "/app/backend/tests/iter28_order_match_check.py", "/app/backend/tests/iter28_ui_fixtures.py", "/app/test_reports/pytest/pytest_iter28.xml"],
+  "action_items": [
+    "Reload recharge history (loadAll) when switching to the history tab, or after an order is created.",
+    "Move StuckDepositsAlert to the top of the admin dashboard.",
+    "Fix contrast of mp-row and audit rows on the light admin theme (replace bg-black/20 and yellow-300/amber-400 text with light-theme equivalents).",
+    "Format stuck age as h/d for large values.",
+    "Optional: exclude pay_micro values of orders expired in the last 24h when allocating; initialize the countdown state with the real remaining time; add a clipboard fallback."
+  ],
+  "critical_code_review_comments": [
+    "server.py is over 6400 lines. Split the payments/USDT poller into its own module.",
+    "Auto-credit is based on the order's integer amount, not the actual on-chain amount. This is fine for exact matches, but on the txid path an overpayment is never credited beyond the claimed amount."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter28_usdt_orders_stuck_audit.py", "/app/backend/tests/iter28_order_match_check.py", "/app/backend/tests/iter28_ui_fixtures.py"],
+  "success_rate": {"backend": "100%", "frontend": "90%"},
+  "seed_data_creation": "Created TEST_ users (kept, with TEST_ prefix), TEST_UPI channels (deleted), TEST stuck pending payment (deleted), usdt_incoming test docs (deleted), and 2 player USDT orders (deleted by utr). The real TRC-20 channel was untouched and is still enabled. Audit log entries from testing remain (append-only).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with: -p no:xdist -o addopts='' tests/test_iter28_usdt_orders_stuck_audit.py (tests are order-dependent within the module). iter28_ui_fixtures.py setup/cleanup creates a TEST UPI channel and a 47-min-old pending payment for the admin UI checks. The real TRC channel id is 6a3e33d90c4ce5a7b9c02287. A pre-existing real @admin pending ₹16,888 from 6/25 always counts as stuck."
+}

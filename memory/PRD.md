@@ -643,3 +643,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - USDT-only: UPI + NOWPayments channels disabled (preview DB); Wallet defaults to USDT and hides INR toggle when no INR channel. TRC-20 poll every 15s (USDT_POLL_INTERVAL_SECONDS).
 - Game sounds: Mines gem (rising pitch)/boom/cashout, BeadFall peg ticks + win/loss, Spin wheel ticks + win.
 - Test report iteration_27.json: backend 15/16 (fixed: bad manager_id → 404), frontend 92% (fixed: Manager header, double refresh, USDT default, Pay label, IST month default).
+
+## 2026-06 — Smooth deposit system (iteration_28, tested)
+- USDT TRC-20 exact-amount orders: POST /api/payments/usdt/order gives a unique 4-decimal amount, 30-min countdown, QR; poller (8s when busy) records every incoming transfer in `usdt_incoming` and auto-credits by exact amount or txid with no admin step. Late or odd-amount payments can be claimed by pasting the txid, which is checked instantly against recorded transfers (fixes the old cursor-skip bug).
+- Statuses: awaiting -> approved / expired (expired orders are still matched for 24h; their amounts aren't reused).
+- UPI: dynamic QR / deep link with the amount and an LMX<username> reference; admin approves with one tap (no auto bank detection; SMS/bank-scraping or grey gateways were declined for legal reasons).
+- Admin: stuck-deposit alert (pending > 30 min) with a sidebar badge, unmatched-transfer count, GET /api/admin/payments/stuck, /admin/payments/unmatched-transfers. Audit log filters (action/actor), plus new audit entries: recharge_reject, channel_create/update/delete, recharge_auto_credit (system).
+- Backlog: gaming-approved payment provider for automatic INR (user has no agreement yet); BEP-20 deferred; server.py refactor.

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
@@ -27,11 +27,13 @@ export default function Wallet() {
   const [withdrawals, setWithdrawals] = useState([]);
   const [wdLimits, setWdLimits] = useState({ min: 100, max: 100000, usdt_enabled: false, bank_accounts: [] });
   const [busy, setBusy] = useState(null);
+  const loadAllRef = useRef(null);
 
   const switchTab = (t) => {
     setTab(t);
     setSearchParams({ tab: t });
     setActiveChannel(null);
+    if (t === "history" || t === "withdrawals") loadAllRef.current?.();
   };
 
   const loadAll = useCallback(async () => {
@@ -52,7 +54,7 @@ export default function Wallet() {
     } catch (e) { toast.error(errorText(e)); }
   }, []);
 
-  useEffect(() => { loadAll(); }, [loadAll]);
+  useEffect(() => { loadAllRef.current = loadAll; loadAll(); }, [loadAll]);
 
   const buyStripe = async (packId) => {
     setBusy(packId);

@@ -173,6 +173,10 @@ export default function Admin() {
           </div>
         </div>
 
+        {(section === "dashboard" || section === "recharge") && (
+          <div className="mb-6"><StuckDepositsAlert data={stuck} onOpen={section === "dashboard" ? () => setSection("recharge") : null} /></div>
+        )}
+
         {section === "dashboard" && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10" data-testid="admin-dashboard-stats">
             <StatCard icon={<Users className="w-5 h-5" />} label="Users" value={s.users} testid="stat-users" />
@@ -262,10 +266,6 @@ export default function Admin() {
             )}
           </div>
         </>
-      )}
-
-      {(section === "dashboard" || section === "recharge") && (
-        <div className="mb-6"><StuckDepositsAlert data={stuck} onOpen={section === "dashboard" ? () => setSection("recharge") : null} /></div>
       )}
 
       {section === "recharge" && (
@@ -634,10 +634,11 @@ function ManualPaymentsAdmin() {
   };
 
   const statusMeta = {
-    pending: { icon: <Clock className="w-3.5 h-3.5" />, color: "text-amber-300" },
-    approved: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-emerald-300" },
-    rejected: { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-red-300" },
+    pending: { icon: <Clock className="w-3.5 h-3.5" />, color: "text-amber-700" },
+    approved: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "text-emerald-700" },
+    rejected: { icon: <XCircle className="w-3.5 h-3.5" />, color: "text-red-700" },
   };
+  const fmtAge = (m) => (m >= 1440 ? `${Math.floor(m / 1440)}d` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
 
   return (
     <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-manual-payments">
@@ -668,13 +669,13 @@ function ManualPaymentsAdmin() {
           const ageMin = Math.floor((Date.now() - new Date(p.created_at.endsWith("Z") || p.created_at.includes("+") ? p.created_at : `${p.created_at}Z`).getTime()) / 60000);
           const isStuck = p.status === "pending" && ageMin >= 30;
           return (
-            <div key={p.id} className={`grid grid-cols-12 gap-3 items-center p-3 rounded-lg border bg-black/20 ${isStuck ? "border-amber-500/60" : "border-white/5"}`} data-testid={`mp-row-${p.id}`}>
+            <div key={p.id} className={`grid grid-cols-12 gap-3 items-center p-3 rounded-lg border bg-white text-slate-800 ${isStuck ? "border-amber-500" : "border-slate-200"}`} data-testid={`mp-row-${p.id}`}>
               <div className="col-span-12 sm:col-span-3">
                 <div className="font-medium">@{p.username}</div>
                 <div className="text-[10px] font-mono text-slate-500">{p.channel_name} · {new Date(p.created_at).toLocaleString()}</div>
-                {isStuck && <div className="text-[10px] font-mono text-amber-400 mt-0.5" data-testid={`mp-stuck-${p.id}`}>waiting {ageMin} min</div>}
+                {isStuck && <div className="text-[10px] font-mono font-semibold text-amber-700 mt-0.5" data-testid={`mp-stuck-${p.id}`}>waiting {fmtAge(ageMin)}</div>}
               </div>
-              <div className="col-span-6 sm:col-span-2 font-mono text-xl text-yellow-300">{p.currency === "usdt" ? `$${p.pay_amount ? p.pay_amount.toFixed(4) : p.amount}` : `₹${p.amount.toLocaleString()}`}</div>
+              <div className="col-span-6 sm:col-span-2 font-mono text-xl font-semibold text-slate-900">{p.currency === "usdt" ? `$${p.pay_amount ? p.pay_amount.toFixed(4) : p.amount}` : `₹${p.amount.toLocaleString()}`}</div>
               <div className="col-span-6 sm:col-span-3 text-xs">
                 <div className="text-[10px] uppercase text-slate-500">UTR</div>
                 <div className="font-mono break-all">{p.utr}</div>
@@ -694,11 +695,11 @@ function ManualPaymentsAdmin() {
                 {p.status === "pending" ? (
                   <div className="inline-flex gap-2">
                     <button onClick={() => approve(p.id)} disabled={busy === p.id} data-testid={`mp-approve-${p.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 inline-flex items-center gap-1.5">
+                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition-transform inline-flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                     </button>
                     <button onClick={() => reject(p.id)} disabled={busy === p.id} data-testid={`mp-reject-${p.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 inline-flex items-center gap-1.5">
+                            className="px-3 py-1.5 rounded-md text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 active:scale-95 transition-transform inline-flex items-center gap-1.5">
                       <XCircle className="w-3.5 h-3.5" /> Reject
                     </button>
                   </div>
@@ -790,11 +791,11 @@ function WithdrawalsAdmin() {
                 {w.status === "pending" ? (
                   <div className="inline-flex gap-2">
                     <button onClick={() => approve(w.id)} disabled={busy === w.id} data-testid={`wd-approve-${w.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 inline-flex items-center gap-1.5">
+                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition-transform inline-flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Paid
                     </button>
                     <button onClick={() => reject(w.id)} disabled={busy === w.id} data-testid={`wd-reject-${w.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 inline-flex items-center gap-1.5">
+                            className="px-3 py-1.5 rounded-md text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 active:scale-95 transition-transform inline-flex items-center gap-1.5">
                       <XCircle className="w-3.5 h-3.5" /> Reject
                     </button>
                   </div>
@@ -845,11 +846,11 @@ function AuditLogsAdmin() {
       )}
       <div className="space-y-1">
         {items.map((r) => (
-          <div key={r.id} className="grid grid-cols-12 gap-2 text-xs px-3 py-2 rounded border border-white/5 bg-black/20">
+          <div key={r.id} className="grid grid-cols-12 gap-2 text-xs px-3 py-2 rounded border border-slate-200 bg-white text-slate-800" data-testid={`audit-row-${r.id}`}>
             <div className="col-span-3 text-slate-500">{new Date(r.created_at).toLocaleString()}</div>
-            <div className="col-span-2">@{r.actor_username}{r.actor_role === "system" && <span className="ml-1 text-[9px] uppercase text-emerald-400">auto</span>}</div>
-            <div className="col-span-3 text-yellow-300 uppercase">{r.action}</div>
-            <div className="col-span-3 text-slate-400 break-all">{JSON.stringify(r.target)}</div>
+            <div className="col-span-2">@{r.actor_username}{r.actor_role === "system" && <span className="ml-1 text-[9px] uppercase font-semibold text-emerald-700">auto</span>}</div>
+            <div className="col-span-3 text-amber-700 font-semibold uppercase">{r.action}</div>
+            <div className="col-span-3 text-slate-600 break-all">{JSON.stringify(r.target)}</div>
             <div className="col-span-1 text-slate-500">{r.ip}</div>
           </div>
         ))}
