@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { UsdtOrderFlow } from "../components/wallet/UsdtOrderFlow";
 
 const STAKE_INPUT_CLASS = "w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 font-mono text-lg outline-none focus:border-yellow-500";
 
@@ -93,7 +94,13 @@ export default function Wallet() {
       </div>
 
       {tab === "recharge" && (
-        activeChannel ? (
+        activeChannel && activeChannel.type === "manual_usdt" && activeChannel.usdt_network !== "BEP-20" ? (
+          <UsdtOrderFlow
+            channel={activeChannel}
+            onBack={() => setActiveChannel(null)}
+            onCredited={(toHistory) => { loadAll(); refresh(); if (toHistory) { setActiveChannel(null); switchTab("history"); } }}
+          />
+        ) : activeChannel ? (
           <ManualRechargeForm
             channel={activeChannel}
             onBack={() => setActiveChannel(null)}
@@ -182,6 +189,7 @@ function ChannelGrid({ channels, onPick, currency }) {
 }
 
 function ManualRechargeForm({ channel, onBack, onSubmitted }) {
+  const { user } = useAuth();
   const [amount, setAmount] = useState(channel.fixed_amounts?.[0] || channel.min_amount);
   const [utr, setUtr] = useState("");
   const [note, setNote] = useState("");
@@ -194,6 +202,10 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
   const sym = isUsdt ? "$" : "₹";
   const idLabel = isUsdt ? "USDT address" : "UPI ID";
   const idValue = isUsdt ? channel.usdt_address : channel.upi_id;
+  const upiRef = `LMX${(user?.username || "").slice(0, 12).toUpperCase()}`;
+  const upiUri = !isUsdt && channel.upi_id
+    ? `upi://pay?pa=${encodeURIComponent(channel.upi_id)}&pn=${encodeURIComponent(channel.account_name || "Loomix")}&am=${Number(amount) || 0}&cu=INR&tn=${upiRef}`
+    : null;
 
   if (!(channel.type === "manual_upi" || channel.type === "manual_usdt" || channel.type === "nowpayments")) {
     return (
@@ -250,7 +262,16 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
         <div className="text-xs uppercase tracking-widest text-yellow-400">Pay via</div>
         <h2 className="font-heading text-3xl font-semibold mt-1">{channel.name}</h2>
 
-        {isUsdt && channel.usdt_address && !channel.qr_image_url ? (
+        {upiUri ? (
+          <div className="my-6 text-center" data-testid="upi-dynamic-qr">
+            <div className="mx-auto w-56 h-56 bg-white rounded-xl p-3"><QRCodeSVG value={upiUri} size={200} /></div>
+            <div className="text-[11px] text-slate-400 mt-2 font-mono">QR includes ₹{Number(amount).toLocaleString()} · ref {upiRef}</div>
+            <a href={upiUri} data-testid="upi-open-app"
+               className="btn-gold inline-flex items-center justify-center gap-2 mt-3 px-5 py-2.5 rounded-md text-sm md:hidden">
+              <Smartphone className="w-4 h-4" /> Pay in UPI app
+            </a>
+          </div>
+        ) : isUsdt && channel.usdt_address && !channel.qr_image_url ? (
           <div className="clay-chip mx-auto my-6 w-64 h-64 flex items-center justify-center p-3" data-testid="usdt-qr">
             <div className="bg-white rounded-xl p-3"><QRCodeSVG value={channel.usdt_address} size={208} /></div>
           </div>
@@ -395,6 +416,8 @@ function MyRechargeHistory({ items }) {
     pending: { icon: <Clock className="w-4 h-4" />, color: "text-amber-300", border: "border-amber-500/30", bg: "bg-amber-500/10" },
     approved: { icon: <CheckCircle2 className="w-4 h-4" />, color: "text-emerald-300", border: "border-emerald-500/30", bg: "bg-emerald-500/10" },
     rejected: { icon: <XCircle className="w-4 h-4" />, color: "text-red-300", border: "border-red-500/30", bg: "bg-red-500/10" },
+    awaiting: { icon: <Loader2 className="w-4 h-4 animate-spin" />, color: "text-sky-300", border: "border-sky-500/30", bg: "bg-sky-500/10" },
+    expired: { icon: <XCircle className="w-4 h-4" />, color: "text-zinc-400", border: "border-white/10", bg: "bg-white/5" },
   };
   return (
     <div className="card-surface rounded-xl overflow-hidden" data-testid="my-recharges">
@@ -407,10 +430,11 @@ function MyRechargeHistory({ items }) {
               <div className="text-[10px] font-mono text-slate-600">{new Date(p.created_at).toLocaleString()}</div>
             </div>
             <div className="col-span-6 sm:col-span-3">
-              <div className="font-mono text-2xl text-yellow-300 font-bold">{formatINR(p.amount)}</div>
+              <div className="font-mono text-2xl text-yellow-300 font-bold">{p.currency === "usdt" ? `$${p.pay_amount ? p.pay_amount.toFixed(4) : p.amount}` : formatINR(p.amount)}</div>
+              {p.credited_coins ? <div className="text-[10px] font-mono text-emerald-300">credited ₹{p.credited_coins.toLocaleString()}</div> : null}
             </div>
             <div className="col-span-6 sm:col-span-4">
-              <div className="text-[10px] uppercase tracking-widest text-slate-500">UTR</div>
+              <div className="text-[10px] uppercase tracking-widest text-slate-500">{p.utr?.startsWith("ORD-") ? "Order" : p.currency === "usdt" ? "Txid" : "UTR"}</div>
               <div className="font-mono text-xs text-slate-300 break-all">{p.utr}</div>
               {p.review_note && <div className="text-[10px] text-slate-500 mt-1">note: {p.review_note}</div>}
             </div>

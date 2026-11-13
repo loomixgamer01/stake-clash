@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator
 
 from emergentintegrations.payments.stripe.checkout import (
@@ -520,6 +521,11 @@ class ManualPaymentIn(BaseModel):
     utr: str = Field(min_length=4, max_length=80)
     note: Optional[str] = Field(default=None, max_length=400)
     screenshot_url: Optional[str] = Field(default=None, max_length=2000)
+
+
+class UsdtOrderIn(BaseModel):
+    channel_id: str
+    amount: int = Field(ge=1, le=1000000)
 
 
 class ManualPaymentDecisionIn(BaseModel):
@@ -3516,7 +3522,7 @@ async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_curre
     elif network == "TRC-20" and not re.fullmatch(r"[0-9a-fA-F]{64}", utr):
         raise HTTPException(status_code=400, detail="Enter a valid TRC-20 txid (64 hex characters)")
     existing = await db.manual_payments.find_one({"utr": {"$regex": f"^{re.escape(utr)}$", "$options": "i"}})
-    if existing:
+    if existing or await db.usdt_incoming.find_one({"txid": utr.lower(), "matched_payment_id": {"$ne": None}}):
         raise HTTPException(status_code=400, detail="This UTR / txid has already been submitted")
 
     currency = "usdt" if channel.get("type") == "manual_usdt" else "inr"
@@ -3538,7 +3544,10 @@ async def submit_manual_payment(payload: ManualPaymentIn, user=Depends(get_curre
         "created_at": datetime.now(timezone.utc),
     }
     res = await db.manual_payments.insert_one(doc)
-    return {"ok": True, "id": str(res.inserted_id), "status": "pending"}
+    status = "pending"
+    if network == "TRC-20" and await _try_match_incoming(utr.lower()):
+        status = "approved"
+    return {"ok": True, "id": str(res.inserted_id), "status": status}
 
 
 def _public_manual_payment(p: dict) -> dict:
@@ -3555,6 +3564,9 @@ def _public_manual_payment(p: dict) -> dict:
         "note": p.get("note"),
         "screenshot_url": p.get("screenshot_url"),
         "status": p.get("status"),
+        "pay_amount": (p["pay_micro"] / 1_000_000) if p.get("pay_micro") else None,
+        "expires_at": p["expires_at"].replace(tzinfo=timezone.utc).isoformat() if isinstance(p.get("expires_at"), datetime) else p.get("expires_at"),
+        "credited_coins": p.get("credited_coins"),
         "review_note": p.get("review_note"),
         "created_at": p["created_at"].isoformat() if isinstance(p.get("created_at"), datetime) else p.get("created_at"),
         "reviewed_at": p["reviewed_at"].isoformat() if isinstance(p.get("reviewed_at"), datetime) else p.get("reviewed_at"),
@@ -3566,6 +3578,61 @@ async def my_manual_payments(user=Depends(get_current_user)):
     cursor = db.manual_payments.find({"user_id": str(user["_id"])}).sort("created_at", -1).limit(50)
     items = [_public_manual_payment(p) async for p in cursor]
     return {"items": items}
+
+
+USDT_ORDER_TTL_MIN = 30
+
+
+@api.post("/payments/usdt/order")
+async def create_usdt_order(payload: UsdtOrderIn, user=Depends(get_current_user)):
+    """Create a TRC-20 deposit order with a unique exact amount so it auto-matches on-chain."""
+    try:
+        channel = await db.payment_channels.find_one({"_id": ObjectId(payload.channel_id)})
+    except Exception:
+        channel = None
+    if not channel or not channel.get("enabled") or channel.get("type") != "manual_usdt":
+        raise HTTPException(status_code=404, detail="Channel not available")
+    if (channel.get("usdt_network") or "TRC-20") != "TRC-20" or not channel.get("usdt_address"):
+        raise HTTPException(status_code=400, detail="Auto orders are available on TRC-20 only")
+    if payload.amount < channel.get("min_amount", 1) or payload.amount > channel.get("max_amount", 100000):
+        raise HTTPException(status_code=400,
+                            detail=f"Amount must be between {channel.get('min_amount')} and {channel.get('max_amount')}")
+    now = datetime.now(timezone.utc)
+    ch_id = str(channel["_id"])
+    await db.manual_payments.update_many(
+        {"user_id": str(user["_id"]), "channel_id": ch_id, "status": "awaiting"},
+        {"$set": {"status": "expired", "review_note": "Replaced by a newer order"}})
+    taken = {d["pay_micro"] async for d in db.manual_payments.find(
+        {"channel_id": ch_id, "status": "awaiting"}, {"pay_micro": 1})}
+    free = [k for k in range(1, 1000) if payload.amount * 1_000_000 + k * 100 not in taken]
+    if not free:
+        raise HTTPException(status_code=429, detail="Too many open orders right now, try again in a minute")
+    pay_micro = payload.amount * 1_000_000 + secrets.choice(free) * 100
+    ref = "ORD-" + secrets.token_hex(6).upper()
+    doc = {
+        "user_id": str(user["_id"]), "username": user["username"],
+        "channel_id": ch_id, "channel_name": channel["name"],
+        "amount": int(payload.amount), "currency": "usdt", "network": "TRC-20",
+        "utr": ref, "pay_micro": pay_micro, "kind": "usdt_order",
+        "note": None, "screenshot_url": None, "status": "awaiting",
+        "reviewer_id": None, "reviewed_at": None, "review_note": None,
+        "created_at": now, "expires_at": now + timedelta(minutes=USDT_ORDER_TTL_MIN),
+    }
+    res = await db.manual_payments.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    return {**_public_manual_payment(doc), "address": channel["usdt_address"],
+            "rate": USDT_INR_RATE, "bonus_percent": CRYPTO_RECHARGE_BONUS_PERCENT}
+
+
+@api.get("/payments/manual/{payment_id}")
+async def get_my_manual_payment(payment_id: str, user=Depends(get_current_user)):
+    try:
+        p = await db.manual_payments.find_one({"_id": ObjectId(payment_id), "user_id": str(user["_id"])})
+    except Exception:
+        p = None
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    return _public_manual_payment(p)
 
 
 # ---------------------------------------------------------------------------
@@ -3704,6 +3771,7 @@ async def admin_create_channel(payload: PaymentChannelIn, admin=Depends(get_admi
     doc["created_at"] = datetime.now(timezone.utc)
     res = await db.payment_channels.insert_one(doc)
     doc["_id"] = res.inserted_id
+    await _audit_log(admin, "channel_create", {"channel_id": str(res.inserted_id), "name": payload.name, "type": payload.type})
     return _public_channel(doc, include_secrets=True)
 
 
@@ -3717,6 +3785,8 @@ async def admin_update_channel(channel_id: str, payload: PaymentChannelIn, admin
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Channel not found")
     c = await db.payment_channels.find_one({"_id": oid})
+    await _audit_log(admin, "channel_update", {"channel_id": channel_id, "name": payload.name,
+                                                "enabled": payload.enabled, "type": payload.type})
     return _public_channel(c, include_secrets=True)
 
 
@@ -3727,6 +3797,7 @@ async def admin_delete_channel(channel_id: str, admin=Depends(get_admin_user)):
     except Exception:
         raise HTTPException(status_code=404, detail="Channel not found")
     await db.payment_channels.delete_one({"_id": oid})
+    await _audit_log(admin, "channel_delete", {"channel_id": channel_id})
     return {"ok": True}
 
 
@@ -3739,9 +3810,30 @@ async def admin_list_manual_payments(status: str = "pending", limit: int = 100, 
     cursor = db.manual_payments.find(q).sort("created_at", -1).limit(max(1, min(500, limit)))
     items = [_public_manual_payment(p) async for p in cursor]
     counts = {}
-    for st in ("pending", "approved", "rejected"):
+    for st in ("pending", "approved", "rejected", "awaiting"):
         counts[st] = await db.manual_payments.count_documents({"status": st})
     return {"items": items, "counts": counts}
+
+
+@api.get("/admin/payments/stuck")
+async def admin_stuck_deposits(minutes: int = 30, admin=Depends(get_admin_user)):
+    now = datetime.now(timezone.utc)
+    q = {"status": "pending", "created_at": {"$lt": now - timedelta(minutes=max(1, minutes))}}
+    count = await db.manual_payments.count_documents(q)
+    items = [_public_manual_payment(p) async for p in db.manual_payments.find(q).sort("created_at", 1).limit(20)]
+    unmatched = await db.usdt_incoming.count_documents(
+        {"matched_payment_id": None, "created_at": {"$lt": now - timedelta(minutes=10)}})
+    return {"count": count, "items": items, "unmatched_transfers": unmatched, "minutes": minutes}
+
+
+@api.get("/admin/payments/unmatched-transfers")
+async def admin_unmatched_transfers(admin=Depends(get_admin_user)):
+    out = []
+    async for t in db.usdt_incoming.find({"matched_payment_id": None}).sort("block_timestamp", -1).limit(50):
+        out.append({"txid": t["txid"], "amount_usdt": t.get("amount_usdt"), "from": t.get("from"),
+                    "channel_id": t.get("channel_id"),
+                    "seen_at": t["created_at"].isoformat() if isinstance(t.get("created_at"), datetime) else None})
+    return {"items": out}
 
 
 async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str | None, ip: str | None) -> dict:
@@ -3847,6 +3939,8 @@ async def admin_reject_manual_payment(payment_id: str, payload: ManualPaymentDec
         "reviewed_at": datetime.now(timezone.utc),
         "review_note": note,
     }})
+    await _audit_log(admin, "recharge_reject", {"payment_id": payment_id, "amount": p["amount"],
+                                                "user_id": p["user_id"], "note": note})
     await create_notification(
         p["user_id"], "recharge_rejected",
         f"Your ₹{p['amount']} recharge was rejected. Reason: {note or 'check UTR'}",
@@ -3889,14 +3983,21 @@ async def _admin_ip_guard(request: Request, call_next):
 
 
 @api.get("/admin/audit-logs")
-async def admin_audit_logs(limit: int = 100, admin=Depends(get_admin_user)):
+async def admin_audit_logs(limit: int = 100, action: str | None = None, actor: str | None = None,
+                           admin=Depends(get_admin_user)):
     limit = max(1, min(500, limit))
-    cursor = db.audit_logs.find({}).sort("created_at", -1).limit(limit)
+    q: dict = {}
+    if action:
+        q["action"] = {"$regex": f"^{re.escape(action)}"}
+    if actor:
+        q["actor_username"] = {"$regex": f"^{re.escape(actor.lstrip('@'))}", "$options": "i"}
+    cursor = db.audit_logs.find(q).sort("created_at", -1).limit(limit)
     out = []
     async for r in cursor:
         out.append({
             "id": str(r["_id"]),
             "actor_username": r.get("actor_username"),
+            "actor_role": r.get("actor_role"),
             "action": r.get("action"),
             "target": r.get("target"),
             "ip": r.get("ip"),
@@ -5563,6 +5664,8 @@ async def manager_reject_recharge(payment_id: str, payload: ManualPaymentDecisio
         "reviewed_at": datetime.now(timezone.utc),
         "review_note": note,
     }})
+    await _audit_log(user, "recharge_reject", {"payment_id": payment_id, "amount": p["amount"],
+                                               "user_id": p["user_id"], "note": note})
     await create_notification(
         p["user_id"], "recharge_rejected",
         f"Your ₹{p['amount']} recharge was rejected. Reason: {note or 'check UTR'}",
@@ -6028,6 +6131,9 @@ async def on_startup():
     asyncio.create_task(_backfill_deposit_totals())
     await db.manager_salaries.create_index([("manager_id", 1), ("month", 1)], unique=True)
     await db.manager_invites.create_index("code", unique=True)
+    await db.usdt_incoming.create_index("txid", unique=True)
+    await db.usdt_incoming.create_index([("matched_payment_id", 1), ("created_at", -1)])
+    await db.manual_payments.create_index([("channel_id", 1), ("status", 1), ("pay_micro", 1)])
     # USDT BEP-20 auto-deposit verifier (BSC JSON-RPC)
     asyncio.create_task(_bep20_deposit_poller())
 
@@ -6061,9 +6167,9 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
     bonus_credit = int(round(base_credit * CRYPTO_RECHARGE_BONUS_PERCENT / 100))
     coins_credit = base_credit + bonus_credit
     if coins_credit <= 0:
-        return
+        return False
     res = await db.manual_payments.update_one(
-        {"_id": payment["_id"], "status": "pending"},
+        {"_id": payment["_id"], "status": {"$in": ["pending", "awaiting"]}},
         {"$set": {
             "status": "approved",
             "reviewer_id": f"system-{source.lower()}-poller",
@@ -6078,7 +6184,11 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
         }},
     )
     if res.modified_count == 0:
-        return  # already settled or vanished
+        return False
+    await _audit_log({"_id": "system", "username": f"auto-{source.lower()}", "role": "system"},
+                     "recharge_auto_credit", {"payment_id": str(payment["_id"]), "amount": payment.get("amount"),
+                                              "currency": "usdt", "user_id": payment["user_id"],
+                                              "coins": coins_credit, "tx": onchain.get("tx_hash")})
     await db.users.update_one({"_id": uid}, {"$inc": {"coins": coins_credit, "withdraw_unlock_required": bonus_credit}})
     if bonus_credit > 0:
         await _add_bonus_playthrough(uid, bonus_credit)
@@ -6103,6 +6213,7 @@ async def _credit_approved_usdt(payment: dict, onchain: dict, source: str = "Tro
     )
     logger.info("USDT auto-credit: payment=%s user=%s coins=%s (incl. %s bonus) tx=%s",
                 payment["_id"], payment["user_id"], coins_credit, bonus_credit, payment.get("utr"))
+    return True
 
 
 async def _fetch_tron_trc20_transfers(address: str, min_timestamp_ms: int | None = None) -> list[dict]:
@@ -6131,6 +6242,66 @@ async def _fetch_tron_trc20_transfers(address: str, min_timestamp_ms: int | None
     except Exception as e:
         logger.warning("TronGrid fetch failed for %s: %s", address, e)
         return []
+
+
+USDT_FAST_POLL_SECONDS = 8
+
+
+async def _record_trc20_transfer(ch: dict, tr: dict) -> None:
+    addr = ch["usdt_address"]
+    txid = (tr.get("transaction_id") or tr.get("transactionHash") or "").lower()
+    if not txid or tr.get("to") != addr:
+        return
+    if tr.get("contract_address") and tr["contract_address"] != USDT_TRC20_CONTRACT:
+        return
+    raw = int(tr.get("value") or 0)
+    try:
+        await db.usdt_incoming.insert_one({
+            "txid": txid, "network": "TRC-20", "address": addr, "channel_id": str(ch["_id"]),
+            "amount_raw": raw, "amount_usdt": raw / 1_000_000, "from": tr.get("from"),
+            "block_timestamp": int(tr.get("block_timestamp") or 0),
+            "matched_payment_id": None, "created_at": datetime.now(timezone.utc),
+        })
+    except DuplicateKeyError:
+        pass
+    await _try_match_incoming(txid)
+
+
+async def _try_match_incoming(txid: str) -> bool:
+    """Match a recorded on-chain transfer to a txid-submitted payment or an exact-amount order."""
+    inc = await db.usdt_incoming.find_one({"txid": txid, "matched_payment_id": None})
+    if not inc:
+        return False
+    payment = await db.manual_payments.find_one({
+        "utr": {"$regex": f"^{re.escape(txid)}$", "$options": "i"},
+        "currency": "usdt", "status": "pending", "channel_id": inc["channel_id"]})
+    if payment and inc["amount_usdt"] + 0.01 < float(payment.get("amount", 0)):
+        logger.info("USDT payment %s under-funded: chain=%s claim=%s", payment["_id"], inc["amount_usdt"], payment["amount"])
+        return False
+    if not payment:
+        payment = await db.manual_payments.find_one({
+            "status": {"$in": ["awaiting", "expired"]}, "kind": "usdt_order",
+            "channel_id": inc["channel_id"], "pay_micro": inc["amount_raw"],
+            "created_at": {"$gte": datetime.now(timezone.utc) - timedelta(hours=24)},
+        }, sort=[("created_at", -1)])
+        if payment and payment["status"] == "expired":
+            await db.manual_payments.update_one({"_id": payment["_id"], "status": "expired"},
+                                                {"$set": {"status": "awaiting"}})
+    if not payment:
+        return False
+    claim = await db.usdt_incoming.update_one({"_id": inc["_id"], "matched_payment_id": None},
+                                              {"$set": {"matched_payment_id": str(payment["_id"])}})
+    if claim.modified_count == 0:
+        return False
+    ok = await _credit_approved_usdt(payment, {
+        "tx_hash": txid, "from": inc.get("from"), "to": inc["address"],
+        "amount_usdt": inc["amount_usdt"], "amount_raw": inc["amount_raw"],
+        "block_timestamp": inc.get("block_timestamp"),
+        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+    })
+    if not ok:
+        await db.usdt_incoming.update_one({"_id": inc["_id"]}, {"$set": {"matched_payment_id": None}})
+    return bool(ok)
 
 
 async def _usdt_deposit_poller():
@@ -6163,37 +6334,7 @@ async def _usdt_deposit_poller():
                     ts = int(tr.get("block_timestamp") or 0)
                     if ts > new_max:
                         new_max = ts
-                    if tr.get("to") != addr:
-                        continue
-                    if tr.get("contract_address") and tr["contract_address"] != USDT_TRC20_CONTRACT:
-                        continue
-                    txid = tr.get("transaction_id") or tr.get("transactionHash")
-                    if not txid:
-                        continue
-                    # Match a pending USDT payment by txid (case-insensitive)
-                    payment = await db.manual_payments.find_one({
-                        "utr": {"$regex": f"^{re.escape(txid)}$", "$options": "i"},
-                        "currency": "usdt",
-                        "status": "pending",
-                    })
-                    if not payment:
-                        continue
-                    # Verify the on-chain amount covers the claimed amount
-                    raw = int(tr.get("value") or 0)
-                    onchain_usdt = raw / (10 ** 6)  # USDT has 6 decimals on TRON
-                    if onchain_usdt + 0.01 < float(payment.get("amount", 0)):
-                        logger.info("USDT payment %s under-funded: chain=%s claim=%s",
-                                    payment["_id"], onchain_usdt, payment["amount"])
-                        continue
-                    await _credit_approved_usdt(payment, {
-                        "tx_hash": txid,
-                        "from": tr.get("from"),
-                        "to": tr.get("to"),
-                        "amount_usdt": onchain_usdt,
-                        "amount_raw": raw,
-                        "block_timestamp": ts,
-                        "confirmed_at": datetime.now(timezone.utc).isoformat(),
-                    })
+                    await _record_trc20_transfer(ch, tr)
                 if new_max and new_max != (min_ts or 0):
                     await db.tron_address_cursors.update_one(
                         {"address": addr},
@@ -6205,7 +6346,14 @@ async def _usdt_deposit_poller():
             raise
         except Exception:
             logger.exception("USDT auto-deposit poller error")
-        await asyncio.sleep(USDT_POLL_INTERVAL)
+        try:
+            await db.manual_payments.update_many(
+                {"status": "awaiting", "expires_at": {"$lt": datetime.now(timezone.utc) - timedelta(minutes=10)}},
+                {"$set": {"status": "expired", "review_note": "No matching payment received in time"}})
+            busy = await db.manual_payments.count_documents({"status": {"$in": ["awaiting", "pending"]}, "currency": "usdt"})
+        except Exception:
+            busy = 0
+        await asyncio.sleep(USDT_FAST_POLL_SECONDS if busy else USDT_POLL_INTERVAL)
 
 
 # ---------------------------------------------------------------------------

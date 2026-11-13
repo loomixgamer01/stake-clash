@@ -8,6 +8,7 @@ import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCir
 import { toast } from "sonner";
 import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
 import ManagersAdmin from "../components/admin/ManagersAdmin";
+import { StuckDepositsAlert, useStuckDeposits } from "../components/admin/StuckDepositsAlert";
 
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
@@ -35,6 +36,7 @@ export default function Admin() {
     return ADMIN_SECTIONS.find((s) => s.id === h) ? h : "dashboard";
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const stuck = useStuckDeposits();
 
   useEffect(() => {
     if (typeof window !== "undefined") window.location.hash = section;
@@ -139,6 +141,9 @@ export default function Admin() {
               >
                 <Icon className="w-4 h-4" />
                 <span>{sec.label}</span>
+                {sec.id === "recharge" && stuck.count > 0 && (
+                  <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-black text-[10px] font-bold inline-flex items-center justify-center" data-testid="admin-nav-recharge-badge">{stuck.count}</span>
+                )}
               </button>
             );
           })}
@@ -257,6 +262,10 @@ export default function Admin() {
             )}
           </div>
         </>
+      )}
+
+      {(section === "dashboard" || section === "recharge") && (
+        <div className="mb-6"><StuckDepositsAlert data={stuck} onOpen={section === "dashboard" ? () => setSection("recharge") : null} /></div>
       )}
 
       {section === "recharge" && (
@@ -656,13 +665,16 @@ function ManualPaymentsAdmin() {
       <div className="space-y-2">
         {data.items.map((p) => {
           const sm = statusMeta[p.status] || statusMeta.pending;
+          const ageMin = Math.floor((Date.now() - new Date(p.created_at.endsWith("Z") || p.created_at.includes("+") ? p.created_at : `${p.created_at}Z`).getTime()) / 60000);
+          const isStuck = p.status === "pending" && ageMin >= 30;
           return (
-            <div key={p.id} className="grid grid-cols-12 gap-3 items-center p-3 rounded-lg border border-white/5 bg-black/20" data-testid={`mp-row-${p.id}`}>
+            <div key={p.id} className={`grid grid-cols-12 gap-3 items-center p-3 rounded-lg border bg-black/20 ${isStuck ? "border-amber-500/60" : "border-white/5"}`} data-testid={`mp-row-${p.id}`}>
               <div className="col-span-12 sm:col-span-3">
                 <div className="font-medium">@{p.username}</div>
                 <div className="text-[10px] font-mono text-slate-500">{p.channel_name} · {new Date(p.created_at).toLocaleString()}</div>
+                {isStuck && <div className="text-[10px] font-mono text-amber-400 mt-0.5" data-testid={`mp-stuck-${p.id}`}>waiting {ageMin} min</div>}
               </div>
-              <div className="col-span-6 sm:col-span-2 font-mono text-xl text-yellow-300">₹{p.amount.toLocaleString()}</div>
+              <div className="col-span-6 sm:col-span-2 font-mono text-xl text-yellow-300">{p.currency === "usdt" ? `$${p.pay_amount ? p.pay_amount.toFixed(4) : p.amount}` : `₹${p.amount.toLocaleString()}`}</div>
               <div className="col-span-6 sm:col-span-3 text-xs">
                 <div className="text-[10px] uppercase text-slate-500">UTR</div>
                 <div className="font-mono break-all">{p.utr}</div>
@@ -798,20 +810,35 @@ function WithdrawalsAdmin() {
   );
 }
 
+const AUDIT_FILTERS = [["", "All actions"], ["recharge", "Deposits"], ["withdrawal", "Withdrawals"], ["channel", "Payment channels"], ["user", "User changes"], ["manager", "Managers"]];
+
 function AuditLogsAdmin() {
   const [items, setItems] = useState([]);
+  const [action, setAction] = useState("");
+  const [actor, setActor] = useState("");
   useEffect(() => {
-    (async () => {
-      try { const r = await api.get("/admin/audit-logs?limit=50"); setItems(r.data.items); }
-      catch (e) { toast.error(errorText(e)); }
-    })();
-  }, []);
+    const t = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({ limit: "200", ...(action ? { action } : {}), ...(actor.trim() ? { actor: actor.trim() } : {}) });
+        const r = await api.get(`/admin/audit-logs?${qs}`); setItems(r.data.items);
+      } catch (e) { toast.error(errorText(e)); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [action, actor]);
   return (
     <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-audit-logs">
       <div className="flex items-center gap-2 mb-4">
         <FileText className="w-4 h-4 text-yellow-400" />
         <h2 className="font-heading font-bold text-lg">Audit log</h2>
-        <span className="ml-auto text-xs text-slate-500">{items.length} recent actions</span>
+        <span className="ml-auto text-xs text-slate-500" data-testid="audit-count">{items.length} actions</span>
+      </div>
+      <div className="flex flex-wrap gap-2 mb-4">
+        <select value={action} onChange={(e) => setAction(e.target.value)} data-testid="audit-filter-action"
+                className="bg-black/40 border border-white/10 rounded-md px-3 py-2 text-xs outline-none focus:border-yellow-500">
+          {AUDIT_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Filter by who (username)" data-testid="audit-filter-actor"
+               className="flex-1 min-w-[160px] bg-black/40 border border-white/10 rounded-md px-3 py-2 text-xs outline-none focus:border-yellow-500" />
       </div>
       {items.length === 0 && (
         <div className="py-6 text-center text-slate-500 text-sm">No admin actions logged yet.</div>
@@ -820,7 +847,7 @@ function AuditLogsAdmin() {
         {items.map((r) => (
           <div key={r.id} className="grid grid-cols-12 gap-2 text-xs px-3 py-2 rounded border border-white/5 bg-black/20">
             <div className="col-span-3 text-slate-500">{new Date(r.created_at).toLocaleString()}</div>
-            <div className="col-span-2">@{r.actor_username}</div>
+            <div className="col-span-2">@{r.actor_username}{r.actor_role === "system" && <span className="ml-1 text-[9px] uppercase text-emerald-400">auto</span>}</div>
             <div className="col-span-3 text-yellow-300 uppercase">{r.action}</div>
             <div className="col-span-3 text-slate-400 break-all">{JSON.stringify(r.target)}</div>
             <div className="col-span-1 text-slate-500">{r.ip}</div>
