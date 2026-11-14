@@ -16,7 +16,7 @@ AI_MODEL = "claude-opus-5-5"
 MAX_HISTORY = 20
 
 SUPPORT_PROMPT = """You are Loomix Support, the 24/7 help assistant for the Loomix gaming app.
-Be short, friendly and clear (2-5 sentences, plain English, no markdown tables).
+Be short, friendly and clear (2-5 sentences, plain English). Plain text only: no markdown, no # headings, no ** bold.
 Facts you can rely on:
 - Deposits: USDT on Tron (TRC-20) is the main channel. The player taps Wallet > Recharge > USDT TRC-20, enters an amount, and gets an exact amount (4 decimals) plus an address. Sending that exact amount credits the balance automatically, usually within a minute after network confirmation. 1 USDT = {rate} coins, plus a {bonus}% crypto bonus. If they sent a different amount or paid late, they can paste the 64-character txid on the same screen.
 - Only USDT on the TRC-20 network is accepted. Funds sent on another network may be lost.
@@ -30,14 +30,14 @@ Player context (private, use only to answer their questions): {ctx}"""
 
 ADMIN_PROMPT = """You are the Loomix admin assistant for the platform operator.
 Answer questions using ONLY the platform snapshot JSON below. If something is not in the snapshot, say so plainly.
-Be concise, use short bullet lists, show numbers with units (coins/INR or USDT). Point out notable risks (stuck deposits, large pending withdrawals).
+Plain text only: no markdown symbols (#, **). Use "- " for bullets. Be concise, show numbers with units (coins/INR or USDT). Point out notable risks (stuck deposits, large pending withdrawals).
 Snapshot generated at {at}:
 {snapshot}"""
 
 WRITER_PROMPT = """You write short marketing and notice copy for Loomix, a mobile gaming app (black and gold brand).
 Write in clear, energetic but honest English. Never promise or imply guaranteed winnings, easy money or risk-free play.
 Never invent bonuses, percentages or dates the admin didn't provide. Add "Play responsibly. 18+" to promotions.
-Output only the final copy, no explanations. Give 2 alternative versions separated by a line containing only ---."""
+Plain text only, no markdown symbols (#, **). Output only the final copy, no explanations. Give 2 alternative versions separated by a line containing only ---."""
 
 KIND_GUIDE = {
     "banner": "a home-screen banner: headline under 8 words plus one subline under 14 words",
@@ -164,10 +164,12 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
         now = datetime.now(timezone.utc)
         d1, d7 = now - timedelta(days=1), now - timedelta(days=7)
         real = {"is_demo": {"$ne": True}}
+        demo_ids = [str(u["_id"]) async for u in db.users.find({"is_demo": True}, {"_id": 1})]
+        nd = {"user_id": {"$nin": demo_ids}}
 
         async def dep_sum(since, currency):
             agg = db.manual_payments.aggregate([
-                {"$match": {"status": "approved", "currency": currency, "created_at": {"$gte": since}}},
+                {"$match": {**nd, "status": "approved", "currency": currency, "created_at": {"$gte": since}}},
                 {"$group": {"_id": None, "sum": {"$sum": "$amount"}, "n": {"$sum": 1}}}])
             row = await agg.to_list(1)
             return {"total": row[0]["sum"], "count": row[0]["n"]} if row else {"total": 0, "count": 0}
@@ -180,7 +182,7 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
             return {"total_coins": row[0]["sum"], "count": row[0]["n"]} if row else {"total_coins": 0, "count": 0}
 
         top = await db.manual_payments.aggregate([
-            {"$match": {"status": "approved", "created_at": {"$gte": d7}}},
+            {"$match": {**nd, "status": "approved", "created_at": {"$gte": d7}}},
             {"$group": {"_id": "$username", "deposits": {"$sum": "$amount"}, "n": {"$sum": 1}}},
             {"$sort": {"deposits": -1}}, {"$limit": 5}]).to_list(5)
         return {
@@ -190,10 +192,10 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
                       "managers": await db.users.count_documents({"role": "manager"})},
             "deposits": {"inr_24h": await dep_sum(d1, "inr"), "inr_7d": await dep_sum(d7, "inr"),
                          "usdt_24h": await dep_sum(d1, "usdt"), "usdt_7d": await dep_sum(d7, "usdt"),
-                         "pending_review": await db.manual_payments.count_documents({"status": "pending"}),
+                         "pending_review": await db.manual_payments.count_documents({**nd, "status": "pending"}),
                          "stuck_over_30min": await db.manual_payments.count_documents(
-                             {"status": "pending", "created_at": {"$lt": now - timedelta(minutes=30)}}),
-                         "usdt_orders_awaiting_payment": await db.manual_payments.count_documents({"status": "awaiting"})},
+                             {**nd, "status": "pending", "created_at": {"$lt": now - timedelta(minutes=30)}}),
+                         "usdt_orders_awaiting_payment": await db.manual_payments.count_documents({**nd, "status": "awaiting"})},
             "withdrawals": {"pending": await wd("pending"), "approved_7d": await wd("approved", d7)},
             "bets_24h": await db.bets.count_documents({"created_at": {"$gte": d1}}),
             "top_depositors_7d": [{"username": t["_id"], "deposits": t["deposits"], "count": t["n"]} for t in top],

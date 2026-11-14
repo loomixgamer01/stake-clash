@@ -113,7 +113,7 @@ export const AiAssistantAdmin = () => {
   const [tab, setTab] = useState("ask");
   const TabBtn = ({ id, icon, label }) => (
     <button type="button" onClick={() => setTab(id)} data-testid={`ai-tab-${id}`}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-colors ${tab === id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-colors ${tab === id ? "bg-amber-400 text-slate-900 font-semibold" : "text-slate-600 hover:bg-slate-100"}`}>
       {icon}{label}
     </button>
   );

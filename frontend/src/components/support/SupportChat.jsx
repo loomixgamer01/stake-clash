@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Loader2, Sparkles, UserRound } from "lucide-react";
+import { Send, Loader2, Sparkles, UserRound, RotateCcw } from "lucide-react";
 import api from "@/lib/api";
 import { streamAI } from "@/lib/aiStream";
 
@@ -48,6 +48,12 @@ export const SupportChat = ({ human }) => {
 
   return (
     <div className="flex flex-col h-full" data-testid="ai-support-chat">
+      {msgs.length > 0 && (
+        <button type="button" disabled={busy} onClick={() => { setMsgs([]); setSessionId(null); }} data-testid="ai-new-chat"
+                className="self-end mb-1 inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors">
+          <RotateCcw className="w-3 h-3" /> New chat
+        </button>
+      )}
       <div className="flex-1 overflow-y-auto space-y-2 pr-1" data-testid="ai-chat-messages">
         {msgs.length === 0 && (
           <div className="text-center py-4">

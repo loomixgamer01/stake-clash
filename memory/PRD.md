@@ -650,3 +650,11 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - UPI: dynamic QR / deep link with the amount and an LMX<username> reference; admin approves with one tap (no auto bank detection; SMS/bank-scraping or grey gateways were declined for legal reasons).
 - Admin: stuck-deposit alert (pending > 30 min) with a sidebar badge, unmatched-transfer count, GET /api/admin/payments/stuck, /admin/payments/unmatched-transfers. Audit log filters (action/actor), plus new audit entries: recharge_reject, channel_create/update/delete, recharge_auto_credit (system).
 - Backlog: gaming-approved payment provider for automatic INR (user has no agreement yet); BEP-20 deferred; server.py refactor.
+
+## 2026-11 — Claude AI (iteration_29, tested)
+- Model claude-opus-5-5 via emergentintegrations with the user's own ANTHROPIC_API_KEY (backend env). Code in /app/backend/ai_assistant.py (router included at the end of server.py).
+- Player support chat (FloatingSupport -> SupportChat): SSE streaming, sessions in db.ai_chats, player context (balance, turnover, last deposits/withdrawals), "Talk to a person" (Telegram or mailto), New chat button. Logged-out visitors see the contact card.
+- Admin "AI assistant" section: Ask (live platform snapshot, demo excluded, multi-turn) and Write copy (banner/announcement/notice/message, 2 versions).
+- Endpoints: GET /api/ai/support/config, POST /api/ai/support/chat, GET /api/ai/support/history, POST /api/admin/ai/ask, POST /api/admin/ai/draft.
+- Casino API (iGamingAPI / world-casino-api.com, test env, opens in a new tab): BLOCKED waiting on API docs (game list, launch, wallet callbacks, signature). User was told to regenerate the token/panel password they exposed in a screenshot.
+- UPI automation: not possible (India's 2025 online gaming law blocks banks/UPI from processing real-money gaming payments).

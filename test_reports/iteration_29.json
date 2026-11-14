@@ -1,0 +1,38 @@
+{
+  "summary": "Tested the Claude AI features (model claude-opus-5-5, SSE streaming) on backend and frontend. Backend: 10/10 pytest pass. Public config works. Player support chat streams session -> delta -> done. Multi-turn memory works (it remembered 'Ravi'). History endpoint works. Guards work: unauth 401, player on admin routes 403, invalid kind 422, empty message 422. The deposit answer mentions TRC-20, the exact amount and 'Talk to a person' after 30 min, and refuses to promise wins. Admin ask is correct: 1 pending deposit, which matches the DB, and multi-turn works. Draft returns 2 versions separated by ---. Frontend: the player AI panel at 390px opens and streams a reply. The 'Talk to a person' link is mailto:support@coinclash.io. History persists after close/reopen. No horizontal overflow at 360px. Logged-out visitors see the old contact card. Admin Ask and Write work end to end, including Copy and its toast. Found one visible UI bug: the active admin tab label can't be seen. About 8 LLM calls in total.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/admin/ai/ask (_admin_snapshot)", "issue": "The UI says 'Demo accounts are excluded', but the deposit sums (dep_sum), the pending/stuck deposit counts and top_depositors_7d do not filter out demo users. Only users and withdrawals are filtered."},
+      {"endpoint": "/api/admin/ai/ask, /api/admin/ai/draft", "issue": "The model returns markdown (#, **bold**), but the UI shows plain text with whitespace-pre-wrap, so raw asterisks and # appear. Either tell the model 'no markdown' in ADMIN_PROMPT/WRITER_PROMPT or render the markdown."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AiAssistantAdmin TabBtn", "issue": "The active tab label is invisible: it is a dark pill with no readable text. Root cause: index.css line 111 '[data-testid=admin-root] .card-surface .text-white { color:#0f172a !important }' overrides text-white on the bg-slate-900 active tab. Fix: use a different active style, e.g. bg-amber-400 text-slate-900, or exclude it from the override.", "selector": "[data-testid='ai-tab-ask'], [data-testid='ai-tab-write']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin AI Ask answer", "issues": ["Raw markdown symbols (#, **) shown in the answer box"]},
+      {"screen": "Player support chat", "issues": ["Once there is history, there is no way to start a new conversation, and the starter chips never show again. Consider adding a 'New chat' button."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_ai_assistant.py", "/app/test_reports/pytest/pytest_ai_partial.xml"],
+  "action_items": [
+    "Fix the invisible active tab text in the admin AI section (CSS !important override of .text-white inside .card-surface)",
+    "Remove markdown from the admin ask/draft output, or render it as markdown",
+    "Filter is_demo out of the deposit aggregates and top depositors in _admin_snapshot, so they match the 'Demo accounts are excluded' copy"
+  ],
+  "critical_code_review_comments": [
+    "_stream passes the system prompt both as system_message and as the first entry of initial_messages. It works, but it is duplicated.",
+    "If the stream fails, the user's message is not saved in the session, so history loses that turn. This is acceptable, just noting it.",
+    "AskPanel only adds the previous Q/A to the log when s.text is non-empty. After an error, the question that failed is silently dropped.",
+    "ai_chats has no index on (user_id, kind, updated_at). The history query sorts by updated_at, so add an index as the data grows."
+  ],
+  "updated_files": ["/app/backend/tests/test_ai_assistant.py"],
+  "success_rate": {"backend": "100%", "frontend": "90% (1 visual bug)"},
+  "seed_data_creation": "Created ai_chats sessions for player@coinclash.io and admin@coinclash.io through normal API use. No other data changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "AI tests are in /app/backend/tests/test_ai_assistant.py. Run them with -p no:xdist. The LLM tests cost money; use -k to select. The player's support history is not empty, so the starter chips (ai-starter-N) were not checked in the UI; that needs a fresh user. Telegram is not set, so the 'Talk to a person' link uses mailto:support@coinclash.io."
+}
