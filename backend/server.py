@@ -6449,4 +6449,4 @@ app.include_router(build_ai_router(
 
 from casino import build_casino_router  # noqa: E402
 
-app.include_router(build_casino_router(db, get_current_user, get_admin_user), prefix="/api")
+app.include_router(build_casino_router(db, get_current_user, get_admin_user, _audit_log), prefix="/api")

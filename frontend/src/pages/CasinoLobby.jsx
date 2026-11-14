@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Loader2, FlaskConical } from "lucide-react";
+import { Search, Loader2, FlaskConical, Lock } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../lib/api";
 
@@ -72,6 +72,16 @@ export default function CasinoLobby() {
       setLaunching(null);
     }
   };
+
+  if (status && !status.enabled) {
+    return (
+      <div className="py-20 text-center" data-testid="casino-closed">
+        <Lock className="w-8 h-8 text-zinc-500 mx-auto" />
+        <div className="text-lg font-semibold text-slate-100 mt-3">Casino is closed right now</div>
+        <p className="text-sm text-zinc-400 mt-1">Please check back later. Loomix games are still open.</p>
+      </div>
+    );
+  }
 
   return (
     <div data-testid="casino-lobby">

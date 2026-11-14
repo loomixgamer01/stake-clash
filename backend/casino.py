@@ -17,6 +17,10 @@ logger = logging.getLogger("loomix.casino")
 CATALOG_TTL = timedelta(hours=6)
 
 
+class CasinoSettingsIn(BaseModel):
+    enabled: bool
+
+
 class LaunchIn(BaseModel):
     game_uid: str = Field(min_length=1, max_length=32)
     game_name: str | None = Field(default=None, max_length=120)
@@ -50,8 +54,12 @@ def _num(v) -> float:
         return 0.0
 
 
-def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
+def build_casino_router(db, get_current_user, get_admin_user, audit_log) -> APIRouter:
     r = APIRouter()
+
+    async def _enabled() -> bool:
+        doc = await db.settings.find_one({"_id": "casino"})
+        return bool(doc.get("enabled", True)) if doc else True
 
     async def _cached(key: str, url: str, params: dict | None = None) -> dict:
         doc = await db.casino_cache.find_one({"_id": key})
@@ -113,12 +121,27 @@ def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
     @r.get("/casino/status")
     async def casino_status(user=Depends(get_current_user)):
         ready = bool(os.environ.get("CASINO_API_TOKEN")) and len(os.environ.get("CASINO_API_SECRET", "")) == 32
-        return {"ready": ready, "mode": os.environ.get("CASINO_ENV", "test")}
+        return {"ready": ready, "mode": os.environ.get("CASINO_ENV", "test"), "enabled": await _enabled()}
+
+    @r.get("/admin/casino/settings")
+    async def admin_casino_settings(admin=Depends(get_admin_user)):
+        return {"enabled": await _enabled(), "mode": os.environ.get("CASINO_ENV", "test"),
+                "open_sessions": await db.casino_sessions.count_documents({"status": "active"})}
+
+    @r.put("/admin/casino/settings")
+    async def admin_update_casino_settings(payload: CasinoSettingsIn, admin=Depends(get_admin_user)):
+        await db.settings.update_one({"_id": "casino"}, {"$set": {
+            "enabled": payload.enabled, "updated_at": datetime.now(timezone.utc),
+            "updated_by": admin.get("username")}}, upsert=True)
+        await audit_log(admin, "casino_unlock" if payload.enabled else "casino_lock", {"enabled": payload.enabled})
+        return {"enabled": payload.enabled}
 
     @r.post("/casino/launch")
     async def casino_launch(payload: LaunchIn, user=Depends(get_current_user)):
         if os.environ.get("CASINO_ENV") != "test":
             raise HTTPException(status_code=503, detail="Live casino mode is locked")
+        if not await _enabled():
+            raise HTTPException(status_code=403, detail="Casino is closed right now")
         key = _secret()
         token = os.environ.get("CASINO_API_TOKEN")
         if not token:
