@@ -286,3 +286,6 @@
 .glow-chip:active:not(:disabled) {
     transform: scale(0.98);
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

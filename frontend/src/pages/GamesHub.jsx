@@ -128,6 +128,16 @@ export default function GamesHub() {
 
       <WelcomeBonusReminder />
 
+      <Link to="/casino" data-testid="games-hub-casino-link"
+            className="mt-3 flex items-center gap-3 p-4 rounded-xl bg-[#16181C] border border-[#F5C518]/25 active:scale-[0.98] transition-transform">
+        <div className="w-10 h-10 rounded-lg bg-[#F5C518]/10 flex items-center justify-center shrink-0"><Sparkles className="w-5 h-5 text-[#F5C518]" /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-slate-100">Casino lobby</div>
+          <div className="text-[11px] text-zinc-400 truncate">Thousands of slots, crash and live games</div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-zinc-500" />
+      </Link>
+
       <div className="grid grid-cols-1 gap-3 mt-3">
         {GAMES.map((g) => {
           const Preview = GAME_PREVIEWS[g.id];

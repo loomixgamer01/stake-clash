@@ -19,6 +19,7 @@ import PaymentSuccess from "@/pages/PaymentSuccess";
 import Admin from "@/pages/Admin";
 import PlayArena from "@/pages/PlayArena";
 import GamesHub from "@/pages/GamesHub";
+import CasinoLobby from "@/pages/CasinoLobby";
 import GamePlay from "@/pages/GamePlay";
 import ColorLottery from "@/pages/ColorLottery";
 import NumberLottery from "@/pages/NumberLottery";
@@ -82,6 +83,7 @@ export default function App() {
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/games" element={<Protected><GamesHub /></Protected>} />
+              <Route path="/casino" element={<Protected><CasinoLobby /></Protected>} />
               <Route path="/games/color" element={<Protected><ColorLottery /></Protected>} />
               <Route path="/games/number-lottery" element={<Protected><NumberLottery /></Protected>} />
               <Route path="/games/mines" element={<Protected><MinesGame /></Protected>} />

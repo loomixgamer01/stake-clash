@@ -658,3 +658,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Endpoints: GET /api/ai/support/config, POST /api/ai/support/chat, GET /api/ai/support/history, POST /api/admin/ai/ask, POST /api/admin/ai/draft.
 - Casino API (iGamingAPI / world-casino-api.com, test env, opens in a new tab): BLOCKED waiting on API docs (game list, launch, wallet callbacks, signature). User was told to regenerate the token/panel password they exposed in a screenshot.
 - UPI automation: not possible (India's 2025 online gaming law blocks banks/UPI from processing real-money gaming payments).
+
+## 2026-11 — iGamingAPI (SoftAPI) casino, test mode
+- /app/backend/casino.py: catalog cache (igamingapis.com/provider, /provider/brands/?brand_id=), launch POST CASINO_API_URL {token, payload=AES-256-ECB/PKCS7 base64 with the 32-char secret}, numeric player ids (db.casino_players, counter from 100001), callback /api/casino/callback (encrypted payload; plain JSON only allowed in test), idempotent via casino_rounds.key (serial_number or round:bet:win), mirror ledger coins += win-bet, bet counts toward turnover. Live mode locked unless CASINO_ENV=test.
+- Env: CASINO_API_URL, CASINO_CATALOG_URL, CASINO_ENV=test, CASINO_CURRENCY=INR, secrets CASINO_API_TOKEN/CASINO_API_SECRET.
+- Frontend: /casino lobby (provider chips, search, 3-col grid, opens in new tab), link card in GamesHub.
+- BLOCKED: provider says "No IPs whitelisted". Preview server IP 34.170.12.145 must be whitelisted in the portal (the production IP will differ after deploy). Callback was verified with a simulated encrypted event (+15 coins, duplicate ignored). Real launch not yet tested.
+- Known risk: notify-only model, so the player can spend the same balance in Loomix games during a casino session (coins can go negative). Consider locking the balance during sessions before going live.

@@ -6133,6 +6133,10 @@ async def on_startup():
     await db.manager_salaries.create_index([("manager_id", 1), ("month", 1)], unique=True)
     await db.manager_invites.create_index("code", unique=True)
     await db.usdt_incoming.create_index("txid", unique=True)
+    await db.casino_rounds.create_index("key", unique=True)
+    await db.casino_players.create_index("user_id", unique=True)
+    await db.casino_players.create_index("player_no", unique=True)
+    await db.casino_rounds.create_index([("user_id", 1), ("created_at", -1)])
     await db.usdt_incoming.create_index([("matched_payment_id", 1), ("created_at", -1)])
     await db.manual_payments.create_index([("channel_id", 1), ("status", 1), ("pay_micro", 1)])
     # USDT BEP-20 auto-deposit verifier (BSC JSON-RPC)
@@ -6441,3 +6445,7 @@ app.include_router(build_ai_router(
     db, get_current_user, get_admin_user, get_support_config,
     {"rate": int(USDT_INR_RATE), "bonus": CRYPTO_RECHARGE_BONUS_PERCENT, "wmin": WITHDRAW_MIN, "wmax": WITHDRAW_MAX},
 ), prefix="/api")
+
+from casino import build_casino_router  # noqa: E402
+
+app.include_router(build_casino_router(db, get_current_user, get_admin_user), prefix="/api")
