@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Headphones, Mail, Send, X, Clock } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import api from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
+import { SupportChat } from "@/components/support/SupportChat";
 
 /**
  * Bottom-right floating support widget.
@@ -17,6 +19,8 @@ export default function FloatingSupport() {
   const [cfg, setCfg] = useState(null);
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [aiOn, setAiOn] = useState(false);
+  const { user } = useAuth();
 
   useEffect(() => {
     let alive = true;
@@ -25,21 +29,41 @@ export default function FloatingSupport() {
         const r = await api.get("/support-config");
         if (alive) setCfg(r.data);
       } catch { /* noop */ }
+      try {
+        const a = await api.get("/ai/support/config");
+        if (alive) setAiOn(Boolean(a.data.enabled));
+      } catch { /* noop */ }
     })();
     return () => { alive = false; };
   }, []);
 
-  if (!cfg || !cfg.support_enabled) return null;
+  if (!cfg) return null;
   if (pathname.startsWith("/admin") || pathname.startsWith("/games/")) return null;
-  const email = (cfg.support_email || "").trim();
-  const tg = (cfg.telegram_url || "").trim();
-  if (!email && !tg) return null;
+  const email = cfg.support_enabled ? (cfg.support_email || "").trim() : "";
+  const tg = cfg.support_enabled ? (cfg.telegram_url || "").trim() : "";
+  const showAi = aiOn && Boolean(user);
+  if (!showAi && !email && !tg) return null;
+  const human = tg || (email ? `mailto:${email}` : null);
 
   const hours = cfg.support_hours || "24/7";
 
   return (
     <div className="fixed bottom-24 z-[45] flex flex-col items-end gap-3" style={{right: 'calc(max(0px, (100vw - 430px) / 2) + 12px)'}} data-testid="floating-support">
-      {open && (
+      {open && showAi && (
+        <div className="card-surface rounded-xl p-3 w-[calc(100vw-24px)] max-w-[360px] h-[min(70vh,500px)] flex flex-col border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="ai-support-panel">
+          <div className="flex items-center justify-between mb-2 px-1">
+            <div>
+              <div className="font-heading text-base font-semibold">Loomix Support</div>
+              <div className="text-[10px] text-zinc-500">AI assistant · replies instantly</div>
+            </div>
+            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white" data-testid="ai-support-close">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex-1 min-h-0"><SupportChat human={human} /></div>
+        </div>
+      )}
+      {open && !showAi && (
         <div className="card-surface rounded-xl p-4 w-[260px] sm:w-72 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200" data-testid="floating-support-panel">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>

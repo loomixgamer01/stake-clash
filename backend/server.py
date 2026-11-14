@@ -6433,3 +6433,11 @@ async def _bep20_deposit_poller():
 @app.on_event("shutdown")
 async def on_shutdown():
     client.close()
+
+
+from ai_assistant import build_ai_router  # noqa: E402
+
+app.include_router(build_ai_router(
+    db, get_current_user, get_admin_user, get_support_config,
+    {"rate": int(USDT_INR_RATE), "bonus": CRYPTO_RECHARGE_BONUS_PERCENT, "wmin": WITHDRAW_MIN, "wmax": WITHDRAW_MAX},
+), prefix="/api")
