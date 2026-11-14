@@ -6135,6 +6135,7 @@ async def on_startup():
     await db.usdt_incoming.create_index("txid", unique=True)
     await db.casino_rounds.create_index("key", unique=True)
     await db.casino_players.create_index("user_id", unique=True)
+    await db.casino_sessions.create_index([("user_id", 1), ("status", 1)])
     await db.casino_players.create_index("player_no", unique=True)
     await db.casino_rounds.create_index([("user_id", 1), ("created_at", -1)])
     await db.usdt_incoming.create_index([("matched_payment_id", 1), ("created_at", -1)])

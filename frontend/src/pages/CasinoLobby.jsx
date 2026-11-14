@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Loader2, ExternalLink, FlaskConical } from "lucide-react";
+import { Search, Loader2, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../lib/api";
 
@@ -62,15 +62,15 @@ export default function CasinoLobby() {
   }, [games, q]);
 
   const play = async (g) => {
-    const win = window.open("about:blank", "_blank");
+    if (launching) return;
     setLaunching(g.game_uid);
     try {
       const r = await api.post("/casino/launch", { game_uid: g.game_uid, game_name: g.name });
-      if (win) win.location.href = r.data.url; else window.location.href = r.data.url;
+      window.location.href = r.data.url;
     } catch (e) {
-      if (win) win.close();
       toast.error(errorText(e));
-    } finally { setLaunching(null); }
+      setLaunching(null);
+    }
   };
 
   return (
@@ -78,9 +78,8 @@ export default function CasinoLobby() {
       <div className="flex items-end justify-between gap-3 mb-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-slate-100">Casino</h1>
-          <p className="text-zinc-400 text-sm mt-0.5">Slots, crash and live games. Opens in a new tab.</p>
+          <p className="text-zinc-400 text-sm mt-0.5">Your full balance goes into the game and comes back when you return to Loomix.</p>
         </div>
-        <ExternalLink className="w-4 h-4 text-zinc-500 shrink-0" />
       </div>
       {status?.mode === "test" && (
         <div className="flex items-center gap-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2 mb-3" data-testid="casino-test-banner">

@@ -1,4 +1,7 @@
+import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import api from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINRCompact } from "../lib/format";
 import { LogOut, Plus, Swords } from "lucide-react";
@@ -13,7 +16,18 @@ import TierUpCelebration from "./TierUpCelebration";
  * The bottom nav is always visible. No desktop menu at all.
  */
 export default function Layout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, logout, refresh } = useAuth();
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    api.post("/casino/settle").then((r) => {
+      if (r.data.returned > 0) {
+        toast.success(`₹${r.data.returned.toLocaleString()} returned from casino`);
+        refresh();
+      }
+    }).catch(() => {});
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
 
   const handleLogout = async () => {

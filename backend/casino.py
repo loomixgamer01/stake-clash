@@ -83,6 +83,19 @@ def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
             return (await db.casino_players.find_one({"user_id": user_id}))["player_no"]
         return no
 
+    async def _settle(user_id: str) -> int:
+        """Close the active casino session and return its remaining balance to Loomix."""
+        sess = await db.casino_sessions.find_one_and_update(
+            {"user_id": user_id, "status": "active"},
+            {"$set": {"status": "settled", "settled_at": datetime.now(timezone.utc)}})
+        if not sess:
+            return 0
+        amount = max(0, int(round(sess["seed"] + sess.get("net", 0))))
+        if amount:
+            await db.users.update_one({"_id": ObjectId(user_id)}, {"$inc": {"coins": amount}})
+        await db.casino_sessions.update_one({"_id": sess["_id"]}, {"$set": {"returned": amount}})
+        return amount
+
     @r.get("/casino/providers")
     async def casino_providers(user=Depends(get_current_user)):
         data = await _cached("providers", f"{os.environ['CASINO_CATALOG_URL']}/")
@@ -110,13 +123,26 @@ def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
         token = os.environ.get("CASINO_API_TOKEN")
         if not token:
             raise HTTPException(status_code=503, detail="Casino is not configured yet")
-        fresh = await db.users.find_one({"_id": user["_id"]}, {"coins": 1})
-        balance = max(0, int(fresh.get("coins", 0)))
-        if balance <= 0:
+        uid = str(user["_id"])
+        await _settle(uid)
+        before = await db.users.find_one_and_update({"_id": user["_id"], "coins": {"$gt": 0}}, {"$set": {"coins": 0}})
+        if not before:
             raise HTTPException(status_code=400, detail="Add balance to play casino games")
+        balance = int(before.get("coins", 0))
+        player_no = await _player_no(uid)
+        now = datetime.now(timezone.utc)
+        sess = await db.casino_sessions.insert_one({
+            "user_id": uid, "player_no": player_no, "seed": balance, "net": 0, "status": "starting",
+            "game_uid": payload.game_uid, "game_name": payload.game_name, "created_at": now, "last_event_at": now})
+
+        async def _abort(detail: str):
+            await db.casino_sessions.update_one({"_id": sess.inserted_id}, {"$set": {"status": "failed"}})
+            await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": balance}})
+            raise HTTPException(status_code=400, detail=detail)
+
         base = os.environ["FRONTEND_URL"].rstrip("/")
         plain = {
-            "user_id": await _player_no(str(user["_id"])), "balance": balance, "game_uid": payload.game_uid, "token": token,
+            "user_id": player_no, "balance": balance, "game_uid": payload.game_uid, "token": token,
             "timestamp": int(time.time() * 1000), "return": f"{base}/casino",
             "callback": f"{base}/api/casino/callback", "language": "en",
             "currency_code": os.environ.get("CASINO_CURRENCY", "INR"),
@@ -128,14 +154,29 @@ def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
                 body = res.json()
         except Exception:
             logger.exception("Casino launch failed")
-            raise HTTPException(status_code=400, detail="Game provider is not responding, try again")
+            body = None
         await db.casino_launches.insert_one({
-            "user_id": str(user["_id"]), "username": user.get("username"), "game_uid": payload.game_uid,
-            "game_name": payload.game_name, "balance_sent": balance, "code": body.get("code"),
-            "msg": body.get("msg"), "created_at": datetime.now(timezone.utc)})
+            "user_id": uid, "username": user.get("username"), "game_uid": payload.game_uid,
+            "game_name": payload.game_name, "balance_sent": balance, "code": (body or {}).get("code"),
+            "msg": (body or {}).get("msg"), "created_at": now})
+        if body is None:
+            await _abort("Game provider is not responding, try again")
         if body.get("code") != 0 or not (body.get("data") or {}).get("url"):
-            raise HTTPException(status_code=400, detail=f"Game could not start: {body.get('msg') or 'unknown error'}")
-        return {"url": body["data"]["url"]}
+            await _abort(f"Game could not start: {body.get('msg') or 'unknown error'}")
+        await db.casino_sessions.update_one({"_id": sess.inserted_id}, {"$set": {"status": "active"}})
+        return {"url": body["data"]["url"], "balance_moved": balance}
+
+    @r.post("/casino/settle")
+    async def casino_settle(user=Depends(get_current_user)):
+        return {"returned": await _settle(str(user["_id"]))}
+
+    @r.get("/casino/session")
+    async def casino_session(user=Depends(get_current_user)):
+        sess = await db.casino_sessions.find_one({"user_id": str(user["_id"]), "status": "active"})
+        if not sess:
+            return {"active": False}
+        return {"active": True, "game_name": sess.get("game_name"),
+                "balance": max(0, int(round(sess["seed"] + sess.get("net", 0))))}
 
     @r.post("/casino/callback")
     async def casino_callback(request: Request):
@@ -174,11 +215,17 @@ def build_casino_router(db, get_current_user, get_admin_user) -> APIRouter:
                 "encrypted": encrypted, "raw": event, "created_at": datetime.now(timezone.utc)})
         except DuplicateKeyError:
             return {"code": 0, "msg": "OK"}
-        delta = round(win - bet)
-        inc = {"coins": delta}
+        now = datetime.now(timezone.utc)
+        sess = await db.casino_sessions.find_one_and_update(
+            {"user_id": member, "status": {"$in": ["active", "starting"]}},
+            {"$inc": {"net": win - bet}, "$set": {"last_event_at": now}})
+        inc = {} if sess else {"coins": int(round(win - bet))}
         if bet > 0:
             inc.update({"wager_progress": int(round(bet)), "total_wagered": int(round(bet))})
-        await db.users.update_one({"_id": uid}, {"$inc": inc})
+        if inc:
+            await db.users.update_one({"_id": uid}, {"$inc": inc})
+        if sess:
+            await db.casino_rounds.update_one({"key": key}, {"$set": {"session_id": str(sess["_id"])}})
         return {"code": 0, "msg": "OK"}
 
     @r.get("/casino/history")
