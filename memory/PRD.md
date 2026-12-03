@@ -667,3 +667,13 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Known risk: notify-only model, so the player can spend the same balance in Loomix games during a casino session (coins can go negative). Consider locking the balance during sessions before going live.
 - 2026-11 update: transfer-wallet model per user. Launch settles any old session, moves the full balance to db.casino_sessions (seed), sets coins to 0 and refunds on launch failure. Callbacks add win-bet to session.net (and go straight to coins if no session is open). The balance returns ONLY when the player opens Loomix again: Layout calls POST /api/casino/settle on load (no auto timeout, per user choice). GET /api/casino/session. Games open on the same page; the provider return URL is /casino.
 - 2026-11: Admin "Casino" section: Lock/Unlock switch (db.settings _id "casino", logged as casino_lock/casino_unlock in the audit log), 7-day stats. When locked, the lobby shows "closed", the GamesHub card is hidden, and launch returns 403; open sessions settle normally.
+
+## 2026-12 — Speed & smoothness (iteration_30 + fixes)
+- Lazy-loaded routes (src/lib/pageLoaders.js) with a PageSkeleton fallback; game pages are prefetched when the browser is idle on GamesHub.
+- Instant balance via AuthContext.adjustCoins (stake taken off on play, payout added on result) plus a background refresh(). BalanceChip in the header shows the full compact amount and a -₹/+₹ flash; at 360px the "Add" label hides.
+- GamePlay coin/dice/number animations 2.2-2.7s -> 1.2-1.4s; result in ~1.8s from the click (stage exits 80ms). Plinko ball uses transforms (smooth), and multiple balls can be in flight. Mines and lotteries no longer wait on balance refreshes.
+- Removed backdrop blur from the sticky header and bottom nav; tap highlight off, touch-action manipulation, reduced-motion support.
+- PWA: public/manifest.json, icon-192/512.png, sw.js (registered in production builds only; cache-first for /static, network-first for navigation, never /api).
+- Casino locked by admin on user request (2026-12).
+- Razorpay payment links declined: Razorpay's terms ban betting/gaming merchants, and India's 2025 law blocks payment providers for real-money gaming.
+- Note: AviatorGame.jsx exists but isn't routed.

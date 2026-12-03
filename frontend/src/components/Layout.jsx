@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
+import { BalanceChip } from "./BalanceChip";
 import { useAuth } from "../contexts/AuthContext";
-import { formatINRCompact } from "../lib/format";
 import { LogOut, Plus, Swords } from "lucide-react";
 import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
@@ -47,15 +47,13 @@ export default function Layout({ children }) {
               </div>
               <span className="font-heading font-semibold text-base tracking-tight text-white">Loom<span className="text-[#F5C518]">ix</span></span>
             </Link>
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-[380px]:gap-2 min-w-0">
               {user && user.role !== "admin" && (
                 <>
-                  <div data-testid="header-balance" className="flex items-center bg-[#1B1D21] border border-white/10 rounded-lg px-2.5 h-8 min-w-0">
-                    <span className="font-mono font-semibold text-[#F5C518] text-xs tabular-nums truncate max-w-[70px]" data-testid="header-coins">{formatINRCompact(user.coins)}</span>
-                  </div>
+                  <BalanceChip coins={user.coins} />
                   <Link to="/wallet" data-testid="recharge-btn"
                         className="btn-gold px-3 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                    <Plus className="w-3.5 h-3.5" strokeWidth={2.2} /> Add
+                    <Plus className="w-3.5 h-3.5" strokeWidth={2.2} /><span className="hidden min-[380px]:inline">Add</span>
                   </Link>
                 </>
               )}

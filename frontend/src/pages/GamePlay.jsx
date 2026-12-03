@@ -70,7 +70,7 @@ export default function GamePlay() {
       });
       adjustCoins(-Number(stake));
       setBet(data.bet);
-      const animMs = gameId === "coin" ? 1500 : gameId === "dice" ? 1300 : 1550;
+      const animMs = gameId === "coin" ? 1550 : gameId === "dice" ? 1350 : 1550;
       setTimeout(() => { setPhase("result"); refresh(); }, animMs);
     } catch (e) {
       setErr(errorText(e));
@@ -102,7 +102,7 @@ export default function GamePlay() {
 
       <AnimatePresence mode="wait">
         {phase === "setup" && (
-          <motion.div key="setup" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <motion.div key="setup" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
             <SetupCard
               gameId={gameId}
               stake={stake} setStake={setStake}
@@ -116,7 +116,7 @@ export default function GamePlay() {
           </motion.div>
         )}
         {phase === "playing" && bet && (
-          <motion.div key="playing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div key="playing" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.12 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
             <PlayingStage gameId={gameId} bet={bet} userId={user?.id} />
           </motion.div>
         )}
@@ -127,7 +127,7 @@ export default function GamePlay() {
           </div>
         )}
         {phase === "result" && bet && (
-          <motion.div key="result" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+          <motion.div key="result" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}>
             <ResultStage gameId={gameId} bet={bet} userId={user?.id} onReplay={reset} />
           </motion.div>
         )}

@@ -1,0 +1,33 @@
+{
+  "summary": "Frontend-only testing of the Loomix speed and smoothness changes at 390x800, plus 360 and 430 overflow checks. Working: lazy routes load with no chunk or page errors on all 7 game routes, /wallet, /history, /promotions, /account, /casino, /admin and /manager. Casino is closed (hub link hidden, /casino shows casino-closed). PWA manifest and both icons return 200, the head tags are present, and no service worker registers in dev. The header has no backdrop blur. Balance updates instantly: with a stake of 100 on Coin Flip the header went from 80.5K to 80.4K within 300ms. Plinko allowed 3 balls in flight at once, moved smoothly and landed in the result slot, and the final balance matched the server exactly. Mines start, cash out and bust all matched the server. Color and Number Lottery bets deducted 10 and showed in my-bets. No horizontal overflow at 360 or 430. Main miss: Coin, Dice and Number show the result card about 1.7-2.0s after the click, not the claimed 1.3-1.6s.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout header balance at 360px", "issue": "At 360px wide, header-coins shrinks to just '₹…' (truncate with max-w-[70px] and min-w-0 inside a crowded header). The user cannot see the balance on small phones, so the instant balance update is invisible there.", "selector": "[data-testid='header-coins']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "GamePlay Coin/Dice/Number result timing", "issue": "Measured in the page from the click: server reply at about 90ms, playing-stage mounts at about 310ms, result-stage mounts at coin 1902ms, dice 1711ms, number 1962ms, then fades in for about 0.3s more. Cause: <AnimatePresence mode='wait'> in GamePlay.jsx (around lines 103-134) makes every stage wait for the previous one's exit animation. Setup exits first (about 0.22s, default duration), which delays the playing stage and the start of the animation. Then playing exits (about 0.3s) after animMs, which delays the result card. Animations do land before the result card: coin 313+1400=1713 < 1902, dice 1513 < 1711, number 1748 < 1962. The coin is still finishing while the playing stage fades out (from about 1586 to 1713ms). Fix: give setup and playing a short exit (e.g. exit={{opacity:0, transition:{duration:0.1}}}) or drop mode='wait'. Measure animMs from when the playing stage mounts.", "affected_selectors": ["[data-testid='playing-stage']", "[data-testid='result-stage']"]}
+    ],
+    "design_issues": [
+      {"screen": "Header (all pages)", "issues": ["The compact balance (₹80.6K) hides changes under about ₹100, so the instant balance update cannot be seen for small stakes like ₹10. Consider showing the full amount or briefly flashing the change (e.g. -₹10)."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "GamePlay.jsx: speed up or remove the AnimatePresence mode='wait' exit transitions so the result card appears 1.3-1.6s after the click as intended (currently 1.7-2.0s plus fade-in).",
+    "Layout.jsx: make header-coins readable at 360px (e.g. hide the sound icon on narrow screens or raise max-w).",
+    "PlinkoGame.jsx (minor): each ball's landing calls refresh(). With several balls in flight, the server balance already includes the payouts of balls still falling, and each later landing adds its payout again. The header can briefly overshoot, or show a win before the ball lands, until that ball's own refresh returns. Consider refreshing only when no balls are in flight."
+  ],
+  "critical_code_review_comments": [
+    "PlinkoGame.jsx calls adjustCoins(-stake) only after the server responds (about 5-90ms). Fine in practice, but not truly optimistic.",
+    "sw.js serves every *.json file cache-first with no expiry, so manifest.json changes will be stale in production until the CACHE name is bumped. /static is safe because filenames are hashed.",
+    "GamePlay.jsx: the unkeyed '<div>' loader shown while phase is 'playing' and no bet has arrived sits inside AnimatePresence mode='wait'. It should have a key.",
+    "PageSkeleton is never seen in this preview because prefetchGamePages warms the chunks. Not a problem."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "92%"},
+  "seed_data_creation": "None. Bets placed with the seeded player account: Coin 100, Dice/Number 10 each, Plinko 4x10, Mines 2x10, Color 10 and Number Lottery 10 (the lottery bets are still pending). Casino was not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The header shows the balance compactly; use a stake of 100 or more to see it change, or compare with /api/auth/me. For accurate timings, measure in the page with a MutationObserver on playing-stage and result-stage. Mines-status only renders while a round is active. The 401 console errors are from the /auth/me call made before login and are harmless."
+}
