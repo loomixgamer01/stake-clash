@@ -37,7 +37,7 @@ export const PerformingAgentsAdmin = () => {
               <div className="font-semibold text-slate-900">@{a.username} <span className="text-[10px] font-mono text-slate-400">UID {a.uid}</span>
                 <span className="ml-2 text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{a.role}</span></div>
               <div className="text-xs text-slate-600 mt-0.5">
-                {a.depositing_members} members recharged · {a.first_deposits} first recharges · {inr(a.team_deposits_today)} today
+                {a.depositing_members} {a.depositing_members === 1 ? "member" : "members"} recharged · {a.first_deposits} first {a.first_deposits === 1 ? "recharge" : "recharges"} · {inr(a.team_deposits_today)} today
               </div>
             </div>
           </div>

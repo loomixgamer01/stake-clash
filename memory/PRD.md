@@ -677,3 +677,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Casino locked by admin on user request (2026-12).
 - Razorpay payment links declined: Razorpay's terms ban betting/gaming merchants, and India's 2025 law blocks payment providers for real-money gaming.
 - Note: AviatorGame.jsx exists but isn't routed.
+
+## 2026-12 — RTP control, admin insights, win effects (iteration_31 + fixes)
+- Per-game RTP (GAME_RTP in server.py, db.settings _id "game_rtp", 70-99%, audit game_rtp_update): quick (coin/dice/number vs house), mines, plinko (tables scaled with _nice_mult rounding), color and number lottery (payout = rtp/probability; the table is locked on each bet as pay_table), aviator. Public /api/games/payouts plus /fairness. The old /admin/settings rtp is now labelled "PvP bets payout factor". Quickplay payout uses round().
+- admin_insights.py: /admin/players/lookup (UID = last 8 of id, exact match first, live 10s refresh in UI), /admin/players/pnl (winners/losers; demo, house and admin excluded), /admin/agents/performing (direct referrer plus nearest manager of members with approved deposits today IST; first recharges counted; pending withdrawals with one-tap approve), /admin/invite-link.
+- Admin sections: Player search, Winners & losers, Performing agents, Game RTP, Growth tips (fixed checklist in localStorage plus admin invite link).
+- Player UI: WinBurstProvider (coin burst + count-up + sound) on GamePlay, Mines cashout, Plinko >1x, Color/Number lottery wins; MinesArt (SVG gem/bomb, explosion, board shake, beveled tiles); Mines preview shows 3 full rows; lottery/quick multipliers come from usePayouts (60s cache).
+- Manager downline data (recharges, withdrawals, team stats, salary on team net cash) already existed under /manager.

@@ -87,7 +87,14 @@ def build_insights_router(db, get_admin_user) -> APIRouter:
                {"email": {"$regex": f"^{re.escape(q)}", "$options": "i"}}]
         if re.fullmatch(r"[0-9a-fA-F]{4,24}", q):
             ors.append({"$expr": {"$regexMatch": {"input": {"$toString": "$_id"}, "regex": f"{q.lower()}$"}}})
-        users = await db.users.find({"$or": ors}).limit(8).to_list(8)
+        exact = [{"username": {"$regex": f"^{re.escape(q)}$", "$options": "i"}},
+                 {"email": {"$regex": f"^{re.escape(q)}$", "$options": "i"}}]
+        if re.fullmatch(r"[0-9a-fA-F]{8}", q):
+            exact.append({"$expr": {"$regexMatch": {"input": {"$toString": "$_id"}, "regex": f"{q.lower()}$"}}})
+        first = await db.users.find({"$or": exact}).limit(3).to_list(3)
+        seen = {u["_id"] for u in first}
+        rest = [u for u in await db.users.find({"$or": ors}).limit(12).to_list(12) if u["_id"] not in seen]
+        users = (first + rest)[:8]
         ids = [str(u["_id"]) for u in users]
         cash = await cash_totals(ids)
         pnl = await game_pnl(None, ids)
@@ -115,7 +122,7 @@ def build_insights_router(db, get_admin_user) -> APIRouter:
         since = datetime.now(timezone.utc) - timedelta(days=days) if days > 0 else None
         pnl = await game_pnl(since)
         demo = {str(u["_id"]) async for u in db.users.find({"is_demo": True}, {"_id": 1})}
-        house = {str(u["_id"]) async for u in db.users.find({"role": {"$in": ["bot", "house"]}}, {"_id": 1})}
+        house = {str(u["_id"]) async for u in db.users.find({"role": {"$in": ["bot", "house", "admin"]}}, {"_id": 1})}
         house |= {str(u["_id"]) async for u in db.users.find({"username": "house"}, {"_id": 1})}
         rows = [(k, v) for k, v in pnl.items() if k not in demo and k not in house and v["wagered"] > 0]
         alive = {str(u["_id"]) async for u in db.users.find(

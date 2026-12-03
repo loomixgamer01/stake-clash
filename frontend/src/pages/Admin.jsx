@@ -239,7 +239,8 @@ export default function Admin() {
           <div className="card-surface rounded-xl p-6 mb-10">
             <div className="flex items-center gap-2 mb-4">
               <Settings className="w-4 h-4 text-yellow-400" />
-              <h2 className="font-heading font-bold text-lg">Payout factor</h2>
+              <h2 className="font-heading font-bold text-lg">PvP bets payout factor</h2>
+              <span className="text-xs text-slate-500">Player-vs-player bets only. House games use Game RTP.</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
               <div>

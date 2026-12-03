@@ -1053,7 +1053,7 @@ async def _settle_bet(doc: dict, opponent_user: dict, opponent_choice: str, secr
         creator_wins = (not is_draw) and (d_creator < d_opp)
 
     pot = stake * 2
-    payout = int(pot * rtp)
+    payout = int(round(pot * rtp))
     house_rake = pot - payout
 
     winner_id = None
@@ -1502,7 +1502,11 @@ PLINKO_MULTIPLIERS: dict[tuple[int, str], list[float]] = {
 def _plinko_table(rows: int, risk: str) -> list[float]:
     """Base table scaled so its expected return equals the admin Plinko RTP."""
     k = GAME_RTP["plinko"] / _plinko_base_rtp(rows, risk)
-    return [round(m * k, 2) for m in PLINKO_MULTIPLIERS[(rows, risk)]]
+    return [_nice_mult(m * k) for m in PLINKO_MULTIPLIERS[(rows, risk)]]
+
+
+def _nice_mult(m: float) -> float:
+    return float(round(m)) if m >= 10 else round(m, 1) if m >= 1 else round(m, 2)
 
 
 def _plinko_pick_multiplier(rows: int, risk: str) -> tuple[int, float]:
@@ -2101,9 +2105,9 @@ COLOR_PAYOUT = {
 DIGIT_PAYOUT = 9.0  # for any digit pick in either game
 
 
-def _color_payout(pick: str, secret: int) -> float:
-    """Return multiplier for a color-lottery pick. 0 if lose."""
-    pay = lottery_payouts("color")
+def _color_payout(pick: str, secret: int, table: dict | None = None) -> float:
+    """Return multiplier for a color-lottery pick (table locked at bet time). 0 if lose."""
+    pay = table or lottery_payouts("color")
     if pick.isdigit():
         return pay["digit"] if int(pick) == secret else 0.0
     if pick == "red":
@@ -2119,9 +2123,9 @@ def _color_payout(pick: str, secret: int) -> float:
     return 0.0
 
 
-def _digit_payout(pick: str, secret: int) -> float:
+def _digit_payout(pick: str, secret: int, table: dict | None = None) -> float:
     if pick.isdigit() and int(pick) == secret:
-        return lottery_payouts("number")["digit"]
+        return (table or lottery_payouts("number"))["digit"]
     return 0.0
 
 
@@ -2237,7 +2241,8 @@ async def _settle_period(period: dict) -> dict:
     settled_bets = []
     async for b in bets_cursor:
         pick = str(b["pick"])
-        mult = _color_payout(pick, secret) if game == "color" else _digit_payout(pick, secret)
+        mult = (_color_payout(pick, secret, b.get("pay_table")) if game == "color"
+                else _digit_payout(pick, secret, b.get("pay_table")))
         won = mult > 0
         base_payout = int(b["stake"] * mult) if won else 0
         payout = base_payout
@@ -2370,6 +2375,7 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
         "username": user["username"],
         "pick": pick,
         "stake": payload.stake,
+        "pay_table": lottery_payouts(payload.game),
         "settled": False,
         "is_bot": False,
         "created_at": now,

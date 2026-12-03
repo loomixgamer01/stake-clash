@@ -197,9 +197,9 @@ export default function PlinkoGame() {
                 <motion.div key={i}
                             animate={highlight ? { scale: [1, 1.2, 1] } : { scale: 1 }}
                             transition={{ duration: 0.4 }}
-                            className={`flex-1 rounded-md flex items-center justify-center text-[8px] sm:text-[11px] font-semibold font-mono ${multiplierColor(m)}`}
+                            className={`flex-1 min-w-0 overflow-hidden rounded-md flex items-center justify-center text-[8px] sm:text-[11px] font-semibold font-mono tracking-tighter ${multiplierColor(m)}`}
                             data-testid={`plinko-slot-${i}`}>
-                  {m}×
+                  {m}{m < 100 ? "×" : ""}
                 </motion.div>
               );
             })}

@@ -1,0 +1,65 @@
+{
+  "summary": "Iteration 31: tested per-game RTP admin (API+UI), payouts/fairness/quickplay/plinko/mines scaling, admin player lookup, winners & losers, performing agents with one-tap withdrawal approve, admin invite link + growth tips, and the player mobile flows (Mines preview and art, explosion and shake, win-burst on Mines/Coin/Plinko, lottery multipliers, overflow at 390 and 360). Backend: 17 of 18 pytest cases pass. The one failure is a real bug: searching the exact username 'player' does not return @player. Frontend: all admin sections work. Main new defect: the Plinko slot row overflows horizontally on mobile because the RTP-scaled multipliers now show 2 decimals. RTP was put back to the defaults at the end, and all TEST data was deleted.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/admin/players/lookup?q=player", "issue": "An exact username match is not ranked first. The query is a prefix regex with .limit(8) and no sort, and 13 users start with 'player', so searching 'player' or 'playe' returns player1, player2, playerfzzaur and others but never @player. Fix: run an exact username/email/UID match first (or sort exact matches to the top) before the prefix results."},
+      {"endpoint": "POST /api/bets/quickplay (_settle_bet)", "issue": "payout = int(pot * rtp) rounds down. At a stake of 10 the player gets 19 (1.90x) while the UI shows payout-mult 1.96x and the win-burst shows 1.90x. Small stakes always pay less than the published multiplier. Use round(), or say clearly that payouts round down."},
+      {"endpoint": "lottery settle (_color_payout/_digit_payout)", "issue": "The multiplier is read from GAME_RTP when the round settles, not when the bet is placed. A bet placed before an admin RTP change pays at the new rate. Store the payout table on the bet when it is placed."},
+      {"endpoint": "GET /api/admin/players/pnl", "issue": "Admin and staff accounts (for example @admin, -2,943 all-time) appear in the loss-making list. Only demo and house accounts are excluded. Consider excluding role in [admin, manager staff]."},
+      {"endpoint": "Dashboard 'Payout factor' (/admin/settings rtp 0.80-1.00) vs new Game RTP", "issue": "The old global RTP still controls PvP (non-quickplay) bets, alongside the new per-game Quick RTP. Two controls are confusing. Label it 'PvP bets' or merge it."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PlinkoGame slot row", "issue": "Horizontal overflow on mobile: scrollWidth 403 at a 390 viewport and 401 at 360. RTP-scaled labels such as '32.34×' and '10.78×' make the flex-1 slots wider than the board, so plinko-slot-11 and plinko-slot-12 are cut off. Fix: min-w-0 on the slots plus shorter labels (for example 1 decimal, or round values >= 10 to integers), or round the scaled table in the backend to nice values.", "selector": "[data-testid^='plinko-slot-']", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "usePayouts cache", "issue": "The module-level cache is never refreshed. Players with the app open keep the old multipliers after an admin RTP change until they reload, and ColorLottery works out the win-burst amount on the client from the cached table.", "affected_selectors": ["[data-testid='payout-mult']", "[data-testid^='color-digit-']"]}
+    ],
+    "design_issues": [
+      {"screen": "Performing agents card", "issues": ["Grammar: '1 members recharged' / '1 first recharges' should be singular when the count is 1"]},
+      {"screen": "Winners & losers", "issues": ["The column header count (50) is the list limit, not the total players_up (59). Show the total, or 'top 50 of 59'."]},
+      {"screen": "Growth tips", "issues": ["Checklist progress is stored only in localStorage, so it is per browser and does not carry across devices or admins (acceptable but worth noting)"]},
+      {"screen": "MinesArt", "issues": ["Gradient ids (gemA/bombA) are repeated in every tile SVG and in the preview, so the HTML has duplicate ids. It renders fine now, but it can break if the first instance is hidden. Use useId()."]}
+    ]
+  },
+  "passed_tests": [
+    "GET/PUT /api/admin/game-rtp: values/defaults/labels/min 0.7/max 0.99; 0.65, 0.995, 1.2 -> 400; unknown key -> 400; player -> 403; audit log game_rtp_update written; persisted in settings.game_rtp",
+    "color=0.96 -> payouts red 2.4/violet 4.8/big 1.92/digit 9.6; fairness Color rows rtp_pct 96",
+    "quick=0.95 -> payouts.quick 1.9; coinflip stake 100 win pays 190",
+    "plinko table rows=8 low scales by plinko RTP (0.80/0.97); mines 1-bomb first reveal multiplier = 25/24*0.80",
+    "Reset to defaults verified (quick 0.98, mines 0.97, plinko 0.97, color 0.90, number 0.90, aviator 0.97)",
+    "Lookup by UID 9DD97C89 and by email prefix returns all live fields; q of 1 char -> 400; player -> 403",
+    "PnL days 7/30/0: winners all >0 sorted desc, losers <0, no '?' usernames, demo users excluded",
+    "Performing agents: TEST member under player + approved Rs.100 deposit -> @player listed with depositing_members>=1 and first_deposits>=1, the parent manager is listed too; pending withdrawal listed and approved via API and via UI agent-approve-<id> (toast 'Approved Rs.123', button disappears)",
+    "Invite link: url /register?ref=CODE; registering with it sets referred_by_user_id=admin; signups +1",
+    "Admin UI 1920: all 5 new nav sections render; lookup-card + lookup-live 'updates every 10s'; pnl-days 1/7/30/0 switch; RTP 65 -> error toast, 96 save -> backend updated, Defaults + save restores; invite copy toast; growth-progress 2/15 persists after reload",
+    "Mobile 390: preview-mines shows all 3 rows fully (tiles bottom 288 < container 299); Mines tiles beveled (inset box-shadow + gradient); gem SVG on reveal; bomb SVG + mines-explosion + board shake (translateX keyframes); cashout -> win-burst with count-up to payout",
+    "Coin Flip payout-mult 1.96x by default; a win shows win-burst; Plinko win with mult > 1 shows win-burst",
+    "Color lottery shows 2.25x/4.5x/1.8x; Number lottery shows 9x",
+    "No overflow at 360/390 on /games, /games/mines, /games/coin, /games/color, /games/number-lottery",
+    "Admin password hash is $2b$ bcrypt"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter31_rtp_insights.py", "/app/backend/tests/seed_iter31_agent.py", "/app/test_reports/pytest/iter31.xml"],
+  "action_items": [
+    "Fix the Plinko slot row overflow on mobile (min-w-0 / smaller labels / round the scaled multipliers to clean values)",
+    "Player lookup: return the exact username/email match first (searching 'player' must show @player)",
+    "Quickplay payout rounds down (int): at small stakes it pays less than the advertised 1.96x. Use round() or document it.",
+    "Optional: store the lottery payout table on the bet when it is placed; refresh the usePayouts cache (for example every 60s or on focus); exclude admin/staff from Winners & losers; fix singular/plural on the agents card"
+  ],
+  "critical_code_review_comments": [
+    "admin_insights lookup: the $expr $toString(_id) regexMatch scans the whole users collection on every 10s auto-refresh. Fine at the current size, but add a stored uid field plus an index as the user base grows.",
+    "performing agents: chain() does 2 find_one calls per level per deposit (with a partial cache). Batch the lookups if daily deposits grow.",
+    "GAME_RTP is in-process state loaded at startup. It is correct with --workers 1; with more workers or replicas the values would drift apart until restart. Reload from the DB on a short TTL.",
+    "Admin.jsx is 1861 lines and should be split further"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter31_rtp_insights.py", "/app/backend/tests/seed_iter31_agent.py"],
+  "success_rate": {"backend": "94% (17/18; the 1 failure is a real lookup ranking bug)", "frontend": "95% (all flows work; Plinko mobile overflow)"},
+  "test_credentials": "player@coinclash.io / player123 (UID 9DD97C89), admin@coinclash.io / admin123 - unchanged",
+  "seed_data_creation": "Created TEST_ users (referred by player and by admin), approved manual_payments (channel_id 'test') and pending withdrawals (upi test@okaxis) for player. All were deleted by id afterwards, and the count check shows 0 left. The player balance changed slightly from real test plays (Mines, Coin Flip, Plinko, quickplay coinflips).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter31_rtp_insights.py -p no:xdist. The module teardown resets RTP to the defaults. For the UI agent-approve flow use 'python tests/seed_iter31_agent.py seed', then 'clean'. Admin UI auth works by setting localStorage token/cc_token from /api/auth/login. Casino is intentionally locked. Plinko route is /games/beadfall.",
+  "rca of the issue": "Plinko overflow: _plinko_table now multiplies the base table by plinko_rtp/base_rtp and rounds to 2 decimals (e.g. 33 -> 32.34), which makes the slot labels longer. The flex-1 slot buttons have the default min-width:auto, so the text widens them past the board width. Lookup: a prefix regex with limit 8 and no ordering, so an exact match can be pushed out by other users with the same prefix."
+}

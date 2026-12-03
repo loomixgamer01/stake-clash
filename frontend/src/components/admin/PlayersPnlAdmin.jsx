@@ -5,10 +5,10 @@ import api, { errorText } from "../../lib/api";
 
 const inr = (v) => `₹${Math.round(v || 0).toLocaleString("en-IN")}`;
 
-function List({ title, icon, rows, tone, testid }) {
+function List({ title, icon, rows, total, tone, testid }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden" data-testid={testid}>
-      <div className={`px-4 py-3 flex items-center gap-2 font-semibold text-sm ${tone}`}>{icon}{title} <span className="ml-auto text-xs text-slate-500">{rows.length}</span></div>
+      <div className={`px-4 py-3 flex items-center gap-2 font-semibold text-sm ${tone}`}>{icon}{title} <span className="ml-auto text-xs text-slate-500">{rows.length < total ? `top ${rows.length} of ${total}` : total}</span></div>
       <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
         {rows.length === 0 && <div className="px-4 py-6 text-sm text-slate-500">No players</div>}
         {rows.map((p, i) => (
@@ -49,8 +49,8 @@ export const PlayersPnlAdmin = () => {
       </div>
       {!data ? <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div> : (
         <div className="grid lg:grid-cols-2 gap-4">
-          <List title="Players in profit (platform paid out)" icon={<TrendingUp className="w-4 h-4" />} rows={data.winners} tone="text-emerald-700 bg-emerald-50" testid="pnl-winners" />
-          <List title="Players in loss (platform earned)" icon={<TrendingDown className="w-4 h-4" />} rows={data.losers} tone="text-red-700 bg-red-50" testid="pnl-losers" />
+          <List title="Players in profit (platform paid out)" icon={<TrendingUp className="w-4 h-4" />} rows={data.winners} total={data.players_up} tone="text-emerald-700 bg-emerald-50" testid="pnl-winners" />
+          <List title="Players in loss (platform earned)" icon={<TrendingDown className="w-4 h-4" />} rows={data.losers} total={data.players_down} tone="text-red-700 bg-red-50" testid="pnl-losers" />
         </div>
       )}
       <p className="text-[11px] text-slate-500">Game results only (bets minus wins) across all games. Demo accounts are excluded. Outcomes stay random for every player; use this to understand your business, not to change odds for anyone.</p>
