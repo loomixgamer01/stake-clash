@@ -1,3 +1,5 @@
+import { useWinBurst } from "../components/game/WinBurst";
+import { usePayouts } from "../lib/usePayouts";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
@@ -59,6 +61,8 @@ function PeriodCountdown({ p, now }) {
 }
 
 export default function ColorLottery() {
+  const fireWin = useWinBurst();
+  const pay = usePayouts()?.color || { red: 2.25, green: 2.25, violet: 4.5, big: 1.8, small: 1.8, digit: 9 };
   const { user, refresh, adjustCoins } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -144,18 +148,17 @@ export default function ColorLottery() {
       // Play win/loss sound if the current user had a bet in this round
       const myBets = data?.my_bets || [];
       const secret = ev.payload.secret;
-      let won = false;
+      let winAmt = 0;
       const RED = new Set([2,4,6,8]); const GREEN = new Set([1,3,7,9]);
       for (const b of myBets) {
         const p = String(b.pick);
-        if (p === "red" && RED.has(secret)) { won = true; break; }
-        if (p === "green" && GREEN.has(secret)) { won = true; break; }
-        if (p === "violet" && (secret === 0 || secret === 5)) { won = true; break; }
-        if (p === "big" && secret >= 5) { won = true; break; }
-        if (p === "small" && secret < 5) { won = true; break; }
-        if (/^\d$/.test(p) && Number(p) === secret) { won = true; break; }
+        const hit = (p === "red" && RED.has(secret)) || (p === "green" && GREEN.has(secret))
+          || (p === "violet" && (secret === 0 || secret === 5)) || (p === "big" && secret >= 5)
+          || (p === "small" && secret < 5) || (/^\d$/.test(p) && Number(p) === secret);
+        if (hit) winAmt += b.stake * (/^\d$/.test(p) ? pay.digit : pay[p] || 0);
       }
-      if (myBets.length > 0) (won ? sounds.win : sounds.loss)();
+      if (winAmt > 0) fireWin(winAmt);
+      else if (myBets.length > 0) sounds.loss();
       load(); loadHistory(); refresh();
       setTimeout(() => setRecentResult(null), 2000);
     }
@@ -291,12 +294,12 @@ export default function ColorLottery() {
             <button
               key={c}
               data-testid={`color-pick-${c}`}
-              onClick={() => openPicker(c, c === "violet" ? 4.5 : 2)}
+              onClick={() => openPicker(c, c === "violet" ? pay.violet : pay.red)}
               style={{ background: COLOR_HEX[c], color: "white" }}
               className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center hover:brightness-110 transition-[filter,transform] duration-150"
             >
               <span className="text-sm font-semibold leading-none">{c[0].toUpperCase() + c.slice(1)}</span>
-              <span className="text-[11px] font-mono tabular-nums opacity-85 mt-1 leading-none">{c === "violet" ? "4.5×" : "2×"}</span>
+              <span className="text-[11px] font-mono tabular-nums opacity-85 mt-1 leading-none">{c === "violet" ? pay.violet : pay.red}×</span>
             </button>
           ))}
         </div>
@@ -310,7 +313,7 @@ export default function ColorLottery() {
               <button
                 key={d}
                 data-testid={`color-digit-${d}`}
-                onClick={() => openPicker(String(d), 9)}
+                onClick={() => openPicker(String(d), pay.digit)}
                 className="press-haptic relative rounded-lg border border-white/[0.06] bg-[#14161A] py-2.5 hover:border-white/15 transition-colors"
               >
                 <div
@@ -334,19 +337,19 @@ export default function ColorLottery() {
         <div className="grid grid-cols-2 gap-3">
           <button
             data-testid="color-pick-big"
-            onClick={() => openPicker("big", 1.96)}
+            onClick={() => openPicker("big", pay.big)}
             className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-300 transition-colors duration-150"
           >
             <span className="text-sm font-semibold leading-none">Big</span>
-            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">5–9 · 1.96×</span>
+            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">5–9 · {pay.big}×</span>
           </button>
           <button
             data-testid="color-pick-small"
-            onClick={() => openPicker("small", 1.96)}
+            onClick={() => openPicker("small", pay.small)}
             className="press-haptic rounded-lg h-14 flex flex-col items-center justify-center border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/15 text-sky-300 transition-colors duration-150"
           >
             <span className="text-sm font-semibold leading-none">Small</span>
-            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">0–4 · 1.96×</span>
+            <span className="text-[11px] font-mono tabular-nums opacity-80 mt-1 leading-none">0–4 · {pay.small}×</span>
           </button>
         </div>
       </div>
@@ -426,8 +429,8 @@ export default function ColorLottery() {
             <p>• A new round starts every <b className="text-yellow-300">30 seconds</b>. Bets close in the last <b className="text-red-300">5 seconds</b>.</p>
             <p>• Tap a <b>color</b>, a <b>digit 0–9</b>, or <b>Big/Small</b> to choose your bet.</p>
             <p>• The system draws one digit 0–9 at the end of the round.</p>
-            <p>• <span style={{ color: COLOR_HEX.red }}>Red</span> (2,4,6,8) and <span style={{ color: COLOR_HEX.green }}>Green</span> (1,3,7,9) pay <b>2×</b>. <span style={{ color: COLOR_HEX.violet }}>Violet</span> (0 or 5) pays <b>4.5×</b>.</p>
-            <p>• Big (5–9) and Small (0–4) pay <b>1.96×</b>. Matching the exact digit pays <b>9×</b>.</p>
+            <p>• <span style={{ color: COLOR_HEX.red }}>Red</span> (2,4,6,8) and <span style={{ color: COLOR_HEX.green }}>Green</span> (1,3,7,9) pay <b>{pay.red}×</b>. <span style={{ color: COLOR_HEX.violet }}>Violet</span> (0 or 5) pays <b>{pay.violet}×</b>.</p>
+            <p>• Big (5–9) and Small (0–4) pay <b>{pay.big}×</b>. Matching the exact digit pays <b>{pay.digit}×</b>.</p>
             <p>• Results are 100% random — fair-odds.</p>
           </div>
         )}

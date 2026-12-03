@@ -54,6 +54,26 @@ DEFAULT_RTP = 0.98
 _rng = secrets.SystemRandom()
 AVIATOR_HOUSE_EDGE = 0.03
 MINES_HOUSE_EDGE = 0.03
+# Per-game RTP (same for every player, published on /fairness). Admin-editable 70%-99%.
+GAME_RTP_DEFAULTS = {"quick": 0.98, "mines": 0.97, "plinko": 0.97, "color": 0.90, "number": 0.90, "aviator": 0.97}
+GAME_RTP_LABELS = {"quick": "Coin Flip / Dice / Number vs House", "mines": "Mines", "plinko": "BeadFall (Plinko)",
+                   "color": "Color Lottery", "number": "Number Lottery", "aviator": "Aviator"}
+GAME_RTP_MIN, GAME_RTP_MAX = 0.70, 0.99
+GAME_RTP: dict = dict(GAME_RTP_DEFAULTS)
+
+
+async def load_game_rtp() -> dict:
+    doc = await db.settings.find_one({"_id": "game_rtp"}) or {}
+    for k, v in (doc.get("values") or {}).items():
+        if k in GAME_RTP_DEFAULTS:
+            GAME_RTP[k] = float(v)
+    return GAME_RTP
+
+
+def lottery_payouts(game: str) -> dict:
+    r = GAME_RTP["color" if game == "color" else "number"]
+    return {"red": round(r / 0.4, 2), "green": round(r / 0.4, 2), "violet": round(r / 0.2, 2),
+            "big": round(r / 0.5, 2), "small": round(r / 0.5, 2), "digit": round(r / 0.1, 2)}
 BOT_USERNAME = "house"
 BOT_EMAIL = "house@coinclash.io"
 
@@ -1239,7 +1259,7 @@ async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
     await db.users.update_one({"_id": bot["_id"]}, {"$inc": {"coins": -payload.stake}})
 
-    rtp = await get_rtp()
+    rtp = GAME_RTP["quick"]
     doc = {
         "game": payload.game,
         "stake": payload.stake,
@@ -1307,7 +1327,7 @@ class PlinkoPlayIn(BaseModel):
 def _pick_aviator_crash() -> float:
     """Fair crash point: P(crash >= m) = (1 - edge) / m, same for every player."""
     u = _rng.random()
-    crash = (1.0 - AVIATOR_HOUSE_EDGE) / (1.0 - u)
+    crash = GAME_RTP["aviator"] / (1.0 - u)
     return max(1.0, min(1000.0, int(crash * 100) / 100))
 
 
@@ -1335,7 +1355,7 @@ async def aviator_play(payload: AviatorPlayIn, user=Depends(get_current_user)):
     }
     await db.game_plays.insert_one(doc)
     await _record_wager(str(user["_id"]), payload.stake)
-    await _record_commission(user, payload.stake, "aviator", AVIATOR_HOUSE_EDGE)
+    await _record_commission(user, payload.stake, "aviator", 1 - GAME_RTP["aviator"])
     return {"crash": crash, "won": won, "payout": payout, "auto_cashout": payload.auto_cashout, "stake": payload.stake}
 
 
@@ -1351,7 +1371,7 @@ def _mines_multiplier(safe_picks: int, mines: int) -> float:
     m = 1.0
     for k in range(safe_picks):
         m *= (total - k) / (total - k - mines)
-    return round(m * (1 - MINES_HOUSE_EDGE), 4)
+    return round(m * GAME_RTP["mines"], 4)
 
 
 def _fair_mine_positions(mines: int) -> list[int]:
@@ -1409,7 +1429,7 @@ async def mines_reveal(payload: MinesRevealIn, user=Depends(get_current_user)):
             "payout": 0,
         }})
         await _record_wager(str(user["_id"]), s["stake"])
-        await _record_commission(user, s["stake"], "mines", MINES_HOUSE_EDGE)
+        await _record_commission(user, s["stake"], "mines", 1 - GAME_RTP["mines"])
         return {
             "safe": False,
             "index": payload.index,
@@ -1454,7 +1474,7 @@ async def mines_cashout(session_id: str, user=Depends(get_current_user)):
         "settled_at": datetime.now(timezone.utc),
     }})
     await _record_wager(str(user["_id"]), s["stake"])
-    await _record_commission(user, s["stake"], "mines", MINES_HOUSE_EDGE)
+    await _record_commission(user, s["stake"], "mines", 1 - GAME_RTP["mines"])
     return {
         "status": "cashed_out",
         "multiplier": m,
@@ -1479,9 +1499,15 @@ PLINKO_MULTIPLIERS: dict[tuple[int, str], list[float]] = {
 }
 
 
+def _plinko_table(rows: int, risk: str) -> list[float]:
+    """Base table scaled so its expected return equals the admin Plinko RTP."""
+    k = GAME_RTP["plinko"] / _plinko_base_rtp(rows, risk)
+    return [round(m * k, 2) for m in PLINKO_MULTIPLIERS[(rows, risk)]]
+
+
 def _plinko_pick_multiplier(rows: int, risk: str) -> tuple[int, float]:
     """Fair Plinko: `rows` independent 50/50 bounces from a CSPRNG."""
-    table = PLINKO_MULTIPLIERS[(rows, risk)]
+    table = _plinko_table(rows, risk)
     idx = sum(_rng.randint(0, 1) for _ in range(rows))
     return idx, float(table[idx])
 
@@ -1533,7 +1559,7 @@ async def plinko_play(payload: PlinkoPlayIn, user=Depends(get_current_user)):
         "multiplier": mult,
         "payout": payout,
         "stake": payload.stake,
-        "table": PLINKO_MULTIPLIERS[(payload.rows, payload.risk)],
+        "table": _plinko_table(payload.rows, payload.risk),
         "won": mult >= 1.0,
     }
 
@@ -1542,26 +1568,60 @@ async def plinko_play(payload: PlinkoPlayIn, user=Depends(get_current_user)):
 async def plinko_table(rows: int = 12, risk: str = "medium"):
     if (rows, risk) not in PLINKO_MULTIPLIERS:
         raise HTTPException(status_code=400, detail="Invalid rows or risk")
-    return {"rows": rows, "risk": risk, "table": PLINKO_MULTIPLIERS[(rows, risk)]}
+    return {"rows": rows, "risk": risk, "table": _plinko_table(rows, risk)}
+
+
+@api.get("/games/payouts")
+async def games_payouts():
+    return {"quick": round(2 * GAME_RTP["quick"], 2), "color": lottery_payouts("color"),
+            "number": lottery_payouts("number"), "rtp": GAME_RTP}
+
+
+class GameRtpIn(BaseModel):
+    values: Dict[str, float]
+
+
+@api.get("/admin/game-rtp")
+async def admin_get_game_rtp(admin=Depends(get_admin_user)):
+    return {"values": GAME_RTP, "defaults": GAME_RTP_DEFAULTS, "labels": GAME_RTP_LABELS,
+            "min": GAME_RTP_MIN, "max": GAME_RTP_MAX}
+
+
+@api.put("/admin/game-rtp")
+async def admin_set_game_rtp(payload: GameRtpIn, admin=Depends(get_admin_user)):
+    clean = {}
+    for k, v in payload.values.items():
+        if k not in GAME_RTP_DEFAULTS:
+            raise HTTPException(status_code=400, detail=f"Unknown game: {k}")
+        if not (GAME_RTP_MIN <= float(v) <= GAME_RTP_MAX):
+            raise HTTPException(status_code=400, detail=f"{GAME_RTP_LABELS[k]} RTP must be between 70% and 99%")
+        clean[k] = round(float(v), 4)
+    before = dict(GAME_RTP)
+    await db.settings.update_one({"_id": "game_rtp"}, {"$set": {**{f"values.{k}": v for k, v in clean.items()},
+                                                                "updated_at": datetime.now(timezone.utc)}}, upsert=True)
+    GAME_RTP.update(clean)
+    await _audit_log(admin, "game_rtp_update", {"before": {k: before[k] for k in clean}, "after": clean})
+    return {"values": GAME_RTP}
 
 
 @api.get("/fairness")
 async def fairness():
     """Public, published odds & return-to-player for every game."""
-    rtp = await get_rtp()
+    cp, npay = lottery_payouts("color"), lottery_payouts("number")
 
     pct = lambda x: round(x * 100, 2)  # noqa: E731
     return {
         "rng": "Python secrets.SystemRandom (OS cryptographic RNG). Same odds for every player; results never depend on who bets or how much.",
         "games": [
-            {"game": "Coin Flip / Dice (High-Low) vs House", "win_chance_pct": 50, "payout": f"{2 * rtp:.2f}x", "rtp_pct": pct(rtp)},
-            {"game": "Number Guess vs House (closest wins, ties refunded)", "win_chance_pct": None, "payout": f"{2 * rtp:.2f}x", "rtp_pct": pct(rtp)},
-            {"game": "Color · Red / Green (digits 2,4,6,8 / 1,3,7,9)", "win_chance_pct": 40, "payout": f"{COLOR_PAYOUT['red']}x", "rtp_pct": pct(0.4 * COLOR_PAYOUT["red"])},
-            {"game": "Color · Violet (digits 0,5)", "win_chance_pct": 20, "payout": f"{COLOR_PAYOUT['violet']}x", "rtp_pct": pct(0.2 * COLOR_PAYOUT["violet"])},
-            {"game": "Color · Big / Small", "win_chance_pct": 50, "payout": f"{COLOR_PAYOUT['big']}x", "rtp_pct": pct(0.5 * COLOR_PAYOUT["big"])},
-            {"game": "Color / Number · Single digit", "win_chance_pct": 10, "payout": f"{DIGIT_PAYOUT}x", "rtp_pct": pct(0.1 * DIGIT_PAYOUT)},
-            {"game": "Aviator (any cash-out target)", "win_chance_pct": None, "payout": "target x", "rtp_pct": pct(1 - AVIATOR_HOUSE_EDGE)},
-            {"game": "Mines (any number of mines)", "win_chance_pct": None, "payout": "fair odds x 0.97", "rtp_pct": 97.0},
+            {"game": "Coin Flip / Dice (High-Low) vs House", "win_chance_pct": 50, "payout": f"{2 * GAME_RTP['quick']:.2f}x", "rtp_pct": pct(GAME_RTP["quick"])},
+            {"game": "Number Guess vs House (closest wins, ties refunded)", "win_chance_pct": None, "payout": f"{2 * GAME_RTP['quick']:.2f}x", "rtp_pct": pct(GAME_RTP["quick"])},
+            {"game": "Color · Red / Green (digits 2,4,6,8 / 1,3,7,9)", "win_chance_pct": 40, "payout": f"{cp['red']}x", "rtp_pct": pct(0.4 * cp["red"])},
+            {"game": "Color · Violet (digits 0,5)", "win_chance_pct": 20, "payout": f"{cp['violet']}x", "rtp_pct": pct(0.2 * cp["violet"])},
+            {"game": "Color · Big / Small", "win_chance_pct": 50, "payout": f"{cp['big']}x", "rtp_pct": pct(0.5 * cp["big"])},
+            {"game": "Color · Single digit", "win_chance_pct": 10, "payout": f"{cp['digit']}x", "rtp_pct": pct(0.1 * cp["digit"])},
+            {"game": "Number Lottery · Single digit", "win_chance_pct": 10, "payout": f"{npay['digit']}x", "rtp_pct": pct(0.1 * npay["digit"])},
+            {"game": "Aviator (any cash-out target)", "win_chance_pct": None, "payout": "target x", "rtp_pct": pct(GAME_RTP["aviator"])},
+            {"game": "Mines (any number of mines)", "win_chance_pct": None, "payout": f"fair odds x {GAME_RTP['mines']:.2f}", "rtp_pct": pct(GAME_RTP["mines"])},
             *[{"game": f"BeadFall / Plinko · {r} rows · {k}", "win_chance_pct": None, "payout": "table", "rtp_pct": pct(_plinko_rtp(r, k))}
               for (r, k) in PLINKO_MULTIPLIERS],
         ],
@@ -2043,24 +2103,25 @@ DIGIT_PAYOUT = 9.0  # for any digit pick in either game
 
 def _color_payout(pick: str, secret: int) -> float:
     """Return multiplier for a color-lottery pick. 0 if lose."""
+    pay = lottery_payouts("color")
     if pick.isdigit():
-        return DIGIT_PAYOUT if int(pick) == secret else 0.0
+        return pay["digit"] if int(pick) == secret else 0.0
     if pick == "red":
-        return COLOR_PAYOUT["red"] if secret in COLOR_RED else 0.0
+        return pay["red"] if secret in COLOR_RED else 0.0
     if pick == "green":
-        return COLOR_PAYOUT["green"] if secret in COLOR_GREEN else 0.0
+        return pay["green"] if secret in COLOR_GREEN else 0.0
     if pick == "violet":
-        return COLOR_PAYOUT["violet"] if secret in COLOR_VIOLET else 0.0
+        return pay["violet"] if secret in COLOR_VIOLET else 0.0
     if pick == "big":
-        return COLOR_PAYOUT["big"] if secret >= 5 else 0.0
+        return pay["big"] if secret >= 5 else 0.0
     if pick == "small":
-        return COLOR_PAYOUT["small"] if secret < 5 else 0.0
+        return pay["small"] if secret < 5 else 0.0
     return 0.0
 
 
 def _digit_payout(pick: str, secret: int) -> float:
     if pick.isdigit() and int(pick) == secret:
-        return DIGIT_PAYOUT
+        return lottery_payouts("number")["digit"]
     return 0.0
 
 
@@ -2412,9 +2473,15 @@ def _lottery_edge(game: str, pick: str) -> float:
     return 1 - sum(pay(pick, d) for d in range(10)) / 10
 
 
-def _plinko_rtp(rows: int, risk: str) -> float:
+def _plinko_base_rtp(rows: int, risk: str) -> float:
     from math import comb
     t = PLINKO_MULTIPLIERS[(rows, risk)]
+    return sum(comb(rows, k) * t[k] for k in range(rows + 1)) / (2 ** rows)
+
+
+def _plinko_rtp(rows: int, risk: str) -> float:
+    from math import comb
+    t = _plinko_table(rows, risk)
     return sum(comb(rows, k) * t[k] for k in range(rows + 1)) / (2 ** rows)
 
 
@@ -6016,6 +6083,7 @@ else:
 
 @app.on_event("startup")
 async def on_startup():
+    await load_game_rtp()
     await db.users.create_index("email", unique=True)
     await db.users.create_index("username_lower", unique=True)
     await db.users.create_index("referral_code", unique=True, sparse=True)
@@ -6450,3 +6518,7 @@ app.include_router(build_ai_router(
 from casino import build_casino_router  # noqa: E402
 
 app.include_router(build_casino_router(db, get_current_user, get_admin_user, _audit_log), prefix="/api")
+
+from admin_insights import build_insights_router  # noqa: E402
+
+app.include_router(build_insights_router(db, get_admin_user), prefix="/api")

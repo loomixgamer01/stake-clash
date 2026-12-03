@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useParams, Navigate, useNavigate } from "react-router-dom";
+import { useWinBurst } from "../components/game/WinBurst";
+import { usePayouts } from "../lib/usePayouts";
 import { motion, AnimatePresence } from "framer-motion";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -16,12 +18,12 @@ const PREVIEW_KEYS = { coin: "preview-coin", dice: "preview-dice", number: "prev
 const GAME_INSTRUCTIONS = {
   coin: [
     "Pick Heads or Tails, then set your stake.",
-    "We flip a coin instantly — winners get 1.96× the stake (2% house edge).",
+    "We flip a coin instantly — winners get the payout shown below.",
     "Pure 50/50 odds — every flip is independent and fair-odds.",
   ],
   dice: [
     "Pick High (4-6) or Low (1-3), then set your stake.",
-    "A real 3D die rolls and lands on a face — if it falls in your range, you win 1.96×.",
+    "A real 3D die rolls and lands on a face — if it falls in your range, you win the payout shown.",
     "Each roll is independent, no patterns.",
   ],
   number: [
@@ -43,6 +45,7 @@ export default function GamePlay() {
   const { gameId } = useParams();
   const meta = GAME_META[gameId];
   const { user, refresh, adjustCoins } = useAuth();
+  const fireWin = useWinBurst();
   const navigate = useNavigate();
   const [stake, setStake] = useState(50);
   const [coinChoice, setCoinChoice] = useState("heads");
@@ -71,7 +74,11 @@ export default function GamePlay() {
       adjustCoins(-Number(stake));
       setBet(data.bet);
       const animMs = gameId === "coin" ? 1550 : gameId === "dice" ? 1350 : 1550;
-      setTimeout(() => { setPhase("result"); refresh(); }, animMs);
+      setTimeout(() => {
+        setPhase("result");
+        refresh();
+        if (data.bet?.winner_id && data.bet.winner_id === user?.id) fireWin(data.bet.payout, data.bet.payout / Number(stake));
+      }, animMs);
     } catch (e) {
       setErr(errorText(e));
       toast.error(errorText(e));
@@ -138,6 +145,7 @@ export default function GamePlay() {
 }
 
 function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceChoice, setDiceChoice, numChoice, setNumChoice, onPlay, userCoins }) {
+  const qm = usePayouts()?.quick ?? 1.96;
   return (
     <div className="card-surface rounded-xl p-8 space-y-7">
       {gameId === "coin" && (
@@ -206,15 +214,15 @@ function SetupCard({ gameId, stake, setStake, coinChoice, setCoinChoice, diceCho
         </div>
       </div>
 
-      {/* Winning potential preview */}
+      {/* Winning potential preview (multiplier from live RTP) */}
       <div className="rounded-lg bg-black/40 border border-yellow-500/20 px-4 py-3 flex items-center justify-between" data-testid="payout-preview">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-slate-500">If you win</div>
-          <div className="font-heading text-xl font-semibold text-yellow-300 mt-0.5">1.96×</div>
+          <div className="font-heading text-xl font-semibold text-yellow-300 mt-0.5" data-testid="payout-mult">{qm}×</div>
         </div>
         <div className="text-right">
           <div className="text-[10px] uppercase tracking-widest text-slate-500">Winning potential</div>
-          <div className="font-heading text-2xl font-semibold text-emerald-300 mt-0.5">{formatINR(Math.floor(stake * 1.96))}</div>
+          <div className="font-heading text-2xl font-semibold text-emerald-300 mt-0.5">{formatINR(Math.floor(stake * qm))}</div>
         </div>
       </div>
 

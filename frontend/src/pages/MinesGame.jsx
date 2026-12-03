@@ -5,7 +5,9 @@ import { useAuth } from "../contexts/AuthContext";
 import api, { errorText } from "../lib/api";
 import { formatINR } from "../lib/format";
 import { toast } from "sonner";
-import { Bomb, Gem, ArrowLeft, Zap, Trophy, History } from "lucide-react";
+import { Bomb, ArrowLeft, Zap, Trophy, History } from "lucide-react";
+import { GemArt, BombArt, Explosion } from "../components/game/MinesArt";
+import { useWinBurst } from "../components/game/WinBurst";
 import { Link } from "react-router-dom";
 import { MinesPreview } from "../components/game/GamePreviews";
 import CollapsiblePreview from "../components/game/CollapsiblePreview";
@@ -15,11 +17,11 @@ const MINE_OPTIONS = [1, 3, 5, 7, 10];
 const BOARD = 25;
 
 // Fair Stake-style multiplier: product of (25-k)/(25-k-mines) with 3% house edge.
-function calcMultiplier(safePicks, mines) {
+function calcMultiplier(safePicks, mines, rtp = 0.97) {
   if (safePicks === 0) return 1;
   let m = 1;
   for (let k = 0; k < safePicks; k++) m *= (BOARD - k) / (BOARD - k - mines);
-  return m * 0.97;
+  return m * rtp;
 }
 function fmtMult(m) {
   return m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2);
@@ -27,6 +29,9 @@ function fmtMult(m) {
 
 export default function MinesGame() {
   const { user, refresh, adjustCoins } = useAuth();
+  const fireWin = useWinBurst();
+  const [minesRtp, setMinesRtp] = useState(0.97);
+  useEffect(() => { api.get("/games/payouts").then((r) => setMinesRtp(r.data.rtp.mines)).catch(() => {}); }, []);
   const [stake, setStake] = useState(50);
   const [mines, setMines] = useState(5);
   const [session, setSession] = useState(null); // { id, revealed: {index: 'gem'|'mine'}, multiplier, status }
@@ -84,10 +89,9 @@ export default function MinesGame() {
     setBusy(true);
     try {
       const r = await api.post(`/games/mines/cashout/${session.id}`);
-      sounds.cashout();
       setSession({ ...session, status: "cashed_out", multiplier: r.data.multiplier });
       setMinePositions(r.data.mines_positions || []);
-      toast.success(`Cashed out ${r.data.multiplier}× = ${formatINR(r.data.payout)}`);
+      fireWin(r.data.payout, r.data.multiplier);
       adjustCoins(r.data.payout || 0);
       refresh();
     } catch (e) { toast.error(errorText(e)); }
@@ -170,7 +174,7 @@ export default function MinesGame() {
           <div className="text-right">
             <div className="text-[10px] uppercase tracking-widest text-slate-400">Next pick worth</div>
             <div className="font-heading text-2xl font-semibold text-yellow-300" data-testid="mines-next-mult">
-              {fmtMult(calcMultiplier(gemsPicked + 1, mines))}×
+              {fmtMult(calcMultiplier(gemsPicked + 1, mines, minesRtp))}×
             </div>
             <div className="text-[10px] text-slate-500">{gemsPicked} safe · {mines} bombs</div>
           </div>
@@ -178,7 +182,9 @@ export default function MinesGame() {
       )}
 
       {/* Board 5x5 */}
-      <div className="relative rounded-xl border border-white/[0.06] p-3 sm:p-5 bg-[#14161A]">
+      <motion.div className="relative rounded-xl border border-white/[0.06] p-3 sm:p-5 bg-[#14161A]"
+                  animate={session?.status === "busted" ? { x: [0, -8, 8, -6, 6, -3, 0] } : { x: 0 }}
+                  transition={{ duration: 0.45 }} data-testid="mines-board">
         <div className="grid grid-cols-5 gap-2 sm:gap-3 max-w-sm sm:max-w-md mx-auto">
           {[...Array(BOARD)].map((_, i) => {
             const rev = session?.revealed[i];
@@ -193,27 +199,27 @@ export default function MinesGame() {
                 whileHover={clickable ? { scale: 1.05 } : {}}
                 onClick={() => reveal(i)}
                 disabled={!clickable}
-                className={`aspect-square rounded-lg flex items-center justify-center font-bold text-lg sm:text-xl transition-colors
-                  ${state === "gem" ? "bg-emerald-500/20 border-2 border-emerald-400 text-emerald-300"
-                    : state === "mine" ? (rev === "mine" ? "bg-rose-600 border-2 border-rose-300 text-white"
-                                                          : "bg-rose-500/20 border-2 border-rose-400/60 text-rose-300")
-                    : clickable ? "bg-slate-800 border border-white/10 hover:border-yellow-500/40 cursor-pointer"
-                    : "bg-slate-800/40 border border-white/5 opacity-60"}`}
+                className={`relative overflow-hidden aspect-square rounded-lg flex items-center justify-center transition-[opacity,transform] duration-150
+                  ${state === "gem" ? "mine-tile-gem gem-shine"
+                    : state === "mine" ? (rev === "mine" ? "mine-tile-hit" : "mine-tile-bomb opacity-80")
+                    : clickable ? "mine-tile cursor-pointer active:translate-y-[1px]"
+                    : "mine-tile opacity-50"}`}
               >
                 <AnimatePresence mode="wait">
                   {state === "gem" && (
-                    <motion.div key="g" initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }}
-                                transition={{ type: "spring", stiffness: 300 }}>
-                      <Gem className="w-6 h-6 sm:w-7 sm:h-7" />
+                    <motion.div key="g" initial={{ scale: 0.2, rotate: -25, y: 6 }} animate={{ scale: 1, rotate: 0, y: 0 }}
+                                transition={{ type: "spring", stiffness: 420, damping: 16 }}>
+                      <GemArt className="w-8 h-8 sm:w-9 sm:h-9 drop-shadow-[0_2px_6px_rgba(16,185,129,0.5)]" />
                     </motion.div>
                   )}
                   {state === "mine" && (
-                    <motion.div key="m" initial={{ scale: 0 }} animate={{ scale: 1 }}
-                                transition={{ type: "spring", stiffness: 400 }}>
-                      <Bomb className="w-6 h-6 sm:w-7 sm:h-7" />
+                    <motion.div key="m" initial={{ scale: 0.2 }} animate={{ scale: rev === "mine" ? [0.2, 1.25, 1] : 1 }}
+                                transition={{ duration: 0.35 }}>
+                      <BombArt className={`${rev === "mine" ? "w-9 h-9" : "w-7 h-7"} sm:w-9 sm:h-9`} lit={rev === "mine"} />
                     </motion.div>
                   )}
                 </AnimatePresence>
+                {rev === "mine" && <Explosion />}
               </motion.button>
             );
           })}
@@ -236,7 +242,7 @@ export default function MinesGame() {
             </div>
           </motion.div>
         )}
-      </div>
+      </motion.div>
 
       {/* Controls */}
       {!session || session.status !== "active" ? (
@@ -248,7 +254,7 @@ export default function MinesGame() {
             </div>
             <div className="grid grid-cols-5 gap-1">
               {MINE_OPTIONS.map((m) => {
-                const firstMult = calcMultiplier(1, m);
+                const firstMult = calcMultiplier(1, m, minesRtp);
                 const active = mines === m;
                 return (
                   <button key={m} onClick={() => setMines(m)}
@@ -269,7 +275,7 @@ export default function MinesGame() {
               </div>
               <div className="grid grid-cols-5 gap-1 text-center" data-testid="mines-curve">
                 {[1, 3, 5, 8, Math.min(12, 25 - mines)].map((picks, i) => {
-                  const mul = calcMultiplier(picks, mines);
+                  const mul = calcMultiplier(picks, mines, minesRtp);
                   const display = mul >= 10000 ? "10000×+" : fmtMult(mul) + "×";
                   return (
                     <div key={i}>

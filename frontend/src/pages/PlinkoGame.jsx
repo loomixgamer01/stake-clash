@@ -1,5 +1,6 @@
 import { sounds } from "../lib/sound";
 import { useState, useEffect, useRef } from "react";
+import { useWinBurst } from "../components/game/WinBurst";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../contexts/AuthContext";
 import api, { errorText } from "../lib/api";
@@ -24,6 +25,7 @@ function multiplierColor(m) {
 
 export default function PlinkoGame() {
   const { user, refresh, adjustCoins } = useAuth();
+  const fireWin = useWinBurst();
   const [stake, setStake] = useState(10);
   const [rows, setRows] = useState(12);
   const [risk, setRisk] = useState("medium");
@@ -69,7 +71,8 @@ export default function PlinkoGame() {
       for (let i = 1; i <= rows; i++) setTimeout(() => sounds.peg(), 200 + i * 110);
       setTimeout(async () => {
         setBalls((prev) => prev.filter((b) => b.id !== ballId));
-        if (r.data.multiplier >= 1) sounds.win(); else sounds.loss();
+        if (r.data.multiplier > 1) fireWin(stake * r.data.multiplier, r.data.multiplier);
+        else if (r.data.multiplier >= 1) sounds.win(); else sounds.loss();
         setLastResult(r.data);
         adjustCoins(Math.round(stake * r.data.multiplier));
         refresh();

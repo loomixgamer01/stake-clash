@@ -1,5 +1,5 @@
+import { GemArt, BombArt } from "./MinesArt";
 import { motion } from "framer-motion";
-import { Bomb, Gem } from "lucide-react";
 
 /**
  * Animated SVG preview banners rendered inline in each game page header.
@@ -45,18 +45,18 @@ export function NumberPreview() {
 export function MinesPreview() {
   return (
     <div className={container} data-testid="preview-mines">
-      <div className="absolute inset-0 grid grid-cols-5 gap-1.5 p-3">
+      <div className="absolute inset-0 grid grid-cols-5 grid-rows-3 gap-1.5 p-2.5">
         {[...Array(15)].map((_, i) => {
           const isMine = i === 4 || i === 11;
+          const hidden = i === 7 || i === 13;
           return (
             <motion.div key={i}
-                        className={`aspect-square rounded flex items-center justify-center text-sm font-semibold
-                                    ${isMine ? "bg-rose-600 text-white"
-                                             : "bg-emerald-500 text-emerald-950"}`}
-                        initial={{ scale: 0, rotate: -180 }}
-                        animate={{ scale: 1, rotate: 0 }}
-                        transition={{ delay: i * 0.06, type: "spring", stiffness: 200 }}>
-              {isMine ? <Bomb className="w-4 h-4" strokeWidth={2} /> : <Gem className="w-4 h-4" strokeWidth={2} />}
+                        className={`relative overflow-hidden rounded-md flex items-center justify-center
+                                    ${hidden ? "mine-tile" : isMine ? "mine-tile-hit" : "mine-tile-gem"}`}
+                        initial={{ scale: 0.4, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ delay: i * 0.05, type: "spring", stiffness: 260, damping: 18 }}>
+              {hidden ? null : isMine ? <BombArt className="h-[70%] w-auto" lit /> : <GemArt className="h-[70%] w-auto" />}
             </motion.div>
           );
         })}

@@ -2,6 +2,7 @@ import "@/App.css";
 import { lazy, Suspense } from "react";
 import { pageLoaders } from "@/lib/pageLoaders";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { WinBurstProvider } from "@/components/game/WinBurst";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -81,6 +82,7 @@ export default function App() {
       <LiveEventsProvider>
         <PresenceProvider>
           <BrowserRouter>
+            <WinBurstProvider>
             <Suspense fallback={<PageSkeleton full />}>
             <Routes>
               <Route path="/" element={<Landing />} />
@@ -121,6 +123,7 @@ export default function App() {
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
             </Suspense>
+            </WinBurstProvider>
             <FloatingSupport />
           </BrowserRouter>
           <Toaster theme="dark" position="top-right" richColors />

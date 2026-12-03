@@ -1,3 +1,5 @@
+import { useWinBurst } from "../components/game/WinBurst";
+import { usePayouts } from "../lib/usePayouts";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../lib/api";
@@ -15,6 +17,8 @@ import { sounds } from "../lib/sound";
 // (STAKES presets moved into StakeInput component)
 
 export default function NumberLottery() {
+  const fireWin = useWinBurst();
+  const digitPay = usePayouts()?.number?.digit ?? 9;
   const { user, refresh, adjustCoins } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -96,8 +100,8 @@ export default function NumberLottery() {
       setRecentResult({ period_id: ev.payload.period_id, secret: ev.payload.secret });
       const myBets = data?.my_bets || [];
       if (myBets.length > 0) {
-        const won = myBets.some((b) => Number(b.pick) === Number(ev.payload.secret));
-        (won ? sounds.win : sounds.loss)();
+        const winAmt = myBets.filter((b) => Number(b.pick) === Number(ev.payload.secret)).reduce((t, b) => t + b.stake * digitPay, 0);
+        if (winAmt > 0) fireWin(winAmt, digitPay); else sounds.loss();
       }
       load(); loadHistory(); refresh();
       setTimeout(() => setRecentResult(null), 2000);
@@ -141,7 +145,7 @@ export default function NumberLottery() {
           <h1 className="font-heading text-xl font-semibold inline-flex items-center gap-2">
             <Hash className="w-5 h-5 text-sky-400" /> Lucky Number
           </h1>
-          <p className="text-[11px] text-slate-400 mt-1">15-second rounds. Pick a digit for a 9× payout.</p>
+          <p className="text-[11px] text-slate-400 mt-1">15-second rounds. Pick a digit for a {digitPay}× payout.</p>
         </div>
       </div>
 
@@ -216,7 +220,7 @@ export default function NumberLottery() {
             <div className="text-slate-400 text-sm mt-1">Drawing in {secondsLeft}s</div>
           </div>
         )}
-        <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-3">Pick a digit (0–9) · 9× payout</div>
+        <div className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold mb-3">Pick a digit (0–9) · {digitPay}× payout</div>
         <div className="grid grid-cols-5 gap-2 mb-5">
           {Array.from({ length: 10 }, (_, d) => {
             const info = data.picks[String(d)] || { count: 0, stake: 0 };
@@ -321,7 +325,7 @@ export default function NumberLottery() {
           <div className="text-sm text-slate-300 leading-relaxed mt-4 space-y-2 font-mono">
             <p>• A new round starts every <b className="text-yellow-300">15 seconds</b>. Bets close in the last <b className="text-red-300">5 seconds</b>.</p>
             <p>• Pick a digit from <b>0 to 9</b> and choose your stake.</p>
-            <p>• When the timer hits zero, the system draws one digit. If it matches, you win <b className="text-yellow-300">9× your stake</b>.</p>
+            <p>• When the timer hits zero, the system draws one digit. If it matches, you win <b className="text-yellow-300">{digitPay}× your stake</b>.</p>
             <p>• Each round is independent and fair-odds.</p>
           </div>
         )}

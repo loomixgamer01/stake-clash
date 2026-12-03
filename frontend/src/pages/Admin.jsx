@@ -4,13 +4,18 @@ import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { formatINR } from "../lib/format";
-import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy, ArrowDownToLine, ArrowUpFromLine, Menu, X, Sparkles, Gamepad2 } from "lucide-react";
+import { Settings, Coins, TrendingUp, Users, Dices, Shield, CreditCard, CheckCircle2, AlertCircle, Search, Network, Gift, Wallet as WalletIcon, Smartphone, XCircle, Trash2, Plus, Edit, Clock, Image as ImageIcon, Banknote, FileText, Mail, UserCog, BarChart3, KeyRound, Headphones, Send, Award, Copy, ArrowDownToLine, ArrowUpFromLine, Menu, X, Sparkles, Gamepad2, Percent, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import ReferralTreeAdmin from "../components/admin/ReferralTreeAdmin";
 import ManagersAdmin from "../components/admin/ManagersAdmin";
 import { StuckDepositsAlert, useStuckDeposits } from "../components/admin/StuckDepositsAlert";
 import { AiAssistantAdmin } from "../components/admin/AiAssistantAdmin";
 import { CasinoAdmin } from "../components/admin/CasinoAdmin";
+import { PlayerLookupAdmin } from "../components/admin/PlayerLookupAdmin";
+import { PlayersPnlAdmin } from "../components/admin/PlayersPnlAdmin";
+import { PerformingAgentsAdmin } from "../components/admin/PerformingAgentsAdmin";
+import { GameRtpAdmin } from "../components/admin/GameRtpAdmin";
+import { GrowthTipsAdmin } from "../components/admin/GrowthTipsAdmin";
 
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
@@ -23,6 +28,11 @@ const ADMIN_SECTIONS = [
   { id: "referral",  label: "Referral tree", iconName: "Network" },
   { id: "settings",  label: "Settings",   iconName: "Settings" },
   { id: "audit",     label: "Audit logs", iconName: "FileText" },
+  { id: "lookup",    label: "Player search", iconName: "Search" },
+  { id: "pnl",       label: "Winners & losers", iconName: "TrendingUp" },
+  { id: "agents",    label: "Performing agents", iconName: "Award" },
+  { id: "rtp",       label: "Game RTP", iconName: "Percent" },
+  { id: "growth",    label: "Growth tips", iconName: "Rocket" },
   { id: "casino",    label: "Casino", iconName: "Gamepad2" },
   { id: "ai",        label: "AI assistant", iconName: "Sparkles" },
 ];
@@ -99,7 +109,7 @@ export default function Admin() {
   if (!data || !settings) return <div className="text-slate-400 font-mono">Loading admin…</div>;
 
   const s = data.stats;
-  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText, UserCog, Sparkles, Gamepad2 };
+  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText, UserCog, Sparkles, Gamepad2, Search, TrendingUp, Award, Percent, Rocket };
 
   return (
     <div className="flex min-h-screen relative bg-slate-50 text-slate-900" data-testid="admin-root">
@@ -311,6 +321,11 @@ export default function Admin() {
       {section === "audit" && <AuditLogsAdmin />}
       {section === "ai" && <AiAssistantAdmin />}
       {section === "casino" && <CasinoAdmin />}
+      {section === "lookup" && <PlayerLookupAdmin />}
+      {section === "pnl" && <PlayersPnlAdmin />}
+      {section === "agents" && <PerformingAgentsAdmin />}
+      {section === "rtp" && <GameRtpAdmin />}
+      {section === "growth" && <GrowthTipsAdmin />}
       </main>
     </div>
   );
