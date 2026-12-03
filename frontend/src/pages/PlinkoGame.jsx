@@ -23,7 +23,7 @@ function multiplierColor(m) {
 }
 
 export default function PlinkoGame() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, adjustCoins } = useAuth();
   const [stake, setStake] = useState(10);
   const [rows, setRows] = useState(12);
   const [risk, setRisk] = useState("medium");
@@ -57,6 +57,8 @@ export default function PlinkoGame() {
     setBusy(true);
     try {
       const r = await api.post("/games/plinko/play", { stake, rows, risk });
+      adjustCoins(-stake);
+      setBusy(false);
       const ballId = nextId.current++;
       // Add ball; animation runs; when done, show result
       const ballMs = 200 + rows * 110;
@@ -69,9 +71,9 @@ export default function PlinkoGame() {
         setBalls((prev) => prev.filter((b) => b.id !== ballId));
         if (r.data.multiplier >= 1) sounds.win(); else sounds.loss();
         setLastResult(r.data);
-        await refresh();
-        setBusy(false);
-      }, ballMs + 300);
+        adjustCoins(Math.round(stake * r.data.multiplier));
+        refresh();
+      }, ballMs + 150);
     } catch (e) {
       toast.error(errorText(e));
       setBusy(false);
@@ -174,15 +176,12 @@ export default function PlinkoGame() {
               const dur = wp.length * 0.11;
               return (
                 <motion.div key={b.id}
-                            initial={{ left: `${wp[0].x}%`, top: `${wp[0].y}%` }}
-                            animate={{
-                              left: wp.map((p) => `${p.x}%`),
-                              top: wp.map((p) => `${p.y}%`),
-                            }}
+                            initial={{ x: `${wp[0].x}%`, y: `${wp[0].y}%` }}
+                            animate={{ x: wp.map((p) => `${p.x}%`), y: wp.map((p) => `${p.y}%`) }}
                             transition={{ duration: dur, times: wp.map((_, i) => i / (wp.length - 1)), ease: "linear" }}
-                            className="absolute w-3 h-3 rounded-full bg-[#F5C518]"
-                            style={{ transform: "translate(-50%, -50%)" }}
-                />
+                            className="absolute inset-0 pointer-events-none will-change-transform">
+                  <div className="absolute left-0 top-0 w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-[#F5C518]" data-testid="plinko-ball" />
+                </motion.div>
               );
             })}
           </AnimatePresence>

@@ -59,7 +59,7 @@ function PeriodCountdown({ p, now }) {
 }
 
 export default function ColorLottery() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, adjustCoins } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [history, setHistory] = useState(null);
@@ -183,8 +183,9 @@ export default function ColorLottery() {
     try {
       await api.post("/lottery/bet", { game: "color", pick: String(pick), stake: Number(stake) });
       sounds.bet();
-      await refresh();
-      await load();
+      adjustCoins(-Number(stake));
+      refresh();
+      load();
       toast.success(`Placed ${formatINR(stake)} on ${PICK_LABEL[pick] || pick}`);
       setPick(null);
     } catch (e) { toast.error(errorText(e)); }

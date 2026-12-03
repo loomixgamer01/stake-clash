@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../lib/api";
+import { prefetchGamePages } from "../lib/pageLoaders";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Bomb, Triangle } from "lucide-react";
@@ -119,7 +120,10 @@ const GAMES = [
 export default function GamesHub() {
   const { user } = useAuth();
   const [casinoOn, setCasinoOn] = useState(false);
-  useEffect(() => { api.get("/casino/status").then((r) => setCasinoOn(r.data.enabled)).catch(() => {}); }, []);
+  useEffect(() => {
+    api.get("/casino/status").then((r) => setCasinoOn(r.data.enabled)).catch(() => {});
+    prefetchGamePages();
+  }, []);
 
   return (
     <div data-testid="games-hub">

@@ -42,7 +42,7 @@ const STAKE_PRESETS = [10, 50, 100, 500, 1000];
 export default function GamePlay() {
   const { gameId } = useParams();
   const meta = GAME_META[gameId];
-  const { user, refresh } = useAuth();
+  const { user, refresh, adjustCoins } = useAuth();
   const navigate = useNavigate();
   const [stake, setStake] = useState(50);
   const [coinChoice, setCoinChoice] = useState("heads");
@@ -68,11 +68,10 @@ export default function GamePlay() {
         stake: Number(stake),
         choice,
       });
-      await refresh();
+      adjustCoins(-Number(stake));
       setBet(data.bet);
-      // Wait for animation, then show result
-      const animMs = gameId === "coin" ? 2700 : gameId === "dice" ? 2200 : 2600;
-      setTimeout(() => setPhase("result"), animMs);
+      const animMs = gameId === "coin" ? 1500 : gameId === "dice" ? 1300 : 1550;
+      setTimeout(() => { setPhase("result"); refresh(); }, animMs);
     } catch (e) {
       setErr(errorText(e));
       toast.error(errorText(e));
@@ -325,7 +324,7 @@ function FlippingCoin({ secret }) {
         className="absolute left-1/2 -translate-x-1/2 rounded-full"
         initial={{ width: 100, height: 18, opacity: 0.4, top: 220 }}
         animate={{ width: [100, 50, 150], height: [18, 8, 22], opacity: [0.4, 0.2, 0.55] }}
-        transition={{ duration: 2.4, ease: [0.22, 1, 0.36, 1], times: [0, 0.5, 1] }}
+        transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1], times: [0, 0.5, 1] }}
         style={{ background: "radial-gradient(ellipse, rgba(0,0,0,0.6), transparent 60%)", filter: "blur(6px)" }}
       />
       <motion.div
@@ -333,8 +332,8 @@ function FlippingCoin({ secret }) {
         initial={{ rotateY: 0, y: 0, scale: 0.85, opacity: 0 }}
         animate={{ rotateY: totalDeg, y: [-140, -180, -140, -60, 0], scale: 1, opacity: 1 }}
         transition={{
-          rotateY: { duration: 2.4, ease: [0.22, 1, 0.36, 1] },
-          y: { duration: 2.4, ease: [0.22, 1, 0.36, 1] },
+          rotateY: { duration: 1.4, ease: [0.22, 1, 0.36, 1] },
+          y: { duration: 1.4, ease: [0.22, 1, 0.36, 1] },
           scale: { duration: 0.4 },
           opacity: { duration: 0.3 },
         }}
@@ -430,8 +429,8 @@ function Cube3D({ value, size, animate }) {
         initial={animate ? { rotateX: 0, rotateY: 0, scale: 0.7 } : false}
         animate={{ rotateX: targetX, rotateY: targetY, scale: 1 }}
         transition={animate ? {
-          rotateX: { duration: 2.2, ease: [0.22, 1, 0.36, 1] },
-          rotateY: { duration: 2.2, ease: [0.22, 1, 0.36, 1] },
+          rotateX: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
+          rotateY: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
           scale:   { duration: 0.5 },
         } : { duration: 0 }}
         style={{
@@ -462,7 +461,7 @@ function RollingDice({ secret }) {
   return (
     <motion.div
       animate={{ y: [0, -50, -10, -40, 0], rotate: [0, -8, 6, -4, 0] }}
-      transition={{ duration: 2.2, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
       className="filter drop-shadow-[0_30px_30px_rgba(0,0,0,0.45)]"
     >
       <Cube3D value={target} size={150} animate />
@@ -495,7 +494,7 @@ function Reel({ target, index }) {
       <motion.div
         initial={{ y: 0 }}
         animate={{ y: targetY }}
-        transition={{ duration: 2.2, delay: index * 0.3, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 1.2, delay: index * 0.12, ease: [0.22, 1, 0.36, 1] }}
       >
         {list.map((d, j) => (
           <div key={j} className="h-24 flex items-center justify-center font-mono font-semibold text-6xl text-yellow-400">{d}</div>

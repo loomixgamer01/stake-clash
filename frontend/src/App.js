@@ -1,4 +1,7 @@
 import "@/App.css";
+import { lazy, Suspense } from "react";
+import { pageLoaders } from "@/lib/pageLoaders";
+import { PageSkeleton } from "@/components/PageSkeleton";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -9,44 +12,45 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
-import Lobby from "@/pages/Lobby";
-import CreateBet from "@/pages/CreateBet";
-import BetDetail from "@/pages/BetDetail";
-import Wallet from "@/pages/Wallet";
-import History from "@/pages/History";
-import Leaderboard from "@/pages/Leaderboard";
-import PaymentSuccess from "@/pages/PaymentSuccess";
-import Admin from "@/pages/Admin";
-import PlayArena from "@/pages/PlayArena";
 import GamesHub from "@/pages/GamesHub";
-import CasinoLobby from "@/pages/CasinoLobby";
-import GamePlay from "@/pages/GamePlay";
-import ColorLottery from "@/pages/ColorLottery";
-import NumberLottery from "@/pages/NumberLottery";
-import MinesGame from "@/pages/MinesGame";
-import PlinkoGame from "@/pages/PlinkoGame";
-import Promotions from "@/pages/Promotions";
-import SubordinatesPage from "@/pages/SubordinatesPage";
-import CommissionDetailPage from "@/pages/CommissionDetailPage";
-import InvitationRulesPage from "@/pages/InvitationRulesPage";
-import RebateRatioPage from "@/pages/RebateRatioPage";
-import Friends from "@/pages/Friends";
-import Account from "@/pages/Account";
-import BankAccounts from "@/pages/BankAccounts";
-import Security from "@/pages/Security";
-import Terms from "@/pages/Terms";
-import Fairness from "@/pages/Fairness";
-import Privacy from "@/pages/Privacy";
-import HowToPlay from "@/pages/HowToPlay";
-import ForgotPassword from "@/pages/ForgotPassword";
-import Help from "@/pages/Help";
-import Manager from "@/pages/Manager";
 import FloatingSupport from "@/components/FloatingSupport";
+
+const Lobby = lazy(pageLoaders.Lobby);
+const CreateBet = lazy(pageLoaders.CreateBet);
+const BetDetail = lazy(pageLoaders.BetDetail);
+const Wallet = lazy(pageLoaders.Wallet);
+const History = lazy(pageLoaders.History);
+const Leaderboard = lazy(pageLoaders.Leaderboard);
+const PaymentSuccess = lazy(pageLoaders.PaymentSuccess);
+const Admin = lazy(pageLoaders.Admin);
+const PlayArena = lazy(pageLoaders.PlayArena);
+const CasinoLobby = lazy(pageLoaders.CasinoLobby);
+const GamePlay = lazy(pageLoaders.GamePlay);
+const ColorLottery = lazy(pageLoaders.ColorLottery);
+const NumberLottery = lazy(pageLoaders.NumberLottery);
+const MinesGame = lazy(pageLoaders.MinesGame);
+const PlinkoGame = lazy(pageLoaders.PlinkoGame);
+const Promotions = lazy(pageLoaders.Promotions);
+const SubordinatesPage = lazy(pageLoaders.SubordinatesPage);
+const CommissionDetailPage = lazy(pageLoaders.CommissionDetailPage);
+const InvitationRulesPage = lazy(pageLoaders.InvitationRulesPage);
+const RebateRatioPage = lazy(pageLoaders.RebateRatioPage);
+const Friends = lazy(pageLoaders.Friends);
+const Account = lazy(pageLoaders.Account);
+const BankAccounts = lazy(pageLoaders.BankAccounts);
+const Security = lazy(pageLoaders.Security);
+const Terms = lazy(pageLoaders.Terms);
+const Fairness = lazy(pageLoaders.Fairness);
+const Privacy = lazy(pageLoaders.Privacy);
+const HowToPlay = lazy(pageLoaders.HowToPlay);
+const ForgotPassword = lazy(pageLoaders.ForgotPassword);
+const Help = lazy(pageLoaders.Help);
+const Manager = lazy(pageLoaders.Manager);
 
 function Protected({ children }) {
   return (
     <ProtectedRoute>
-      <Layout>{children}</Layout>
+      <Layout><Suspense fallback={<PageSkeleton />}>{children}</Suspense></Layout>
     </ProtectedRoute>
   );
 }
@@ -77,6 +81,7 @@ export default function App() {
       <LiveEventsProvider>
         <PresenceProvider>
           <BrowserRouter>
+            <Suspense fallback={<PageSkeleton full />}>
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
@@ -115,6 +120,7 @@ export default function App() {
               <Route path="/manager" element={<ManagerOnly><Manager /></ManagerOnly>} />
               <Route path="/play/:id" element={<ProtectedRoute><PlayArena /></ProtectedRoute>} />
             </Routes>
+            </Suspense>
             <FloatingSupport />
           </BrowserRouter>
           <Toaster theme="dark" position="top-right" richColors />

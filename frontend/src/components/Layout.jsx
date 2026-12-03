@@ -39,7 +39,7 @@ export default function Layout({ children }) {
     <div className="min-h-screen text-zinc-200 bg-[#101114]">
       {/* Mobile frame */}
       <div className="mx-auto w-full max-w-[430px] min-h-screen relative bg-[#101114] border-x border-white/5">
-        <header className="sticky top-0 z-50 bg-[#101114]/90 backdrop-blur-md border-b border-white/5">
+        <header className="sticky top-0 z-50 bg-[#101114] border-b border-white/5">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
             <Link to="/games" data-testid="brand-link" className="flex items-center gap-2 min-w-0 shrink-0">
               <div className="w-7 h-7 rounded-lg bg-[#F5C518] flex items-center justify-center text-[#101114] flex-shrink-0">

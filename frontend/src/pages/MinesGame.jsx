@@ -26,7 +26,7 @@ function fmtMult(m) {
 }
 
 export default function MinesGame() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, adjustCoins } = useAuth();
   const [stake, setStake] = useState(50);
   const [mines, setMines] = useState(5);
   const [session, setSession] = useState(null); // { id, revealed: {index: 'gem'|'mine'}, multiplier, status }
@@ -54,7 +54,8 @@ export default function MinesGame() {
       sounds.bet();
       setSession({ id: r.data.session_id, revealed: {}, multiplier: 1.0, status: "active" });
       setMinePositions([]);
-      await refresh();
+      adjustCoins(-stake);
+      refresh();
     } catch (e) { toast.error(errorText(e)); }
     finally { setBusy(false); }
   };
@@ -72,7 +73,7 @@ export default function MinesGame() {
         setSession({ ...session, revealed: { ...session.revealed, [idx]: "mine" }, status: "busted", multiplier: 0 });
         setMinePositions(r.data.mines_positions || []);
         toast.error(`Boom! −${formatINR(r.data.stake_lost || stake)}`);
-        await refresh();
+        refresh();
       }
     } catch (e) { toast.error(errorText(e)); }
     finally { setBusy(false); }
@@ -87,7 +88,8 @@ export default function MinesGame() {
       setSession({ ...session, status: "cashed_out", multiplier: r.data.multiplier });
       setMinePositions(r.data.mines_positions || []);
       toast.success(`Cashed out ${r.data.multiplier}× = ${formatINR(r.data.payout)}`);
-      await refresh();
+      adjustCoins(r.data.payout || 0);
+      refresh();
     } catch (e) { toast.error(errorText(e)); }
     finally { setBusy(false); }
   };

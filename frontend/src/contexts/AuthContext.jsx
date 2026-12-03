@@ -21,6 +21,11 @@ export function AuthProvider({ children }) {
     refresh();
   }, [refresh]);
 
+  // Instant local balance change; call refresh() afterwards (not awaited) to reconcile with the server.
+  const adjustCoins = useCallback((delta) => {
+    setUser((u) => (u ? { ...u, coins: Math.max(0, (u.coins || 0) + delta) } : u));
+  }, []);
+
   const login = async (email, password) => {
     const { data } = await api.post("/auth/login", { email, password });
     if (data.token) setStoredToken(data.token);
@@ -45,7 +50,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, login, register, logout, refresh }}>
+    <AuthContext.Provider value={{ user, setUser, login, register, logout, refresh, adjustCoins }}>
       {children}
     </AuthContext.Provider>
   );

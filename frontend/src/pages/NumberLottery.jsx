@@ -15,7 +15,7 @@ import { sounds } from "../lib/sound";
 // (STAKES presets moved into StakeInput component)
 
 export default function NumberLottery() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, adjustCoins } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [history, setHistory] = useState(null);
@@ -120,8 +120,9 @@ export default function NumberLottery() {
     try {
       await api.post("/lottery/bet", { game: "number", pick: String(pick), stake: Number(stake) });
       sounds.bet();
-      await refresh();
-      await load();
+      adjustCoins(-Number(stake));
+      refresh();
+      load();
       toast.success(`Bet ${formatINR(stake)} on ${pick}`);
     } catch (e) { toast.error(errorText(e)); }
     finally { setBusy(false); }

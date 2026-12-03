@@ -70,7 +70,7 @@ export default function MobileBottomNav() {
     <>
       <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40">
         <div className="relative h-[64px]">
-          <div className="absolute inset-0 backdrop-blur-xl bg-[#1B1D21] border-t border-white/5" />
+          <div className="absolute inset-0 bg-[#1B1D21] border-t border-white/5" />
 
           <div className="relative h-full flex items-stretch justify-around px-2">
             <Tab to="/games" icon={Home} label="Home" testid="bnav-home" />
