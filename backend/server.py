@@ -6,6 +6,7 @@ load_dotenv(ROOT_DIR / ".env")
 
 import os
 import json
+import uuid
 import re
 import asyncio
 import httpx
@@ -86,9 +87,28 @@ event_subscribers: "set[asyncio.Queue]" = set()
 presence: "dict[str, dict]" = {}
 
 
+INSTANCE_ID = uuid.uuid4().hex
+
+
+def _deliver_local(msg: dict) -> None:
+    for q in list(event_subscribers):
+        try:
+            q.put_nowait(msg)
+        except asyncio.QueueFull:
+            pass
+
+
 def broadcast(event_type: str, payload: dict) -> None:
-    """Push an event to all SSE subscribers (non-blocking)."""
+    """Push an event to SSE subscribers on this replica and relay it to the others via Mongo."""
     msg = {"type": event_type, "payload": payload, "ts": datetime.now(timezone.utc).isoformat()}
+    _deliver_local(msg)
+    try:
+        asyncio.get_running_loop()
+        asyncio.ensure_future(db.events.insert_one(
+            {"origin": INSTANCE_ID, "msg": json.loads(json.dumps(msg, default=str)), "at": datetime.now(timezone.utc)}))
+    except RuntimeError:
+        pass
+    return
     for q in list(event_subscribers):
         try:
             q.put_nowait(msg)
@@ -2228,14 +2248,15 @@ async def _pick_settle_secret(period: dict) -> int:
 
 
 async def _settle_period(period: dict) -> dict:
-    """Settle every bet for this period."""
+    """Settle every bet for this period (claimed atomically so it can never run twice)."""
     game = period.get("game", "color")
+    claimed = await db.periods.find_one_and_update(
+        {"period_id": period["period_id"], "status": {"$ne": "settled"}},
+        {"$set": {"status": "settled", "settled_at": datetime.now(timezone.utc)}})
+    if not claimed:
+        return await db.periods.find_one({"period_id": period["period_id"]})
     secret = await _pick_settle_secret(period)
-
-    await db.periods.update_one(
-        {"period_id": period["period_id"]},
-        {"$set": {"secret": secret, "status": "settled", "settled_at": datetime.now(timezone.utc)}},
-    )
+    await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"secret": secret}})
 
     bets_cursor = db.lottery_bets.find({"period_id": period["period_id"], "settled": False})
     settled_bets = []
@@ -2257,11 +2278,13 @@ async def _settle_period(period: dict) -> dict:
                 if pct > 0:
                     vip_bonus = int(base_payout * pct / 100)
                     payout = base_payout + vip_bonus
-        await db.lottery_bets.update_one(
-            {"_id": b["_id"]},
+        res = await db.lottery_bets.update_one(
+            {"_id": b["_id"], "settled": False},
             {"$set": {"settled": True, "won": won, "payout": payout, "base_payout": base_payout,
                       "vip_bonus": vip_bonus, "secret": secret}},
         )
+        if res.modified_count == 0:
+            continue
         if won:
             await db.users.update_one({"_id": ObjectId(b["user_id"])}, {"$inc": {"coins": payout, "wins": 1}})
             if not b.get("is_bot"):
@@ -2895,8 +2918,13 @@ async def promotions_subordinates(
 
     total = await db.users.count_documents(query)
     rows = []
-    cursor = db.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
-    async for u in cursor:
+    page_users = await db.users.find(query, {"password_hash": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    page_ids = [str(x["_id"]) for x in page_users]
+    money_map = await _money_stats_bulk(page_ids)
+    comm_map = {r["_id"]: r["total"] async for r in db.commission_ledger.aggregate([
+        {"$match": {"user_id": uid, "from_user_id": {"$in": page_ids}}},
+        {"$group": {"_id": "$from_user_id", "total": {"$sum": "$amount_float"}}}])}
+    for u in page_users:
         uid_s = str(u["_id"])
         # Level relative to viewer
         if u.get("referred_by_user_id") == uid:
@@ -2905,13 +2933,8 @@ async def promotions_subordinates(
             lvl = 2
         else:
             lvl = 3
-        stats = await _user_money_stats(uid_s)
-        # Commission earned FROM this subordinate
-        comm = await db.commission_ledger.aggregate([
-            {"$match": {"user_id": uid, "from_user_id": uid_s}},
-            {"$group": {"_id": None, "total": {"$sum": "$amount_float"}}},
-        ]).to_list(length=1)
-        commission_from = int(round(comm[0]["total"])) if comm else 0
+        stats = money_map[uid_s]
+        commission_from = int(round(comm_map.get(uid_s, 0) or 0))
         rows.append({
             "id": uid_s,
             "username": u.get("username"),
@@ -3410,12 +3433,12 @@ async def admin_top_referrers(limit: int = 100, admin=Depends(get_admin_user)):
         {"$limit": max(1, min(500, limit))},
     ]
     rows = []
-    base_url = os.environ.get("FRONTEND_URL", "https://coinclash.cc").rstrip("/")
-    async for grp in db.users.aggregate(pipeline):
-        try:
-            u = await db.users.find_one({"_id": ObjectId(grp["_id"])})
-        except Exception:
-            u = None
+    base_url = os.environ["FRONTEND_URL"].rstrip("/")
+    groups = await db.users.aggregate(pipeline).to_list(None)
+    ref_users = {str(x["_id"]): x async for x in db.users.find(
+        {"_id": {"$in": [ObjectId(g["_id"]) for g in groups if ObjectId.is_valid(str(g["_id"]))]}}, {"password_hash": 0})}
+    for grp in groups:
+        u = ref_users.get(str(grp["_id"]))
         if not u:
             continue
         rows.append({
@@ -3446,7 +3469,8 @@ async def admin_referral_tree(root_user_id: Optional[str] = None,
     `depth` limits recursion (max 5) to keep payload bounded.
     """
     depth = max(1, min(5, int(depth)))
-    base_url = os.environ.get("FRONTEND_URL", "https://coinclash.cc").rstrip("/")
+    base_url = os.environ["FRONTEND_URL"].rstrip("/")
+    budget = {"left": 400}
 
     async def _node(u: dict, d: int) -> dict:
         node = {
@@ -3465,10 +3489,13 @@ async def admin_referral_tree(root_user_id: Optional[str] = None,
             "banned": bool(u.get("banned")),
             "children": [],
         }
-        if d <= 0:
+        budget["left"] -= 1
+        if d <= 0 or budget["left"] <= 0:
             return node
-        cursor = db.users.find({"referred_by_user_id": str(u["_id"])}).sort("created_at", -1).limit(50)
-        async for ch in cursor:
+        kids = await db.users.find({"referred_by_user_id": str(u["_id"])}, {"password_hash": 0}).sort("created_at", -1).limit(50).to_list(50)
+        for ch in kids:
+            if budget["left"] <= 0:
+                break
             node["children"].append(await _node(ch, d - 1))
         node["invited_count"] = len(node["children"])
         return node
@@ -5235,6 +5262,21 @@ async def _user_money_stats(uid: str) -> dict:
     }
 
 
+async def _money_stats_bulk(ids: List[str]) -> Dict[str, dict]:
+    out = {i: {"deposited": 0, "withdrawn": 0} for i in ids}
+    if not ids:
+        return out
+    async for r in db.manual_payments.aggregate([
+            {"$match": {"user_id": {"$in": ids}, "status": "approved"}},
+            {"$group": {"_id": "$user_id", "total": {"$sum": "$amount"}}}]):
+        out[r["_id"]]["deposited"] = int(r["total"])
+    async for r in db.withdrawals.aggregate([
+            {"$match": {"user_id": {"$in": ids}, "status": "approved"}},
+            {"$group": {"_id": "$user_id", "total": {"$sum": "$amount"}}}]):
+        out[r["_id"]]["withdrawn"] = int(r["total"])
+    return out
+
+
 @api.get("/admin/users/all")
 async def admin_users_all(
     admin=Depends(get_admin_user),
@@ -5267,11 +5309,12 @@ async def admin_users_all(
     total_users = await db.users.count_documents(flt)
     # We compute net_profit per-user (deposited/withdrawn aggregated), so we have to
     # fetch the whole filtered set, enrich, then sort+paginate in memory.
-    cursor = db.users.find(flt)
+    users_list = await db.users.find(flt, {"password_hash": 0}).to_list(None)
+    money_map = await _money_stats_bulk([str(u["_id"]) for u in users_list])
     rows = []
-    async for u in cursor:
+    for u in users_list:
         uid = str(u["_id"])
-        money = await _user_money_stats(uid)
+        money = money_map[uid]
         coins = int(u.get("coins", 0))
         deposited = money["deposited"]
         withdrawn = money["withdrawn"]
@@ -6193,17 +6236,10 @@ async def on_startup():
         })
         logger.info("Default Manual Recharge channel seeded")
 
-    # Start period engines (one per game)
-    for game in LOTTERY_GAMES.keys():
-        asyncio.create_task(_period_engine_for(game))
-
-    # Midnight commission credit scheduler
-    asyncio.create_task(_midnight_commission_scheduler())
-    # Auto-revoke unused first-deposit bonuses after 30 days
-    asyncio.create_task(_expire_unused_first_deposit_bonuses())
-    # USDT TRC-20 auto-deposit poller (TronGrid)
-    asyncio.create_task(_usdt_deposit_poller())
-    asyncio.create_task(_backfill_deposit_totals())
+    # Background jobs run on ONE replica only (Mongo leader lock); events + settings sync on all.
+    asyncio.create_task(_leader_supervisor())
+    asyncio.create_task(_event_relay())
+    asyncio.create_task(_settings_sync())
     await db.manager_salaries.create_index([("manager_id", 1), ("month", 1)], unique=True)
     await db.manager_invites.create_index("code", unique=True)
     await db.usdt_incoming.create_index("txid", unique=True)
@@ -6214,8 +6250,69 @@ async def on_startup():
     await db.casino_rounds.create_index([("user_id", 1), ("created_at", -1)])
     await db.usdt_incoming.create_index([("matched_payment_id", 1), ("created_at", -1)])
     await db.manual_payments.create_index([("channel_id", 1), ("status", 1), ("pay_micro", 1)])
-    # USDT BEP-20 auto-deposit verifier (BSC JSON-RPC)
-    asyncio.create_task(_bep20_deposit_poller())
+    await db.events.create_index("at", expireAfterSeconds=600)
+    for fld in ("referred_by_user_id", "upline_l2_user_id", "upline_l3_user_id", "role"):
+        await db.users.create_index(fld)
+    await db.lottery_bets.create_index([("user_id", 1), ("settled", 1), ("created_at", -1)])
+    await db.lottery_bets.create_index([("period_id", 1), ("settled", 1)])
+    await db.game_plays.create_index([("user_id", 1), ("_id", -1)])
+    await db.mines_sessions.create_index([("user_id", 1), ("_id", -1)])
+    await db.withdrawals.create_index([("user_id", 1), ("status", 1)])
+    await db.manual_payments.create_index([("user_id", 1), ("status", 1)])
+
+
+def _start_leader_tasks() -> list:
+    tasks = [asyncio.create_task(_period_engine_for(g)) for g in LOTTERY_GAMES.keys()]
+    tasks += [asyncio.create_task(c()) for c in (
+        _midnight_commission_scheduler, _expire_unused_first_deposit_bonuses,
+        _usdt_deposit_poller, _backfill_deposit_totals, _bep20_deposit_poller)]
+    return tasks
+
+
+async def _leader_supervisor():
+    tasks: list = []
+    while True:
+        now = datetime.now(timezone.utc)
+        try:
+            await db.locks.update_one(
+                {"_id": "scheduler", "$or": [{"owner": INSTANCE_ID}, {"expires_at": {"$lt": now}}]},
+                {"$set": {"owner": INSTANCE_ID, "expires_at": now + timedelta(seconds=30)}}, upsert=True)
+            leader = True
+        except DuplicateKeyError:
+            leader = False
+        except Exception:
+            logger.exception("Leader lock error")
+            leader = bool(tasks)
+        if leader and not tasks:
+            logger.info("Instance %s is now the scheduler leader", INSTANCE_ID[:8])
+            tasks = _start_leader_tasks()
+        elif not leader and tasks:
+            logger.warning("Instance %s lost scheduler leadership", INSTANCE_ID[:8])
+            for t in tasks:
+                t.cancel()
+            tasks = []
+        await asyncio.sleep(10)
+
+
+async def _event_relay():
+    last = datetime.now(timezone.utc)
+    while True:
+        try:
+            async for ev in db.events.find({"at": {"$gt": last}, "origin": {"$ne": INSTANCE_ID}}).sort("at", 1).limit(500):
+                last = max(last, ev["at"].replace(tzinfo=timezone.utc))
+                _deliver_local(ev["msg"])
+        except Exception:
+            logger.exception("Event relay error")
+        await asyncio.sleep(1)
+
+
+async def _settings_sync():
+    while True:
+        await asyncio.sleep(20)
+        try:
+            await load_game_rtp()
+        except Exception:
+            logger.exception("Settings sync error")
 
 
 # ---------------------------------------------------------------------------
@@ -6511,6 +6608,11 @@ async def _bep20_deposit_poller():
 
 @app.on_event("shutdown")
 async def on_shutdown():
+    try:
+        await db.locks.update_one({"_id": "scheduler", "owner": INSTANCE_ID},
+                                  {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}})
+    except Exception:
+        pass
     client.close()
 
 
