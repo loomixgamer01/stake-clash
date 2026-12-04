@@ -149,6 +149,8 @@ ln -sf /etc/nginx/sites-available/coinclash-bootstrap /etc/nginx/sites-enabled/c
 mkdir -p /var/www/html
 nginx -t
 systemctl reload nginx
+ufw allow OpenSSH >/dev/null
+ufw allow 'Nginx Full' >/dev/null
 
 # ----------------------------------------------------------------------------
 # 6. Let's Encrypt SSL
