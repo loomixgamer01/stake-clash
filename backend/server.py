@@ -6553,7 +6553,7 @@ async def public_bonuses():
                    "rows": [[f"Day {i + 1}", f"₹{a:,}"] for i, a in enumerate(DAILY_BONUS_LADDER)]})
     news.append(f"Daily check-in pays up to ₹{sum(DAILY_BONUS_LADDER):,} a week")
     charts.append({"id": "spin", "title": "Lucky spin", "headline": f"₹{min(spin_vals)} to ₹{max(spin_vals)}",
-                   "note": "1 free spin every 24 hours. Exact odds are on the Fairness page.", "to": "/fairness", "rows": []})
+                   "note": "1 free spin every 24 hours.", "rows": []})
     charts.append({"id": "milestones", "title": "Invite rewards", "headline": f"Up to ₹{max(m['reward'] for m in ref['milestones']):,}",
                    "note": f"A friend counts once they recharge ₹{ref['valid_min_deposit']:,} or more and play.", "to": "/promotions",
                    "rows": [[f"{m['friends']} friend{'s' if m['friends'] > 1 else ''}", f"₹{m['reward']:,}"] for m in ref["milestones"]]})

@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
-import { Coins, Dices, Trophy, Swords, Loader2, Hash, Sparkles } from "lucide-react";
+import { Coins, Dices, Trophy, Loader2, Sparkles, Gift, UserPlus, Percent, Crown, CalendarCheck } from "lucide-react";
+import { TileLink } from "../components/IconTile";
 import BonusesShowcase from "../components/BonusesShowcase";
 
 const PAGE_SIZE = 15;
@@ -41,7 +42,28 @@ export default function History() {
 
   return (
     <div data-testid="activity-page">
-      <h1 className="text-xl font-semibold text-slate-100 mb-4">Rewards & recent wins</h1>
+      <div className="-mx-4 -mt-5 px-4 pt-5 pb-5 mb-4 bg-[#1B1D21] border-b border-white/5 text-center">
+        <h1 className="font-heading text-lg font-semibold text-[#F5C518] tracking-wide">ACTIVITY</h1>
+        <p className="text-xs text-zinc-400 mt-1">All your rewards and bonuses in one place</p>
+        <Link to="/bonuses" data-testid="activity-bonus-details"
+              className="mt-3 inline-flex items-center justify-center h-10 px-7 rounded-full border border-[#F5C518]/60 text-[#F5C518] text-sm">Bonus details</Link>
+      </div>
+      <div className="grid grid-cols-4 gap-1 mb-5" data-testid="activity-tiles">
+        <TileLink to="/bonuses" icon={CalendarCheck} tone="coral" label="Daily check-in" testid="activity-tile-daily" />
+        <TileLink to="/promotions" icon={UserPlus} tone="blue" label="Invitation bonus" testid="activity-tile-invite" />
+        <TileLink to="/promotions/rebate" icon={Percent} tone="orange" label="Team rebate" testid="activity-tile-rebate" />
+        <TileLink to="/promotions" icon={Crown} tone="green" label="VIP levels" testid="activity-tile-vip" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 mb-5">
+        <Link to="/bonuses" data-testid="activity-card-bonuses" className="rounded-xl overflow-hidden bg-[#1B1D21] border border-white/5 active:opacity-80 transition-opacity">
+          <div className="h-20 flex items-center justify-center" style={{ background: "linear-gradient(135deg,#FF9A8B,#E8483A)" }}><Gift className="w-9 h-9 text-white" /></div>
+          <div className="p-3"><div className="text-[15px] font-semibold text-zinc-100">Bonuses</div><div className="text-xs text-zinc-500 mt-0.5">Every bonus and how it is paid</div></div>
+        </Link>
+        <Link to="/promotions/rules" data-testid="activity-card-invite" className="rounded-xl overflow-hidden bg-[#1B1D21] border border-white/5 active:opacity-80 transition-opacity">
+          <div className="h-20 flex items-center justify-center" style={{ background: "linear-gradient(135deg,#F7D774,#C8922A)" }}><UserPlus className="w-9 h-9 text-white" /></div>
+          <div className="p-3"><div className="text-[15px] font-semibold text-zinc-100">Invite friends</div><div className="text-xs text-zinc-500 mt-0.5">Share your link and earn rewards</div></div>
+        </Link>
+      </div>
 
       <BonusesShowcase />
 

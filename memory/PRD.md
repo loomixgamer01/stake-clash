@@ -724,3 +724,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - USDT receiving wallet: Admin → Recharges → payment channel (type USDT) → "Wallet address (T…)". All deposits go to that one wallet; orders are told apart by a unique amount. Per-order generated addresses NOT built (needs private keys on server; standing compliance constraint).
 - Tested: iteration_34 (backend 14/14, frontend 100%).
 - Still card/form style (no table): Dashboard, Settings, Game RTP, Growth tips, Player search, Casino, AI assistant.
+
+## Dec 2026 — Account/Activity restyle, Fairness page removed, favicon
+- Account and Activity tabs rebuilt in a structured "BDG-style" layout (gold header, balance card with quick actions, history cards, list rows, service center, outline logout). Shared `components/IconTile.jsx`.
+- Fairness & odds page removed from the player site (route, page, links, AI prompt + Terms wording). `/api/fairness` endpoint still exists; games/odds unchanged.
+- Favicon: `public/favicon.svg` (yellow tile, crossed swords).
+- Admin/manager pale yellow/green/red/blue text forced to dark shades.
+- Self-tested with screenshots only. OPEN: user says games feel "not stable" vs 1win — needs specifics (which game, what happens) before fixing. Other tabs (Promotion, Wallet, Bonuses, game pages) not yet restyled.

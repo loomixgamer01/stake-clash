@@ -2,45 +2,37 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
-  User, Wallet as WalletIcon, History, Users as UsersIcon, Crown, Trophy, Shield, LogOut,
-  Copy, Check, ChevronRight, Banknote, FileText, ShieldCheck, BookOpen, KeyRound, Mail,
-  ArrowDownToLine, ArrowUpFromLine, Bitcoin, Send,
+  Wallet as WalletIcon, History, Users as UsersIcon, Crown, Trophy, Shield, LogOut,
+  Copy, Check, ChevronRight, Banknote, FileText, ShieldCheck, BookOpen, KeyRound,
+  ArrowDownToLine, ArrowUpFromLine, Send, Gift, Headphones, Megaphone,
 } from "lucide-react";
+import { IconTile, TileLink } from "../components/IconTile";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { safeCopy } from "../lib/clipboard";
 import VipCard from "../components/VipCard";
 
-function Row({ to, onClick, icon: Icon, label, hint, danger, testid, accent }) {
-  const inner = (
-    <div className="flex items-center justify-between gap-3 px-4 py-4 rounded-xl bg-black/30 border border-white/5 active:bg-white/5 hover:bg-white/[0.03]"
-         data-testid={testid}>
-      <div className="flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-          danger ? "bg-red-500/15 text-red-300"
-          : accent === "emerald" ? "bg-emerald-500/15 text-emerald-300"
-          : accent === "sky" ? "bg-sky-500/15 text-sky-300"
-          : accent === "violet" ? "bg-violet-500/15 text-violet-300"
-          : "bg-yellow-500/15 text-yellow-300"
-        }`}>
-          <Icon className="w-4 h-4" />
-        </div>
-        <div>
-          <div className={`text-sm ${danger ? "text-red-300" : "text-slate-100"}`}>{label}</div>
-          {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
-        </div>
-      </div>
-      <ChevronRight className="w-4 h-4 text-slate-500" />
-    </div>
+function ListRow({ to, icon, tone, label, value, testid }) {
+  return (
+    <Link to={to} data-testid={testid} className="flex items-center gap-3 px-4 py-3.5 active:bg-white/5 transition-colors">
+      <IconTile icon={icon} tone={tone} size={30} />
+      <span className="flex-1 text-[15px] text-zinc-100">{label}</span>
+      {value && <span className="text-sm text-zinc-400">{value}</span>}
+      <ChevronRight className="w-4 h-4 text-zinc-500" />
+    </Link>
   );
-  if (to) return <Link to={to}>{inner}</Link>;
-  return <button onClick={onClick} className="w-full text-left">{inner}</button>;
 }
 
-function SectionTitle({ children }) {
+function HistoryCard({ to, icon, tone, title, sub, testid }) {
   return (
-    <div className="text-[10px] uppercase tracking-[0.25em] text-slate-500 font-bold font-mono mt-6 mb-2 px-1">{children}</div>
+    <Link to={to} data-testid={testid} className="flex items-center gap-3 rounded-xl bg-[#1B1D21] border border-white/5 px-3 py-4 active:opacity-80 transition-opacity">
+      <IconTile icon={icon} tone={tone} size={36} />
+      <span className="min-w-0">
+        <span className="block text-[15px] text-zinc-100 leading-tight">{title}</span>
+        <span className="block text-xs text-zinc-500 mt-0.5">{sub}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -78,60 +70,68 @@ export default function Account() {
     navigate("/login");
   };
 
+  const uid = user.id.slice(-8).toUpperCase();
+  const joined = user.created_at ? new Date(user.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "";
+
   return (
-    <div className="max-w-2xl mx-auto pb-8" data-testid="account-page">
-      {/* Profile header */}
-      <div className="aurora-stage py-1 mb-5">
-        <div className="aurora-card p-6 relative overflow-hidden">
-        <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-yellow-500/15 blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-yellow-400 to-amber-700 flex items-center justify-center font-heading font-semibold text-2xl text-[#1a1208]">
+    <div className="-mx-4 -mt-5 pb-6" data-testid="account-page">
+      <div className="px-4 pt-6 pb-20 rounded-b-[28px]" style={{ background: "linear-gradient(120deg,#F3D27A 0%,#D9A441 55%,#B9832A 100%)" }}>
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-[#101114] text-[#F5C518] flex items-center justify-center font-heading font-semibold text-2xl border-2 border-white/60 shrink-0">
             {user.username.slice(0, 2).toUpperCase()}
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-xs uppercase tracking-widest text-yellow-400">@{user.username}</div>
-            <div className="font-heading text-xl font-semibold mt-0.5 truncate">{user.email}</div>
-            <div className="text-[11px] text-slate-500 mt-1">UID · {user.id.slice(-8).toUpperCase()}</div>
+          <div className="min-w-0 text-[#1a1208]">
+            <div className="font-heading text-lg font-semibold uppercase truncate" data-testid="account-username">{user.username}</div>
+            <button type="button" onClick={() => safeCopy(uid).then((ok) => ok && toast.success("UID copied"))} data-testid="account-uid"
+                    className="mt-1 inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#101114]/85 text-[#F5C518] text-xs font-mono">
+              UID | {uid} <Copy className="w-3 h-3" />
+            </button>
+            {joined && <div className="text-xs mt-1 opacity-80">Joined: {joined}</div>}
           </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3 mt-5">
-          <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">Balance</div>
-            <div className="font-heading text-xl text-yellow-300 font-semibold mt-1" data-testid="account-balance">{formatINR(user.coins)}</div>
-          </div>
-          <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">Wins</div>
-            <div className="font-heading text-xl text-emerald-300 font-semibold mt-1">{user.wins}</div>
-          </div>
-          <div className="text-center p-3 rounded-xl bg-black/30 border border-white/5">
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">Losses</div>
-            <div className="font-heading text-xl text-red-300 font-semibold mt-1">{user.losses}</div>
-          </div>
-        </div>
         </div>
       </div>
 
-      <VipCard />
-
-      {/* Referral code */}
-      <div className="card-surface rounded-xl p-5 mb-5">
-        <div className="text-xs uppercase tracking-widest text-slate-400 font-bold mb-2">My referral code</div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="font-heading font-semibold text-3xl text-yellow-300 tracking-widest" data-testid="account-referral-code">
-            {user.referral_code || "—"}
+      <div className="px-4 -mt-14 space-y-3">
+        <div className="rounded-xl bg-[#1B1D21] border border-white/5 p-4">
+          <div className="text-sm text-zinc-400">Total balance</div>
+          <div className="font-heading text-2xl font-semibold text-white mt-1 tabular-nums" data-testid="account-balance">{formatINR(user.coins)}</div>
+          <div className="grid grid-cols-4 gap-1 mt-4">
+            <TileLink to="/wallet?tab=history" icon={WalletIcon} tone="red" label="Wallet" size={36} testid="account-row-history-wallet" />
+            <TileLink to="/wallet?tab=recharge" icon={ArrowDownToLine} tone="orange" label="Deposit" size={36} testid="account-row-recharge" />
+            <TileLink to="/wallet?tab=withdraw" icon={ArrowUpFromLine} tone="blue" label="Withdraw" size={36} testid="account-row-withdraw" />
+            <TileLink to="/promotions" icon={Crown} tone="green" label="VIP" size={36} testid="account-row-promo" />
           </div>
-          <button onClick={copyCode} data-testid="account-copy-code"
-                  className="px-4 py-2 rounded-md text-xs border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 inline-flex items-center gap-1.5">
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? "Copied" : "Copy"}
-          </button>
         </div>
-        <div className="text-[11px] text-slate-500 mt-2">Earn 0.7% / 0.5% / 0.3% of every bet your team makes.</div>
-      </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <HistoryCard to="/history" icon={History} tone="blue" title="Game history" sub="My game history" testid="account-row-game-history" />
+          <HistoryCard to="/wallet?tab=history" icon={FileText} tone="green" title="Transaction" sub="My transaction history" testid="account-card-transactions" />
+          <HistoryCard to="/wallet?tab=recharge" icon={ArrowDownToLine} tone="red" title="Deposit" sub="My deposit history" testid="account-card-deposit" />
+          <HistoryCard to="/wallet?tab=withdraw" icon={ArrowUpFromLine} tone="orange" title="Withdraw" sub="My withdraw history" testid="account-card-withdraw" />
+        </div>
+
+        <VipCard />
+
+        <div className="rounded-xl bg-[#1B1D21] border border-white/5 p-4">
+          <div className="text-sm text-zinc-400">My referral code</div>
+          <div className="flex items-center justify-between gap-3 mt-1">
+            <div className="font-heading font-semibold text-2xl text-[#F5C518] tracking-widest" data-testid="account-referral-code">{user.referral_code || "—"}</div>
+            <button onClick={copyCode} data-testid="account-copy-code" className="px-4 h-9 rounded-full text-xs border border-[#F5C518]/50 text-[#F5C518] inline-flex items-center gap-1.5">
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#1B1D21] border border-white/5 divide-y divide-white/5 overflow-hidden">
+          <ListRow to="/bonuses" icon={Gift} tone="gold" label="Bonuses" testid="account-row-bonuses" />
+          <ListRow to="/account/bank" icon={Banknote} tone="gold" label="Bank card" testid="account-row-bank" />
+          <ListRow to="/friends" icon={UsersIcon} tone="gold" label="Friends" testid="account-row-friends" />
+          <ListRow to="/leaderboard" icon={Trophy} tone="gold" label="Leaderboard" testid="account-row-leaderboard" />
+          {user.role === "admin" && <ListRow to="/admin" icon={Shield} tone="gold" label="Admin panel" testid="account-row-admin" />}
+        </div>
 
       {/* Telegram username — for agents / top referrers so admin can reach you */}
-      <div className="card-surface rounded-xl p-5 mb-5" data-testid="account-telegram-card">
+      <div className="rounded-xl bg-[#1B1D21] border border-white/5 p-4 mt-3" data-testid="account-telegram-card">
         <div className="flex items-center gap-2 mb-2">
           <Send className="w-4 h-4 text-sky-400" />
           <div className="text-xs uppercase tracking-widest text-slate-400 font-bold">Telegram username</div>
@@ -165,41 +165,24 @@ export default function Account() {
         </div>
       </div>
 
-      {/* Wallet actions */}
-      <SectionTitle>Wallet</SectionTitle>
-      <div className="space-y-2.5">
-        <Row to="/wallet?tab=recharge" icon={ArrowDownToLine} accent="emerald" label="Recharge" hint="Deposit INR or USDT" testid="account-row-recharge" />
-        <Row to="/wallet?tab=withdraw" icon={ArrowUpFromLine} accent="sky" label="Withdraw" hint="To UPI / Bank / USDT" testid="account-row-withdraw" />
-        <Row to="/account/bank" icon={Banknote} accent="violet" label="Bank card" hint="Manage UPI / bank / USDT addresses" testid="account-row-bank" />
-        <Row to="/wallet?tab=history" icon={History} label="Recharge & withdraw history" hint="All past transactions" testid="account-row-history-wallet" />
-      </div>
 
-      {/* Profile & Rewards */}
-      <SectionTitle>Profile & rewards</SectionTitle>
-      <div className="space-y-2.5">
-        <Row to="/account/security" icon={KeyRound} label="Change password" hint="Update your sign-in password" testid="account-row-pwd" />
-        <Row to="/promotions" icon={Crown} label="VIP & promotion centre" hint="Tier perks & invite earnings" testid="account-row-promo" />
-        <Row to="/friends" icon={UsersIcon} label="Friends" hint="Challenge friends to a duel" testid="account-row-friends" />
-        <Row to="/history" icon={History} label="Game history" hint="Past bets & results" testid="account-row-game-history" />
-        <Row to="/leaderboard" icon={Trophy} label="Leaderboard" hint="Top players this week" testid="account-row-leaderboard" />
-      </div>
+        <div className="rounded-xl bg-[#1B1D21] border border-white/5 p-4">
+          <div className="text-[15px] text-zinc-100 mb-4">Service center</div>
+          <div className="grid grid-cols-3 gap-y-5">
+            <TileLink to="/account/security" icon={KeyRound} tone="gold" label="Password" size={36} testid="account-row-pwd" />
+            <TileLink to="/help" icon={Headphones} tone="gold" label="Customer service" size={36} testid="account-row-support" />
+            <TileLink to="/how-to-play" icon={BookOpen} tone="gold" label="Beginner's guide" size={36} testid="account-row-howto" />
+            <TileLink to="/bonuses" icon={Megaphone} tone="gold" label="Announcement" size={36} testid="account-row-announcement" />
+            <TileLink to="/terms" icon={FileText} tone="gold" label="Terms" size={36} testid="account-row-terms" />
+            <TileLink to="/privacy" icon={ShieldCheck} tone="gold" label="Privacy" size={36} testid="account-row-privacy" />
+          </div>
+        </div>
 
-      {/* Help / Legal */}
-      <SectionTitle>Help & legal</SectionTitle>
-      <div className="space-y-2.5">
-        <Row to="/how-to-play" icon={BookOpen} label="How to play" hint="Rules for every game" testid="account-row-howto" />
-        <Row to="/fairness" icon={ShieldCheck} label="Fairness & odds" hint="Published RTP for every game" testid="account-row-fairness" />
-        <Row to="/terms" icon={FileText} label="Terms & conditions" hint="18+ only · please read before play" testid="account-row-terms" />
-        <Row to="/privacy" icon={ShieldCheck} label="Privacy policy" hint="How we use your data" testid="account-row-privacy" />
-        <Row to="/help" icon={Mail} label="Support" hint="Reach our team" testid="account-row-support" />
-        {user.role === "admin" && (
-          <Row to="/admin" icon={Shield} label="Admin panel" hint="Control center" testid="account-row-admin" />
-        )}
-        <Row onClick={doLogout} icon={LogOut} label="Logout" danger testid="account-row-logout" />
-      </div>
-
-      <div className="text-center text-[10px] text-slate-600 mt-8 uppercase tracking-widest">
-        Loomix · Fair odds · v1.1 · Strictly 18+
+        <button type="button" onClick={doLogout} data-testid="account-row-logout"
+                className="w-full h-12 rounded-full border border-[#F5C518]/60 text-[#F5C518] text-[15px] inline-flex items-center justify-center gap-2 active:bg-[#F5C518]/10 transition-colors">
+          <LogOut className="w-4 h-4" /> Log out
+        </button>
+        <div className="text-center text-[11px] text-zinc-600">Loomix · Strictly 18+ · Play responsibly</div>
       </div>
     </div>
   );

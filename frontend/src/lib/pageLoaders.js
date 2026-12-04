@@ -24,7 +24,6 @@ export const pageLoaders = {
   BankAccounts: () => import("@/pages/BankAccounts"),
   Security: () => import("@/pages/Security"),
   Terms: () => import("@/pages/Terms"),
-  Fairness: () => import("@/pages/Fairness"),
   Bonuses: () => import("@/pages/Bonuses"),
   Privacy: () => import("@/pages/Privacy"),
   HowToPlay: () => import("@/pages/HowToPlay"),

@@ -31,8 +31,7 @@ export const GameRtpAdmin = () => {
   return (
     <div className="card-surface rounded-xl p-5 max-w-2xl space-y-4" data-testid="admin-rtp-section">
       <p className="text-xs text-slate-500">
-        RTP = share of all bets paid back to players over time. Platform edge = 100% − RTP. One setting per game for every player,
-        always shown on the public Fairness page. Allowed range 70% to 99%.
+        RTP = share of all bets paid back to players over time. Platform edge = 100% − RTP. One setting per game, the same for every player. Allowed range 70% to 99%.
       </p>
       {Object.keys(cfg.values).map((k) => (
         <div key={k} className="flex items-center gap-3" data-testid={`rtp-row-${k}`}>
