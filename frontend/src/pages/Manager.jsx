@@ -69,7 +69,7 @@ export default function Manager() {
             <Shield className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">// manager</div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">manager</div>
             <div className="font-bold text-sm leading-none mt-0.5">Loomix control</div>
           </div>
         </div>

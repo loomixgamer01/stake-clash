@@ -96,7 +96,7 @@ function Hero() {
     <section className="max-w-7xl mx-auto px-6 pt-16 sm:pt-20 pb-20 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center relative">
       <div>
         <Reveal>
-          <span className="inline-block text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold mb-5 font-mono">// PvP betting arena</span>
+          <span className="inline-block text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold mb-5 font-mono">PvP betting arena</span>
         </Reveal>
         <Reveal delay={1}>
           <h1 className="font-heading font-semibold tracking-tight text-5xl sm:text-6xl lg:text-7xl leading-[0.95]">
@@ -223,7 +223,7 @@ function HowItWorks() {
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// 3 steps</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">3 steps</span>
         <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight max-w-2xl">From signup to <span className="text-yellow-400">withdrawal</span> in under 10 minutes.</h2>
       </Reveal>
       <div className="grid sm:grid-cols-3 gap-5 mt-12">
@@ -257,7 +257,7 @@ function GamesShowcase() {
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// games</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">games</span>
         <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Six ways to win. <span className="text-yellow-400">Pick yours.</span></h2>
       </Reveal>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-12">
@@ -292,7 +292,7 @@ function VipLadder() {
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// vip program</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">vip program</span>
         <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Wager more, win <span className="text-yellow-400">2× more</span>.</h2>
         <p className="text-slate-400 mt-3 max-w-xl">Every bet you place levels up your tier. Diamond players win 2× more on every game, free daily spins, dedicated support, and priority withdrawals.</p>
       </Reveal>
@@ -327,7 +327,7 @@ function WhyLoomix() {
   return (
     <section className="max-w-7xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// why coinclash</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">why loomix</span>
         <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Built for <span className="text-yellow-400">serious</span> players.</h2>
       </Reveal>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-12">
@@ -361,7 +361,7 @@ function ReferralBlock() {
         <div className="relative z-10 grid lg:grid-cols-2 gap-10 items-center">
           <Reveal>
             <div>
-              <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// referral</span>
+              <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">referral</span>
               <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight">Earn <span className="text-yellow-400">3 levels</span> deep. Forever.</h2>
               <p className="text-slate-300 mt-5 leading-relaxed">Invite friends with your referral link. Every wager they place — and every wager <em>their</em> friends place — pays you commission. No cap. No expiry.</p>
               <Link to="/register" className="btn-gold px-6 py-3 rounded-md text-sm mt-6 inline-flex items-center gap-2">Start earning <ArrowRight className="w-4 h-4" /></Link>
@@ -429,7 +429,7 @@ function FaqBlock() {
   return (
     <section className="max-w-3xl mx-auto px-6 py-20 sm:py-28">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// faq</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">faq</span>
         <h2 className="font-heading font-semibold text-3xl sm:text-5xl mt-3 leading-tight text-center">Got <span className="text-yellow-400">questions?</span></h2>
       </Reveal>
       <div className="mt-12 space-y-3">
@@ -462,7 +462,7 @@ function FinalCTA() {
   return (
     <section className="max-w-5xl mx-auto px-6 py-20 sm:py-32 text-center">
       <Reveal>
-        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">// your turn</span>
+        <span className="text-xs uppercase tracking-[0.3em] text-yellow-400 font-bold font-mono">your turn</span>
         <h2 className="font-heading font-semibold text-4xl sm:text-6xl lg:text-7xl mt-4 leading-[0.95]">
           ₹1,000 in your wallet.<br /><span className="text-yellow-400">Free.</span> Right now.
         </h2>

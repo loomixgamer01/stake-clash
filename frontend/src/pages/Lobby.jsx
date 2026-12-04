@@ -119,7 +119,7 @@ export default function Lobby() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// arena</span>
+          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">arena</span>
           <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2">Lobby</h1>
           <p className="text-slate-400 mt-2 text-sm flex items-center gap-2">
             Join an open bet or create your own.

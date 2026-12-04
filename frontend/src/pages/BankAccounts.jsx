@@ -53,7 +53,7 @@ export default function BankAccounts() {
       </Link>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// withdrawals</span>
+          <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">withdrawals</span>
           <h1 className="font-heading text-3xl sm:text-4xl font-semibold mt-2">Bank card</h1>
           <p className="text-slate-400 text-sm mt-1">Saved UPI / bank accounts used when you withdraw.</p>
         </div>

@@ -48,7 +48,7 @@ api.interceptors.request.use((config) => {
   const t = getStoredToken();
   if (t) {
     config.headers = config.headers || {};
-    if (!config.headers.Authorization) config.headers.Authorization = `Bearer ${t}`;
+    config.headers["X-Auth-Token"] = t;
   }
   return config;
 });

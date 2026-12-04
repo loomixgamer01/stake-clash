@@ -74,7 +74,7 @@ export default function PlayArena() {
       )}
       {bet.status === "open" && bet.game === "numberguess" && isInvitee && (
         <div className="text-center max-w-md">
-          <div className="text-xs uppercase tracking-[0.4em] text-yellow-400 font-mono mb-3">// invitation</div>
+          <div className="text-xs uppercase tracking-[0.4em] text-yellow-400 font-mono mb-3">invitation</div>
           <h1 className="font-heading text-5xl font-semibold">@{bet.creator_username}</h1>
           <p className="text-slate-300 mt-2">challenges you to a number-guess for</p>
           <div className="font-mono text-6xl text-yellow-400 font-bold mt-4">{formatINR(bet.stake)}</div>
@@ -175,7 +175,7 @@ function PickingPhase({ bet, isCreator, number, setNumber, submitPick, busy, opp
   return (
     <div className="w-full max-w-lg" data-testid="arena-pick-form">
       <div className="text-center mb-6">
-        <div className="text-xs uppercase tracking-[0.4em] text-amber-400 font-mono mb-2">// your turn</div>
+        <div className="text-xs uppercase tracking-[0.4em] text-amber-400 font-mono mb-2">your turn</div>
         <div className="font-heading text-3xl font-semibold">Pick a number 1–100</div>
       </div>
       <div className="font-mono font-bold text-yellow-400 text-9xl text-center mb-4 tabular-nums" data-testid="arena-pick-display">{number}</div>

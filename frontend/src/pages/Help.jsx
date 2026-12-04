@@ -166,7 +166,7 @@ export default function Help() {
   return (
     <div className="max-w-3xl mx-auto" data-testid="help-page">
       <div className="mb-8">
-        <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold">// help centre</span>
+        <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold">help centre</span>
         <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 inline-flex items-center gap-3">
           <HelpCircle className="w-8 h-8 text-yellow-400" /> How everything works
         </h1>

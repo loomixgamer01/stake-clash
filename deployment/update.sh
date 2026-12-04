@@ -7,7 +7,7 @@ echo "▶ Pulling latest code..."
 git pull --ff-only
 echo "▶ Backend dependencies..."
 cd /app/backend
-./venv/bin/pip install --quiet -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+./venv/bin/pip install --quiet --no-deps -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 echo "▶ Building frontend..."
 cd /app/frontend
 yarn install --frozen-lockfile --silent

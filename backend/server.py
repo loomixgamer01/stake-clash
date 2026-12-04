@@ -359,6 +359,8 @@ async def get_current_user(request: Request) -> dict:
     auth = request.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
         candidates.append(auth[7:])
+    if request.headers.get("X-Auth-Token"):
+        candidates.append(request.headers["X-Auth-Token"])
     if request.url.path.endswith("/events") and request.query_params.get("token"):
         candidates.append(request.query_params["token"])  # EventSource cannot send headers
     if not candidates:
@@ -6159,7 +6161,7 @@ if _use_wildcard:
         allow_origin_regex=".*",
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig"],
+        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig", "X-Auth-Token"],
     )
 else:
     app.add_middleware(
@@ -6167,7 +6169,7 @@ else:
         allow_origins=_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig"],
+        allow_headers=["Authorization", "Content-Type", "X-NowPayments-Sig", "X-Auth-Token"],
     )
 
 

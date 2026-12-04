@@ -5,7 +5,7 @@ export async function streamAI(path, body, onEvent) {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(token ? { "X-Auth-Token": token } : {}) },
     body: JSON.stringify(body),
   });
   if (!res.ok) {

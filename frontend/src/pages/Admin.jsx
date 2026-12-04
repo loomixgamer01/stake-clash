@@ -136,7 +136,7 @@ export default function Admin() {
             <Shield className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">// admin</div>
+            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-bold">admin</div>
             <div className="font-bold text-base leading-none mt-0.5">Loomix</div>
           </div>
         </div>
@@ -182,7 +182,7 @@ export default function Admin() {
       <main className="flex-1 px-4 sm:px-8 py-6 lg:py-10 max-w-7xl mx-auto w-full" data-testid="admin-main">
         <div className="flex items-end justify-between gap-4 mb-8 pl-12 lg:pl-0">
           <div>
-            <span className="text-xs uppercase tracking-[0.25em] text-slate-500 font-bold font-mono">// admin · private</span>
+            <span className="text-xs uppercase tracking-[0.25em] text-slate-500 font-bold font-mono">admin · private</span>
             <h1 className="text-2xl sm:text-3xl font-semibold mt-2 capitalize text-slate-900" data-testid="admin-section-title">
               {ADMIN_SECTIONS.find((x) => x.id === section)?.label || "Dashboard"}
             </h1>

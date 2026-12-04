@@ -12,7 +12,7 @@ export default function Leaderboard() {
 
   return (
     <div>
-      <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// rankings</span>
+      <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">rankings</span>
       <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 mb-8">Leaderboard</h1>
       {err && <div className="text-red-400 font-mono">{err}</div>}
       {!rows ? <div className="text-slate-400 font-mono">Loading…</div> :

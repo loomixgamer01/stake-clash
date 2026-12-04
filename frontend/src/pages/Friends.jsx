@@ -71,7 +71,7 @@ export default function Friends() {
   return (
     <div data-testid="friends-page">
       <div className="mb-8">
-        <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">// social</span>
+        <span className="text-xs uppercase tracking-[0.25em] text-yellow-400 font-bold font-mono">social</span>
         <h1 className="font-heading text-4xl sm:text-5xl font-semibold mt-2 inline-flex items-center gap-3">
           <Users className="w-8 h-8 text-yellow-400" /> Friends
         </h1>
