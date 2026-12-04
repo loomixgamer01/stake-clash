@@ -658,14 +658,8 @@ async def register(payload: RegisterIn, response: Response):
         if upline_l2:
             l2 = await db.users.find_one({"_id": ObjectId(upline_l2)})
             upline_l3 = l2.get("referred_by_user_id") if l2 else None
-    else:
-        # No referral code provided → place under the ROOT MANAGER (code 000000009).
-        # This way the manager's tree is the canonical source of every organic signup.
-        mgr = await db.users.find_one({"referral_code": "000000009"})
-        if mgr:
-            referred_by_id = str(mgr["_id"])
-            referred_by_username = mgr.get("username") or "manager"
-            # L2/L3 stay None — manager is the root.
+    elif not payload.manager_invite:
+        raise HTTPException(status_code=400, detail="Referral code is required")
 
     doc = {
         "email": email,
@@ -6688,6 +6682,8 @@ APP_SETTING_KEYS = {
     "CASINO_API_SECRET": "Casino API secret (32 characters)",
 }
 AI_FACTS: dict = {}
+REFERRAL_DOMAINS: List[str] = []
+_DOMAIN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
 
 
 def _sync_ai_facts():
@@ -6707,6 +6703,7 @@ async def load_app_settings():
     for k, v in (doc.get("keys") or {}).items():
         if k in APP_SETTING_KEYS and v:
             os.environ[k] = v
+    REFERRAL_DOMAINS[:] = doc.get("referral_domains") or []
     _sync_ai_facts()
 
 
@@ -6716,6 +6713,7 @@ settings_api = APIRouter(prefix="/api")
 class AppSettingsIn(BaseModel):
     numbers: Dict[str, float] = {}
     keys: Dict[str, str] = {}
+    referral_domains: Optional[List[str]] = None
 
 
 def _app_settings_view(doc: dict) -> dict:
@@ -6726,6 +6724,7 @@ def _app_settings_view(doc: dict) -> dict:
         "keys": [{"key": k, "label": lab, "set": bool(os.environ.get(k)),
                   "last4": (os.environ.get(k) or "")[-4:], "source": "admin" if admin_keys.get(k) else "server"}
                  for k, lab in APP_SETTING_KEYS.items()],
+        "referral_domains": doc.get("referral_domains") or [],
     }
 
 
@@ -6760,14 +6759,74 @@ async def admin_set_app_settings(payload: AppSettingsIn, admin=Depends(get_admin
             raise HTTPException(status_code=400, detail="Casino API secret must be exactly 32 characters")
         keys[k] = v
     sets = {**{f"numbers.{k}": v for k, v in nums.items()}, **{f"keys.{k}": v for k, v in keys.items()}}
+    if payload.referral_domains is not None:
+        domains = []
+        for d in payload.referral_domains:
+            d = re.sub(r"^https?://", "", (d or "").strip().lower()).split("/")[0]
+            if not d:
+                continue
+            if not _DOMAIN_RE.match(d):
+                raise HTTPException(status_code=400, detail=f"'{d}' is not a valid domain")
+            if d not in domains:
+                domains.append(d)
+        if len(domains) > 10:
+            raise HTTPException(status_code=400, detail="At most 10 referral domains")
+        sets["referral_domains"] = domains
     if sets:
         sets["updated_at"] = datetime.now(timezone.utc)
         await db.settings.update_one({"_id": "app_settings"}, {"$set": sets}, upsert=True)
     doc = await db.settings.find_one({"_id": "app_settings"}) or {}
     await load_app_settings()
     await _audit_log(admin, "app_settings_update",
-                     {"numbers": nums, "keys_changed": {k: "…" + v[-4:] for k, v in keys.items()}})
+                     {"numbers": nums, "keys_changed": {k: "…" + v[-4:] for k, v in keys.items()},
+                      "referral_domains": payload.referral_domains})
     return _app_settings_view(doc)
+
+
+@settings_api.get("/site-config")
+async def public_site_config():
+    return {"referral_domains": REFERRAL_DOMAINS, "house_code": ROOT_MANAGER_CODE}
+
+
+@settings_api.get("/bonuses")
+async def public_bonuses():
+    fdb = await get_first_deposit_bonus()
+    ref = await get_referral_program()
+    spin_vals = [s["value"] for s in SPIN_SEGMENTS]
+    charts, news = [], []
+    charts.append({"id": "signup", "title": "Sign-up bonus", "headline": f"₹{STARTER_COINS:,}",
+                   "note": "Credited once when you create your account.", "rows": []})
+    news.append(f"New players get a ₹{STARTER_COINS:,} sign-up bonus")
+    if fdb["enabled"]:
+        charts.append({"id": "first_deposit", "title": "First recharge bonus", "headline": f"+{fdb['percent']:g}%",
+                       "note": "One time, on your first recharge within 30 days of joining.", "to": "/wallet",
+                       "rows": [["Minimum recharge", f"₹{fdb['min_deposit']:,}"], ["Maximum bonus", f"₹{fdb['max_bonus']:,}"]]})
+        news.append(f"+{fdb['percent']:g}% on your first recharge, up to ₹{fdb['max_bonus']:,}")
+    if CRYPTO_RECHARGE_BONUS_PERCENT > 0:
+        charts.append({"id": "usdt", "title": "USDT recharge bonus", "headline": f"+{CRYPTO_RECHARGE_BONUS_PERCENT:g}%",
+                       "note": "Added on every USDT recharge.", "to": "/wallet",
+                       "rows": [["Rate", f"1 USDT = ₹{USDT_INR_RATE:g}"]]})
+        news.append(f"+{CRYPTO_RECHARGE_BONUS_PERCENT:g}% extra on every USDT recharge")
+    charts.append({"id": "daily", "title": "Daily check-in", "headline": f"₹{sum(DAILY_BONUS_LADDER):,} / week",
+                   "note": "Claim once a day. Missing a day restarts the streak.",
+                   "rows": [[f"Day {i + 1}", f"₹{a:,}"] for i, a in enumerate(DAILY_BONUS_LADDER)]})
+    news.append(f"Daily check-in pays up to ₹{sum(DAILY_BONUS_LADDER):,} a week")
+    charts.append({"id": "spin", "title": "Lucky spin", "headline": f"₹{min(spin_vals)} to ₹{max(spin_vals)}",
+                   "note": "1 free spin every 24 hours. Exact odds are on the Fairness page.", "to": "/fairness", "rows": []})
+    charts.append({"id": "milestones", "title": "Invite rewards", "headline": f"Up to ₹{max(m['reward'] for m in ref['milestones']):,}",
+                   "note": f"A friend counts once they recharge ₹{ref['valid_min_deposit']:,} or more and play.", "to": "/promotions",
+                   "rows": [[f"{m['friends']} friend{'s' if m['friends'] > 1 else ''}", f"₹{m['reward']:,}"] for m in ref["milestones"]]})
+    news.append(f"Invite friends and earn up to ₹{max(m['reward'] for m in ref['milestones']):,} in rewards")
+    pct = ref["commission_pct"]
+    charts.append({"id": "commission", "title": "Team commission", "headline": " / ".join(f"{float(pct[l]):g}%" for l in ("1", "2", "3")),
+                   "note": "Earned on your team's play, credited daily at 00:00 IST.", "to": "/promotions/rebate",
+                   "rows": [[f"Level {l}", f"{float(pct[l]):g}%"] for l in ("1", "2", "3")]})
+    charts.append({"id": "vip", "title": "VIP levels", "headline": f"{len(VIP_TIERS)} levels",
+                   "note": "Level is based on how much you play each day. Top levels get priority withdrawals.",
+                   "rows": [[t["name"], f"₹{t['min_wagered']:,} played today" + (" · priority withdrawal" if t["perks"]["withdraw_priority"] else "")]
+                            for t in VIP_TIERS]})
+    return {"charts": charts, "announcements": news,
+            "terms": "Bonus money must be played through before it can be withdrawn."}
 
 
 app.include_router(settings_api)

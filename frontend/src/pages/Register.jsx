@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { errorText } from "../lib/api";
+import { getSiteConfig } from "../lib/referral";
 import { Swords, Gift } from "lucide-react";
 
 export default function Register() {
@@ -19,6 +20,7 @@ export default function Register() {
   useEffect(() => {
     const refFromUrl = params.get("ref");
     if (refFromUrl) setReferral(refFromUrl.toUpperCase());
+    else if (!params.get("mgr")) getSiteConfig().then((c) => setReferral((r) => r || c.house_code || ""));
     setMgrInvite(params.get("mgr") || "");
   }, [params]);
 
@@ -63,10 +65,10 @@ export default function Register() {
             </div>
             <div>
               <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold inline-flex items-center gap-2">
-                <Gift className="w-3.5 h-3.5 text-yellow-400" /> Referral code <span className="text-slate-600 normal-case font-normal">(optional)</span>
+                <Gift className="w-3.5 h-3.5 text-yellow-400" /> Referral code
               </label>
               <input
-                type="text" maxLength={12} value={referral}
+                type="text" maxLength={12} value={referral} required={!mgrInvite}
                 onChange={(e)=>setReferral(e.target.value.toUpperCase())}
                 data-testid="register-referral"
                 className="mt-2 w-full bg-black/40 border border-yellow-500/30 rounded-lg px-4 py-3 font-mono text-sm uppercase outline-none focus:border-yellow-500"

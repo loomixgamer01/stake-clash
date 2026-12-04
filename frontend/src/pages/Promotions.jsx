@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
+import { useInviteBase } from "../lib/referral";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import {
@@ -20,6 +21,7 @@ import InviteMilestones from "../components/InviteMilestones";
  * - Promotion data footer (This Week / Total / Direct / Team)
  */
 export default function Promotions() {
+  const base = useInviteBase();
   const { user } = useAuth();
   const [ov, setOv] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -39,7 +41,7 @@ export default function Promotions() {
   );
 
   const code = ov.referral_code;
-  const shareUrl = `${window.location.origin}/register?ref=${code}`;
+  const shareUrl = `${base}/register?ref=${code}`;
 
   const copy = async (text, label = "code") => {
     try {

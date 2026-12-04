@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import api from "../lib/api";
 import { ArrowLeft, BookOpen, Copy, Check, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { useInviteBase } from "../lib/referral";
 
 export default function InvitationRulesPage() {
   const [data, setData] = useState(null);
   const [copied, setCopied] = useState(false);
+  const base = useInviteBase();
 
   useEffect(() => {
     api.get("/promotions/invitation-rules").then((r) => setData(r.data)).catch(() => {});
@@ -14,7 +16,7 @@ export default function InvitationRulesPage() {
 
   if (!data) return <div className="text-slate-400 font-mono text-xs">Loading…</div>;
 
-  const shareUrl = `${window.location.origin}/register?ref=${data.code}`;
+  const shareUrl = `${base}/register?ref=${data.code}`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 1400); toast.success("Link copied"); }
     catch { toast.error("Copy failed"); }

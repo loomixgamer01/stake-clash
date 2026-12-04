@@ -42,6 +42,7 @@ const BankAccounts = lazy(pageLoaders.BankAccounts);
 const Security = lazy(pageLoaders.Security);
 const Terms = lazy(pageLoaders.Terms);
 const Fairness = lazy(pageLoaders.Fairness);
+const Bonuses = lazy(pageLoaders.Bonuses);
 const Privacy = lazy(pageLoaders.Privacy);
 const HowToPlay = lazy(pageLoaders.HowToPlay);
 const ForgotPassword = lazy(pageLoaders.ForgotPassword);
@@ -114,6 +115,7 @@ export default function App() {
               <Route path="/account/security" element={<Protected><Security /></Protected>} />
               <Route path="/terms" element={<Protected><Terms /></Protected>} />
               <Route path="/fairness" element={<Protected><Fairness /></Protected>} />
+              <Route path="/bonuses" element={<Protected><Bonuses /></Protected>} />
               <Route path="/privacy" element={<Protected><Privacy /></Protected>} />
               <Route path="/how-to-play" element={<Protected><HowToPlay /></Protected>} />
               <Route path="/help" element={<Protected><Help /></Protected>} />

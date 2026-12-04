@@ -9,6 +9,7 @@ import NotificationsBell from "./NotificationsBell";
 import SoundToggle from "./SoundToggle";
 import MobileBottomNav from "./MobileBottomNav";
 import TierUpCelebration from "./TierUpCelebration";
+import { AnnouncementBar } from "./AnnouncementBar";
 
 /**
  * Mobile-only Layout.
@@ -71,6 +72,7 @@ export default function Layout({ children }) {
               )}
             </div>
           </div>
+          {user && user.role !== "admin" && <AnnouncementBar />}
         </header>
 
         <main className="px-4 py-5 pb-28">{children}</main>

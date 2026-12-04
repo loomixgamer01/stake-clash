@@ -4,7 +4,7 @@ import api from "../lib/api";
 import { prefetchGamePages } from "../lib/pageLoaders";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
-import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Bomb, Triangle } from "lucide-react";
+import { Coins, Dices, Hash, Sparkles, ChevronRight, Palette, Clock, Bomb, Triangle, Gift } from "lucide-react";
 import DailyBonusCard from "../components/DailyBonusCard";
 import WelcomeBonusReminder from "../components/WelcomeBonusReminder";
 import {
@@ -132,6 +132,10 @@ export default function GamesHub() {
           <h1 className="text-xl font-semibold text-slate-100">Pick a game</h1>
           <p className="text-slate-400 mt-0.5 text-sm">Timed rounds and instant matches. Play in seconds.</p>
         </div>
+        <Link to="/bonuses" data-testid="games-hub-bonuses-btn"
+              className="btn-gold px-3 h-9 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0">
+          <Gift className="w-4 h-4" /> Bonuses
+        </Link>
       </div>
 
       <WelcomeBonusReminder />

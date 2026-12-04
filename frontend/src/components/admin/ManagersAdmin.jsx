@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link2, Copy, Trash2, Check, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../../lib/api";
+import { useInviteBase } from "../../lib/referral";
 import { safeCopy as copyToClipboard } from "../../lib/clipboard";
 import TeamStats from "./TeamStats";
 
@@ -9,6 +10,7 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const BTN = "h-10 px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50";
 
 export default function ManagersAdmin() {
+  const base = useInviteBase();
   const [viewing, setViewing] = useState(null);
   return (
     <div className="space-y-6" data-testid="admin-managers">
@@ -34,7 +36,7 @@ function InvitePanel() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api.get("/admin/manager-invites").then((r) => setItems(r.data.items)).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
-  const linkOf = (code) => `${window.location.origin}/register?mgr=${code}`;
+  const linkOf = (code) => `${base}/register?mgr=${code}`;
 
   const create = async () => {
     setBusy(true);

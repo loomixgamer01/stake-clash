@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Users, ArrowDownToLine, ArrowUpFromLine, Wallet, Copy } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../../lib/api";
+import { useInviteBase } from "../../lib/referral";
 import { safeCopy as copyToClipboard } from "../../lib/clipboard";
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const thisMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
 
 export default function TeamStats({ managerId = "" }) {
+  const base = useInviteBase();
   const [month, setMonth] = useState(thisMonth());
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,7 @@ export default function TeamStats({ managerId = "" }) {
   }, [month, managerId]);
   useEffect(() => { load(); }, [load]);
 
-  const link = d?.invite_link_code ? `${window.location.origin}/register?ref=${d.invite_link_code}` : "";
+  const link = d?.invite_link_code ? `${base}/register?ref=${d.invite_link_code}` : "";
 
   return (
     <div className="space-y-4" data-testid="team-stats">

@@ -1,6 +1,7 @@
 import { sounds } from "../lib/sound";
 import { useEffect, useState, useCallback } from "react";
 import api, { errorText } from "../lib/api";
+import { useInviteBase } from "../lib/referral";
 import { useAuth } from "../contexts/AuthContext";
 import { formatINR } from "../lib/format";
 import { Sparkles, Users, Crown, Loader2, X, Share2, Copy, Check } from "lucide-react";
@@ -83,6 +84,7 @@ function SegmentWheel({ segments, rotation, spinning, size = 280 }) {
 }
 
 export default function SpinWheel({ onClose }) {
+  const base = useInviteBase();
   const { user, refresh } = useAuth();
   const [status, setStatus] = useState(null);
   const [rotation, setRotation] = useState(0);
@@ -135,7 +137,7 @@ export default function SpinWheel({ onClose }) {
   }
 
   const totalSpins = status.free_spins_today + status.bonus_spins;
-  const shareUrl = `${window.location.origin}/register?ref=${user?.referral_code || ""}`;
+  const shareUrl = `${base}/register?ref=${user?.referral_code || ""}`;
 
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); }
