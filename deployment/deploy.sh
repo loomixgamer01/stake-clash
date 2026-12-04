@@ -58,6 +58,13 @@ apt-get install -y -qq \
   python3 python3-venv python3-pip build-essential \
   software-properties-common
 
+# Python 3.11 (backend packages need 3.11+; Ubuntu 22.04 ships 3.10)
+if ! command -v python3.11 >/dev/null 2>&1; then
+  add-apt-repository -y ppa:deadsnakes/ppa
+  apt-get update -qq
+  apt-get install -y -qq python3.11 python3.11-venv python3.11-dev
+fi
+
 # Node.js 20.x LTS
 if ! command -v node >/dev/null 2>&1; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
@@ -107,8 +114,11 @@ fi
 # ----------------------------------------------------------------------------
 echo "▶ [3/8] Backend venv & requirements..."
 cd /app/backend
+if [[ -d venv ]] && ! ./venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  rm -rf venv
+fi
 if [[ ! -d venv ]]; then
-  python3 -m venv venv
+  python3.11 -m venv venv
 fi
 ./venv/bin/pip install --quiet --upgrade pip wheel
 ./venv/bin/pip install --quiet -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
