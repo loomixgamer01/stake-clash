@@ -1,6 +1,6 @@
 import "@/App.css";
-import { lazy, Suspense } from "react";
-import { pageLoaders } from "@/lib/pageLoaders";
+import { lazy, Suspense, useEffect } from "react";
+import { pageLoaders, prefetchAllPages } from "@/lib/pageLoaders";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { WinBurstProvider } from "@/components/game/WinBurst";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -76,6 +76,7 @@ function ManagerOnly({ children }) {
 }
 
 export default function App() {
+  useEffect(() => { prefetchAllPages(); }, []);
   return (
     <AuthProvider>
       <LiveEventsProvider>

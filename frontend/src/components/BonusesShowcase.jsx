@@ -23,7 +23,6 @@ export default function RewardsList({ onSalaryStub }) {
   const [spin, setSpin] = useState(null);
   const [vip, setVip] = useState(null);
   const [promo, setPromo] = useState(null);
-  const [salary, setSalary] = useState({ next_payout: "1st of next month", amount: 0, unlocked: false });
   const [spinOpen, setSpinOpen] = useState(false);
   const [claimBusy, setClaimBusy] = useState(false);
 
@@ -41,14 +40,6 @@ export default function RewardsList({ onSalaryStub }) {
     if (v.status === "fulfilled") setVip(v.value.data);
     if (p.status === "fulfilled") {
       setPromo(p.value.data);
-      // Compute a simple monthly "agent salary" figure — 5% of last week's commission x 4
-      const monthly = Math.round((p.value.data.week?.amount || 0) * 4);
-      setSalary({
-        amount: monthly,
-        team_size: (p.value.data.direct?.registered || 0) + (p.value.data.team?.registered || 0),
-        unlocked: (p.value.data.team?.registered || 0) >= 10,
-        next_payout: firstOfNextMonth(),
-      });
     }
   }, []);
 
@@ -83,12 +74,12 @@ export default function RewardsList({ onSalaryStub }) {
 
       {/* Daily check-in */}
       {daily && (
-        <div className="rounded-xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-daily-wrap">
+        <div className="rounded-xl border border-white/5 bg-[#1B1D21] overflow-hidden" data-testid="bonus-daily-wrap">
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCalendar />
             <div className="flex-1 min-w-0">
-              <div className="text-[11px] text-yellow-400 font-semibold">Daily check-in</div>
-              <div className="text-sm text-slate-100 font-medium truncate">
+              <div className="text-xs text-zinc-400">Daily check-in</div>
+              <div className="text-[15px] text-zinc-100 font-medium truncate">
                 {daily.claimable ? <>Day {daily.next_day} · +{formatINR(daily.next_amount)} ready</> : <>Streak {daily.streak} days</>}
               </div>
               <div className="text-[11px] text-slate-500 truncate">
@@ -157,27 +148,14 @@ export default function RewardsList({ onSalaryStub }) {
         onClick={() => navigate("/promotions")}
       />
 
-      {/* Agent salary — new BDG-style card */}
-      <RewardCard
-        testid="bonus-salary-card"
-        poster={<PosterSalary />}
-        title="Agent salary"
-        amount={salary.unlocked ? formatINR(salary.amount) : "Locked"}
-        subtitle={salary.unlocked
-          ? `Team ${salary.team_size} · monthly bonus paid on ${salary.next_payout}`
-          : `Grow your team to 10 members to unlock monthly salary. Current: ${salary.team_size}/10`}
-        badge={salary.unlocked ? "Active" : "10 team"}
-        onClick={() => (salary.unlocked ? navigate("/promotions/commission") : navigate("/promotions"))}
-      />
-
       {/* VIP tier */}
       {vip && (
-        <div className="rounded-xl border border-yellow-500/20 bg-[#141416] overflow-hidden" data-testid="bonus-vip-card">
+        <div className="rounded-xl border border-white/5 bg-[#1B1D21] overflow-hidden" data-testid="bonus-vip-card">
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCrown />
             <div className="flex-1 min-w-0">
-              <div className="text-[11px] text-yellow-400 font-semibold">VIP status</div>
-              <div className="text-sm text-slate-100 font-medium truncate">
+              <div className="text-xs text-zinc-400">VIP status</div>
+              <div className="text-[15px] text-zinc-100 font-medium truncate">
                 {vip.current?.name || "Bronze"} tier
               </div>
               <div className="text-[11px] text-slate-500 truncate">
@@ -234,15 +212,15 @@ function RewardCard({ testid, poster, title, amount, subtitle, badge, onClick })
     <button
       onClick={onClick}
       data-testid={testid}
-      className="w-full text-left rounded-xl border border-yellow-500/20 bg-[#141416] hover:border-yellow-500/40 active:bg-[#1a1a1d] press-haptic transition-colors flex items-center gap-3 px-3 py-3"
+      className="w-full text-left rounded-xl border border-white/5 bg-[#1B1D21] hover:border-yellow-500/40 active:bg-[#1a1a1d] press-haptic transition-colors flex items-center gap-3 px-3 py-3"
     >
       {poster}
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2">
-          <div className="text-[11px] text-yellow-400 font-semibold truncate">{title}</div>
+          <div className="text-xs text-zinc-400 truncate">{title}</div>
           {badge && <span className="text-[10px] text-slate-500 shrink-0">{badge}</span>}
         </div>
-        <div className="text-sm text-slate-100 font-medium truncate">{amount}</div>
+        <div className="text-[15px] text-zinc-100 font-medium truncate">{amount}</div>
         <div className="text-[11px] text-slate-500 truncate">{subtitle}</div>
       </div>
       <ChevronRight className="w-4 h-4 text-slate-600 shrink-0" />
@@ -253,24 +231,14 @@ function RewardCard({ testid, poster, title, amount, subtitle, badge, onClick })
 // ── Poster tiles (monochrome gold on dark, mimic BDG icon poster look) ─────
 function PosterBase({ children }) {
   return (
-    <div className="w-14 h-14 rounded-xl shrink-0 flex items-center justify-center relative overflow-hidden"
-         style={{ background: "linear-gradient(135deg, #2a1e08 0%, #1a1408 100%)",
-                  border: "1px solid rgba(234,179,8,0.25)" }}>
-      <div className="absolute inset-0 opacity-30"
-           style={{ background: "radial-gradient(circle at 30% 25%, rgba(234,179,8,0.4) 0%, transparent 60%)" }} />
-      <div className="relative">{children}</div>
+    <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center"
+         style={{ background: "linear-gradient(160deg,#F7D774 0%,#C8922A 100%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.35)" }}>
+      {children}
     </div>
   );
 }
-function PosterGift() { return <PosterBase><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg></PosterBase>; }
-function PosterCalendar() { return <PosterBase><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg></PosterBase>; }
-function PosterSpin() { return <PosterBase><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="3" x2="12" y2="12"/><line x1="12" y1="12" x2="18" y2="15"/><circle cx="12" cy="12" r="1.5" fill="#eab308"/></svg></PosterBase>; }
-function PosterUsers() { return <PosterBase><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></PosterBase>; }
-function PosterSalary() { return <PosterBase><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></PosterBase>; }
-function PosterCrown() { return <PosterBase><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 20h20"/><path d="M4 20L2 8l5 4 5-8 5 8 5-4-2 12"/></svg></PosterBase>; }
-
-function firstOfNextMonth() {
-  const d = new Date();
-  const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-  return next.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
+function PosterGift() { return <PosterBase><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg></PosterBase>; }
+function PosterCalendar() { return <PosterBase><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg></PosterBase>; }
+function PosterSpin() { return <PosterBase><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="3" x2="12" y2="12"/><line x1="12" y1="12" x2="18" y2="15"/><circle cx="12" cy="12" r="1.5" fill="#fff"/></svg></PosterBase>; }
+function PosterUsers() { return <PosterBase><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></PosterBase>; }
+function PosterCrown() { return <PosterBase><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 20h20"/><path d="M4 20L2 8l5 4 5-8 5 8 5-4-2 12"/></svg></PosterBase>; }

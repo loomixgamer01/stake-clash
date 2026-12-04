@@ -18,7 +18,7 @@ export function ColorPreview() {
                       className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl"
                       style={{ background: c }}
                       animate={{ scale: [1, 1.15, 1], rotate: [0, 8, -8, 0] }}
-                      transition={{ duration: 2.4, delay: i * 0.3, repeat: Infinity }} />
+                      transition={{ duration: 2.4, delay: i * 0.3, repeat: 0 }} />
         ))}
       </div>
     </div>
@@ -33,7 +33,7 @@ export function NumberPreview() {
           <motion.div key={i}
                       className="w-10 h-14 sm:w-12 sm:h-16 rounded-lg bg-[#1B1D21] border border-white/10 flex items-center justify-center font-heading font-semibold text-2xl sm:text-3xl text-zinc-100"
                       animate={{ y: [0, -8, 0], opacity: [0.4, 1, 0.4] }}
-                      transition={{ duration: 1.8, delay: i * 0.2, repeat: Infinity }}>
+                      transition={{ duration: 1.8, delay: i * 0.2, repeat: 0 }}>
             {n}
           </motion.div>
         ))}
@@ -82,7 +82,7 @@ export function BeadFallPreview() {
                     left: ["50%", "44%", "56%", "50%", "62%", "58%"],
                     top: ["8%", "20%", "35%", "50%", "68%", "85%"],
                   }}
-                  transition={{ duration: 2.2, repeat: Infinity, times: [0, 0.2, 0.4, 0.6, 0.8, 1] }}
+                  transition={{ duration: 2.2, repeat: 0, times: [0, 0.2, 0.4, 0.6, 0.8, 1] }}
                   style={{ transform: "translate(-50%,-50%)" }} />
       <div className="absolute bottom-0 left-[8%] right-[8%] h-[10%] flex gap-[2px]">
         {["#F5C518","rgba(245,197,24,0.55)","rgba(255,255,255,0.14)","rgba(255,255,255,0.08)","rgba(255,255,255,0.14)","rgba(245,197,24,0.55)","#F5C518"].map((c, i) => (
@@ -98,7 +98,7 @@ export function CoinPreview() {
     <div className={container} data-testid="preview-coin">
       <motion.div className="absolute inset-0 flex items-center justify-center"
                   animate={{ rotateY: [0, 180, 360, 540, 720] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                  transition={{ duration: 2.4, repeat: 0, ease: "easeInOut" }}
                   style={{ perspective: 800 }}>
         <div className="w-20 h-20 rounded-full flex items-center justify-center font-heading font-semibold text-3xl text-black"
              style={{
@@ -120,14 +120,14 @@ export function DicePreview() {
       <div className="absolute inset-0 flex items-center justify-center gap-4">
         <motion.div className={face}
                     animate={{ rotate: [0, 90, 180, 270, 360], y: [0, -8, 0, -8, 0] }}
-                    transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}>
+                    transition={{ duration: 2.6, repeat: 0, ease: "easeInOut" }}>
           <div className={dot} /><div /><div className={dot} />
           <div /><div className={dot} /><div />
           <div className={dot} /><div /><div className={dot} />
         </motion.div>
         <motion.div className={face}
                     animate={{ rotate: [360, 270, 180, 90, 0], y: [-8, 0, -8, 0, -8] }}
-                    transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}>
+                    transition={{ duration: 2.6, repeat: 0, ease: "easeInOut" }}>
           <div className={dot} /><div /><div className={dot} />
           <div /><div /><div />
           <div className={dot} /><div /><div className={dot} />
@@ -143,10 +143,10 @@ export function NumberGuessPreview() {
       <div className="absolute inset-0 flex items-center justify-center">
         <motion.div className="relative w-24 h-24 rounded-xl bg-[#1B1D21] border border-white/10 flex items-center justify-center font-heading font-semibold text-[#F5C518] text-5xl tabular-nums"
                     animate={{ scale: [1, 1.08, 1] }}
-                    transition={{ duration: 1.4, repeat: Infinity }}>
+                    transition={{ duration: 1.4, repeat: 0 }}>
           <motion.span key="num"
                        animate={{ opacity: [0, 1, 1, 0], y: [10, 0, 0, -10] }}
-                       transition={{ duration: 1.6, repeat: Infinity, times: [0, 0.15, 0.85, 1] }}>
+                       transition={{ duration: 1.6, repeat: 0, times: [0, 0.15, 0.85, 1] }}>
             77
           </motion.span>
         </motion.div>

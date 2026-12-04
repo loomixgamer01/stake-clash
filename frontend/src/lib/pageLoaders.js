@@ -38,3 +38,9 @@ export function prefetchGamePages() {
   if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 2500 });
   else setTimeout(run, 1200);
 }
+
+export function prefetchAllPages() {
+  const run = () => Object.entries(pageLoaders).forEach(([k, load]) => { if (k !== "Admin" && k !== "Manager") load().catch(() => {}); });
+  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 3000 });
+  else setTimeout(run, 1500);
+}

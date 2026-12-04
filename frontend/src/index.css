@@ -344,3 +344,8 @@ body { overscroll-behavior-y: none; }
 [data-testid="admin-root"] .text-emerald-200, [data-testid="admin-root"] .text-emerald-300, [data-testid="admin-root"] .text-emerald-400, [data-testid="manager-root"] .text-emerald-200, [data-testid="manager-root"] .text-emerald-300, [data-testid="manager-root"] .text-emerald-400 { color: #065f46 !important; }
 [data-testid="admin-root"] .text-red-200, [data-testid="admin-root"] .text-red-300, [data-testid="admin-root"] .text-red-400, [data-testid="admin-root"] .hover\:text-red-400:hover, [data-testid="manager-root"] .text-red-200, [data-testid="manager-root"] .text-red-300, [data-testid="manager-root"] .text-red-400, [data-testid="manager-root"] .hover\:text-red-400:hover { color: #991b1b !important; }
 [data-testid="admin-root"] .text-sky-200, [data-testid="admin-root"] .text-sky-300, [data-testid="admin-root"] .hover\:text-sky-200:hover, [data-testid="manager-root"] .text-sky-200, [data-testid="manager-root"] .text-sky-300, [data-testid="manager-root"] .hover\:text-sky-200:hover { color: #075985 !important; }
+
+/* Player app: no blur or looping decoration (smoother on phones) */
+.player-app [class*="backdrop-blur"], .grid-bg [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.player-app .animate-pulse, .player-app .pulse-gold, .player-app .shimmer { animation: none !important; }
+.player-app [class*="blur-3xl"], .player-app [class*="blur-2xl"] { display: none !important; }

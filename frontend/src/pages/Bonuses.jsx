@@ -4,10 +4,10 @@ import { ArrowLeft, Gift, ChevronRight, Loader2 } from "lucide-react";
 import api from "../lib/api";
 
 const Chart = ({ c }) => (
-  <div className="rounded-xl border border-yellow-500/20 bg-[#141416] p-4" data-testid={`bonus-chart-${c.id}`}>
+  <div className="rounded-xl border border-white/5 bg-[#1B1D21] p-4" data-testid={`bonus-chart-${c.id}`}>
     <div className="flex items-baseline justify-between gap-3">
       <h2 className="text-sm font-semibold text-slate-100">{c.title}</h2>
-      <span className="text-base font-semibold text-yellow-300 tabular-nums shrink-0" data-testid={`bonus-chart-${c.id}-headline`}>{c.headline}</span>
+      <span className="text-base font-semibold text-[#F5C518] tabular-nums shrink-0" data-testid={`bonus-chart-${c.id}-headline`}>{c.headline}</span>
     </div>
     <p className="text-xs text-slate-400 mt-1 leading-relaxed">{c.note}</p>
     {c.rows.length > 0 && (

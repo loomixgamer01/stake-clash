@@ -731,3 +731,9 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Favicon: `public/favicon.svg` (yellow tile, crossed swords).
 - Admin/manager pale yellow/green/red/blue text forced to dark shades.
 - Self-tested with screenshots only. OPEN: user says games feel "not stable" vs 1win — needs specifics (which game, what happens) before fixing. Other tabs (Promotion, Wallet, Bonuses, game pages) not yet restyled.
+
+## Dec 2026 — Smoothness pass
+- All player pages preloaded in the background after app start (`prefetchAllPages`); pulsing skeleton replaced by an empty placeholder, so tab switches show no fake loading.
+- Home game previews play once then stay still (were 7 looping animations); blur effects, glow blobs and pulsing disabled in the player app via CSS.
+- Bonus boxes (Activity list, Bonuses page) flattened to plain cards with solid icon tiles. "Agent salary" card removed (showed an estimate nothing paid).
+- Self-tested with screenshot (no skeleton on tab switches). Real-phone smoothness not measured.
