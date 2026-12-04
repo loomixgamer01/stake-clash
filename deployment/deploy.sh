@@ -25,15 +25,11 @@
 
 set -euo pipefail
 
-DOMAIN="${DOMAIN:-}"
-EMAIL="${EMAIL:-}"
+env_val() { (grep -E "^$1=" /app/backend/.env 2>/dev/null || true) | head -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
 
-if [[ -z "$DOMAIN" || -z "$EMAIL" ]]; then
-  echo "❌ Please export DOMAIN and EMAIL before running. Example:"
-  echo "   export DOMAIN=coinclash.io"
-  echo "   export EMAIL=admin@coinclash.io"
-  exit 1
-fi
+DOMAIN="${DOMAIN:-loomixgame.com}"
+EMAIL="${EMAIL:-$(env_val ADMIN_EMAIL)}"
+EMAIL="${EMAIL:-admin@$DOMAIN}"
 
 if [[ "$EUID" -ne 0 ]]; then
   echo "❌ Run as root (or via sudo -i)."
@@ -104,8 +100,7 @@ if [[ ! -f /app/backend/.env ]]; then
   exit 1
 fi
 if [[ ! -f /app/frontend/.env ]]; then
-  echo "❌ /app/frontend/.env missing. Copy from /app/deployment/env.frontend.example and edit."
-  exit 1
+  echo "REACT_APP_BACKEND_URL=https://$DOMAIN" > /app/frontend/.env
 fi
 
 # ----------------------------------------------------------------------------
@@ -120,7 +115,7 @@ if [[ ! -d venv ]]; then
   $UV venv --seed --python 3.11 venv
 fi
 ./venv/bin/pip install --quiet --upgrade pip wheel
-./venv/bin/pip install --quiet -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+./venv/bin/pip install --quiet --no-deps -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 
 # ----------------------------------------------------------------------------
 # 4. Frontend build
@@ -192,6 +187,14 @@ ufw default allow outgoing
 ufw allow OpenSSH
 ufw allow 'Nginx Full'
 ufw --force enable
+
+# Admin panel on port 9000, protected with the ADMIN_PASSWORD from backend/.env
+ADMIN_PASS="${ADMIN_PASS:-$(env_val ADMIN_PASSWORD)}"
+if [[ -n "$ADMIN_PASS" ]]; then
+  DOMAIN="$DOMAIN" ADMIN_PASS="$ADMIN_PASS" bash /app/deployment/enable-admin-port.sh
+else
+  echo "⚠️  ADMIN_PASSWORD not found in /app/backend/.env — admin port 9000 not enabled."
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
