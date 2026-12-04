@@ -1,0 +1,22 @@
+{
+  "summary": "Iter33 testing: referral mandatory at signup (with house code 000000009 fallback and ?ref query auto-fill), /api/site-config + /api/bonuses public, admin referral_domains normalisation + validation + 10-cap + player 403, X-Auth-Token and Authorization both accepted, announcement bar rotates and opens /bonuses, bonuses page has all 8 charts and no overflow at 390px, games-hub bonuses button, invite link uses admin-saved domain (loomixgame.com) then falls back to site origin when empty, token survives page refresh, logout works, no '//' headings. All 12 pytest tests pass; all UI checks pass. Referral domains reset to [] at the end.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter33_referral_bonuses.py",
+    "/app/test_reports/pytest/iter33.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py get_current_user prefers the cookie token over the X-Auth-Token header when both are present and valid; when they decode to different users, the cookie wins silently. Not a bug for normal UX (same user), but it's surprising — consider making X-Auth-Token override the cookie for explicit header-based calls.",
+    "lib/referral.js caches the site-config promise at module scope and never refreshes; if an admin changes referral_domains, players won't see the new base until a full page reload / tab reopen. Fine for this release but worth documenting."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter33_referral_bonuses.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100%"},
+  "test_credentials": "admin@coinclash.io / admin123, player@coinclash.io / player123",
+  "seed_data_creation": "Two TEST_iter33_* users were created via /api/auth/register (uniqueness check); left in place (no delete endpoint used). Admin referral_domains was temporarily set to ['loomixgame.com'] and restored to [] at the end — verified via /api/site-config.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All checks for this iteration passed. Referral domains list was reset to [] at end. If re-testing, remember cookie-vs-header precedence: when testing admin endpoints from a browser that is logged in as a player, send credentials:'omit' on fetch or clear cookies first, otherwise admin X-Auth-Token is shadowed by the player cookie and returns 403.",
+  "rca of the issue": "No open issues."
+}

@@ -696,3 +696,15 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - GET/PUT /api/admin/app-settings (separate settings_api router included after startup defs). db.settings _id "app_settings" {numbers, keys} overrides .env; reloaded every 20s (_settings_sync) + startup. Numbers: withdraw_min/max, usdt_inr_rate, crypto_bonus_percent, qualified_deposit_min, high_winner_threshold. Keys: TRONGRID/ANTHROPIC/CASINO_API_TOKEN/SECRET (masked last4, write-only, audit-logged masked). User chose no extra password check.
 - AI support facts now live (AI_FACTS dict). Frontend: components/admin/AppSettingsAdmin.jsx, section "appsettings".
 - Server env templates also as deployment/env.backend.example / env.frontend.example (dotfile versions were gitignored). Live repo: github.com/loomixgamer01/stake-clash (old naveennews account flagged). Domain loomixgame.com -> 149.28.159.148 via Cloudflare.
+
+## Dec 2026 — Self-hosted launch + referral/bonus update
+- Live on user's Vultr VPS: https://loomixgame.com (player site). Admin: http://149.28.159.148:9000/admin (nginx basic auth `admin` + ADMIN_PASSWORD, then app login).
+- deploy.sh: no inputs needed (domain default, email/admin pass read from backend/.env, frontend .env auto-created, pip `--no-deps`, ufw opened before certbot, admin port enabled at end). update.sh for updates; add-domain.sh <domain> to serve the game on extra domains.
+- Auth token now sent as `X-Auth-Token` (Authorization collided with nginx basic auth on :9000 → login loop). Backend accepts both.
+- Frontend API base = same origin (multi-domain); localhost falls back to REACT_APP_BACKEND_URL.
+- Referral code mandatory at signup (auto-fill from ?ref, else house code 000000009; manager invites exempt).
+- Admin Settings → "Referral link domains" (max 10); invite links use a random saved domain, else current origin. `GET /api/site-config`.
+- `GET /api/bonuses` (real config) → /bonuses page, Bonuses button on games home, rotating announcement bar under header.
+- "//" removed from headings. Tested: iteration_33 (backend 12/12, frontend 100%).
+- NOT yet verified on the VPS: admin login fix + this update (user must Save to GitHub → `cd /app && git pull && bash deployment/update.sh`).
+- Backlog: Terms/Privacy emails still @coinclash.io; "Agent salary" card in BonusesShowcase shows an estimate with no real payout behind it (review); Cloudflare orange cloud + Full(strict).
