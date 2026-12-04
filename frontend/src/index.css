@@ -316,3 +316,25 @@ body { overscroll-behavior-y: none; }
 .gem-shine::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: gem-shine .7s ease-out .1s 1 both; }
 @keyframes bomb-spark { 0%,100% { opacity: 1; r: 4; } 50% { opacity: .4; r: 2.5; } }
 .bomb-spark { animation: bomb-spark .25s linear infinite; }
+
+/* Excel-style grid for admin + manager tables */
+[data-testid="admin-root"] table, [data-testid="manager-root"] table { border-collapse: collapse; background: #fff; color: #0f172a; }
+[data-testid="admin-root"] table th, [data-testid="admin-root"] table td,
+[data-testid="manager-root"] table th, [data-testid="manager-root"] table td { border: 1px solid #cbd5e1 !important; padding: 6px 10px !important; vertical-align: middle; }
+[data-testid="admin-root"] table thead th, [data-testid="manager-root"] table thead th { background: #e2e8f0 !important; color: #0f172a !important; font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: 0; white-space: nowrap; text-align: left; }
+[data-testid="admin-root"] table tbody tr:nth-child(even), [data-testid="manager-root"] table tbody tr:nth-child(even) { background: #f8fafc; }
+[data-testid="admin-root"] table tbody tr:hover, [data-testid="manager-root"] table tbody tr:hover { background: #eff6ff !important; }
+[data-testid="admin-root"] table td.num, [data-testid="manager-root"] table td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; }
+[data-testid="admin-root"] table tfoot td, [data-testid="manager-root"] table tfoot td { background: #fef3c7; font-weight: 700; }
+
+/* Player app: higher contrast black + yellow */
+.player-app, .player-app .bg-\[\#101114\], .grid-bg { background-color: #08090B !important; }
+.player-app .bg-\[\#1B1D21\], .player-app .bg-\[\#16181C\], .player-app .bg-\[\#141416\], .player-app .card-surface, .grid-bg .card-surface { background-color: #16191F !important; border-color: rgba(255,255,255,0.16) !important; }
+.player-app .border-white\/5, .player-app .border-white\/\[0\.06\], .player-app .border-white\/10 { border-color: rgba(255,255,255,0.16) !important; }
+.player-app .text-slate-400, .player-app .text-zinc-400, .grid-bg .text-slate-400 { color: #C3CCD9 !important; }
+.player-app .text-slate-500, .player-app .text-zinc-500, .grid-bg .text-slate-500 { color: #9AA6B8 !important; }
+.player-app .text-slate-600, .grid-bg .text-slate-600 { color: #7C889B !important; }
+.player-app .btn-gold, .grid-bg .btn-gold { background: #FFD21F; color: #000; font-weight: 700; box-shadow: 0 0 0 1px rgba(255,210,31,0.35), 0 6px 18px rgba(255,210,31,0.18); }
+.player-app .btn-gold:hover:not(:disabled), .grid-bg .btn-gold:hover:not(:disabled) { background: #FFE04D; }
+.player-app .text-emerald-300, .player-app .text-emerald-400 { color: #2EE58A !important; }
+.player-app .text-red-300, .player-app .text-red-400 { color: #FF5C6C !important; }

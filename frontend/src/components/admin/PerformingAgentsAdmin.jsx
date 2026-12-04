@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Check, Award } from "lucide-react";
+import { Loader2, Check } from "lucide-react";
 import { toast } from "sonner";
 import api, { errorText } from "../../lib/api";
 
@@ -23,39 +23,40 @@ export const PerformingAgentsAdmin = () => {
 
   if (!data) return <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   return (
-    <div className="space-y-3 max-w-4xl" data-testid="admin-agents-section">
+    <div className="space-y-3" data-testid="admin-agents-section">
       <p className="text-xs text-slate-500">
         Agents and managers with at least one member who recharged today ({data.date}, IST). Even a small first recharge counts.
         Their pending withdrawals can be approved right here, without waiting in the main queue.
       </p>
       {data.items.length === 0 && <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500" data-testid="agents-empty">No performing agents yet today.</div>}
-      {data.items.map((a) => (
-        <div key={a.id} className="rounded-xl border border-slate-200 bg-white p-4" data-testid={`agent-${a.uid}`}>
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><Award className="w-4 h-4" /></div>
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold text-slate-900">@{a.username} <span className="text-[10px] font-mono text-slate-400">UID {a.uid}</span>
-                <span className="ml-2 text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{a.role}</span></div>
-              <div className="text-xs text-slate-600 mt-0.5">
-                {a.depositing_members} {a.depositing_members === 1 ? "member" : "members"} recharged · {a.first_deposits} first {a.first_deposits === 1 ? "recharge" : "recharges"} · {inr(a.team_deposits_today)} today
-              </div>
-            </div>
-          </div>
-          {a.pending_withdrawals.length > 0 && (
-            <div className="mt-3 space-y-2">
-              {a.pending_withdrawals.map((w) => (
-                <div key={w.id} className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
-                  <span className="text-sm text-slate-800">Withdrawal <b className="font-mono">{inr(w.amount)}</b></span>
-                  <button type="button" onClick={() => approve(w)} disabled={busy === w.id} data-testid={`agent-approve-${w.id}`}
-                          style={{ color: "#fff" }} className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 inline-flex items-center gap-1 active:scale-95 transition-transform">
-                    {busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve now
-                  </button>
-                </div>
+      {data.items.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <table className="w-full text-sm" data-sheet="Performing agents" data-testid="agents-table">
+            <thead><tr><th>#</th><th>Agent</th><th>UID</th><th>Role</th><th>Members recharged</th><th>First recharges</th><th>Team recharge today (₹)</th><th>Pending withdrawals (₹)</th><th>Action</th></tr></thead>
+            <tbody>
+              {data.items.map((a, i) => (
+                <tr key={a.id} data-testid={`agent-${a.uid}`}>
+                  <td>{i + 1}</td><td>@{a.username}</td><td className="font-mono">{a.uid}</td><td className="uppercase text-xs">{a.role}</td>
+                  <td className="num">{a.depositing_members}</td><td className="num">{a.first_deposits}</td>
+                  <td className="num" data-v={Math.round(a.team_deposits_today || 0)}>{inr(a.team_deposits_today)}</td>
+                  <td className="num" data-v={a.pending_withdrawals.reduce((t, w) => t + w.amount, 0)}>{inr(a.pending_withdrawals.reduce((t, w) => t + w.amount, 0))}</td>
+                  <td>
+                    <div className="flex flex-wrap gap-1">
+                      {a.pending_withdrawals.map((w) => (
+                        <button key={w.id} type="button" onClick={() => approve(w)} disabled={busy === w.id} data-testid={`agent-approve-${w.id}`}
+                                style={{ color: "#fff" }} className="px-2.5 py-1 rounded text-xs bg-emerald-600 inline-flex items-center gap-1">
+                          {busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve {inr(w.amount)}
+                        </button>
+                      ))}
+                      {a.pending_withdrawals.length === 0 && "—"}
+                    </div>
+                  </td>
+                </tr>
               ))}
-            </div>
-          )}
+            </tbody>
+          </table>
         </div>
-      ))}
+      )}
     </div>
   );
 };

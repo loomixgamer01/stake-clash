@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
 import TeamStats from "../components/admin/TeamStats";
+import { DemoAccounts } from "../components/admin/DemoAccounts";
+import { ExportExcelButton } from "../components/admin/ExportExcelButton";
 import api, { errorText } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -126,19 +128,26 @@ export default function Manager() {
                     (tab === "withdrawals" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100")}>
             <ArrowUpFromLine className="w-4 h-4" /> Withdrawals
           </button>
+          <button onClick={() => setTab("demo")} data-testid="manager-tab-demo"
+                  className={"px-4 py-2 rounded-md text-sm font-semibold inline-flex items-center gap-2 " +
+                    (tab === "demo" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100")}>
+            <Users className="w-4 h-4" /> Demo accounts
+          </button>
+          <div className="ml-auto"><ExportExcelButton rootSelector='[data-testid="manager-root"]' fileName={`loomix-manager-${tab}`} /></div>
           <button onClick={() => tab === "recharges" ? loadRecharges() : loadWithdrawals()}
-                  disabled={busy} data-testid="manager-refresh" hidden={tab === "team"}
-                  className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs border border-slate-200 hover:bg-slate-100">
+                  disabled={busy} data-testid="manager-refresh" hidden={tab === "team" || tab === "demo"}
+                  className=" inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs border border-slate-200 hover:bg-slate-100">
             <RefreshCw className={"w-3.5 h-3.5 " + (busy ? "animate-spin" : "")} /> Refresh
           </button>
         </div>
 
         {tab === "team" && <div className="mt-5"><TeamStats /></div>}
+        {tab === "demo" && <div className="mt-5"><DemoAccounts /></div>}
 
         {tab === "recharges" && (
           <div className="mt-5 bg-white border border-slate-200 rounded-xl overflow-hidden" data-testid="manager-recharges-table">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm" data-sheet="Recharges">
                 <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-widest">
                   <tr>
                     <th className="text-left p-3">User</th>
@@ -190,7 +199,7 @@ export default function Manager() {
         {tab === "withdrawals" && (
           <div className="mt-5 bg-white border border-slate-200 rounded-xl overflow-hidden" data-testid="manager-withdrawals-table">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm" data-sheet="Withdrawals">
                 <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-widest">
                   <tr>
                     <th className="text-left p-3">User</th>

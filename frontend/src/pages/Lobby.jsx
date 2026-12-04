@@ -227,7 +227,7 @@ export default function Lobby() {
                       className="btn-gold flex-1 py-2.5 rounded-md text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
                     >
                       {joining === bet.id ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      {user.coins < bet.stake ? "Insufficient coins" : (bet.game === "numberguess" ? "View invite" : "Join & play")}
+                      {user.coins < bet.stake ? "Not enough balance" : (bet.game === "numberguess" ? "View invite" : "Join & play")}
                     </button>
                   )}
                   {canCancel && (

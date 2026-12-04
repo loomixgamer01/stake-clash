@@ -17,6 +17,8 @@ import { PerformingAgentsAdmin } from "../components/admin/PerformingAgentsAdmin
 import { GameRtpAdmin } from "../components/admin/GameRtpAdmin";
 import { GrowthTipsAdmin } from "../components/admin/GrowthTipsAdmin";
 import { AppSettingsAdmin } from "../components/admin/AppSettingsAdmin";
+import { DemoAccounts } from "../components/admin/DemoAccounts";
+import { ExportExcelButton } from "../components/admin/ExportExcelButton";
 
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
@@ -24,6 +26,7 @@ const ADMIN_SECTIONS = [
   { id: "recharge",  label: "Recharges",  iconName: "ArrowDownToLine" },
   { id: "withdraw",  label: "Withdrawals", iconName: "ArrowUpFromLine" },
   { id: "users",     label: "Users",      iconName: "Users" },
+  { id: "demo",      label: "Demo accounts", iconName: "Users" },
   { id: "wager",     label: "Wager points", iconName: "Award" },
   { id: "managers",  label: "Managers & salary", iconName: "UserCog" },
   { id: "referral",  label: "Referral tree", iconName: "Network" },
@@ -187,6 +190,7 @@ export default function Admin() {
               {ADMIN_SECTIONS.find((x) => x.id === section)?.label || "Dashboard"}
             </h1>
           </div>
+          <ExportExcelButton rootSelector='[data-testid="admin-main"]' fileName={`loomix-${section}`} />
         </div>
 
         {(section === "dashboard" || section === "recharge") && (
@@ -198,7 +202,7 @@ export default function Admin() {
             <StatCard icon={<Users className="w-5 h-5" />} label="Users" value={s.users} testid="stat-users" />
             <StatCard icon={<Dices className="w-5 h-5" />} label="Bets total" value={s.bets_total} testid="stat-bets" />
             <StatCard icon={<TrendingUp className="w-5 h-5" />} label="House rake" value={formatINR(s.house_rake_total)} testid="stat-rake" />
-            <StatCard icon={<Coins className="w-5 h-5" />} label="Coins in play" value={formatINR(s.coins_in_circulation)} testid="stat-coins" />
+            <StatCard icon={<Coins className="w-5 h-5" />} label="Player balances" value={formatINR(s.coins_in_circulation)} testid="stat-coins" />
             <StatCard label="Open" value={s.bets_open} />
             <StatCard label="Picking" value={s.bets_picking} />
             <StatCard label="Completed" value={s.bets_completed} />
@@ -321,6 +325,7 @@ export default function Admin() {
       {section === "managers" && <ManagersAdmin />}
 
       {section === "audit" && <AuditLogsAdmin />}
+      {section === "demo" && <DemoAccounts />}
       {section === "ai" && <AiAssistantAdmin />}
       {section === "casino" && <CasinoAdmin />}
       {section === "lookup" && <PlayerLookupAdmin />}
@@ -643,7 +648,7 @@ function ManualPaymentsAdmin() {
 
   const approve = async (id) => {
     setBusy(id);
-    try { await api.post(`/admin/payments/manual/${id}/approve`, { note: null }); toast.success("Approved & coins credited"); load(); }
+    try { await api.post(`/admin/payments/manual/${id}/approve`, { note: null }); toast.success("Approved & balance credited"); load(); }
     catch (e) { toast.error(errorText(e)); }
     finally { setBusy(null); }
   };
@@ -687,53 +692,49 @@ function ManualPaymentsAdmin() {
         <div className="py-10 text-center text-slate-500 text-sm font-mono">No payments in this tab.</div>
       )}
 
-      <div className="space-y-2">
-        {data.items.map((p) => {
-          const sm = statusMeta[p.status] || statusMeta.pending;
-          const ageMin = Math.floor((Date.now() - new Date(p.created_at.endsWith("Z") || p.created_at.includes("+") ? p.created_at : `${p.created_at}Z`).getTime()) / 60000);
-          const isStuck = p.status === "pending" && ageMin >= 30;
-          return (
-            <div key={p.id} className={`grid grid-cols-12 gap-3 items-center p-3 rounded-lg border bg-white text-slate-800 ${isStuck ? "border-amber-500" : "border-slate-200"}`} data-testid={`mp-row-${p.id}`}>
-              <div className="col-span-12 sm:col-span-3">
-                <div className="font-medium">@{p.username}</div>
-                <div className="text-[10px] font-mono text-slate-500">{p.channel_name} · {new Date(p.created_at).toLocaleString()}</div>
-                {isStuck && <div className="text-[10px] font-mono font-semibold text-amber-700 mt-0.5" data-testid={`mp-stuck-${p.id}`}>waiting {fmtAge(ageMin)}</div>}
-              </div>
-              <div className="col-span-6 sm:col-span-2 font-mono text-xl font-semibold text-slate-900">{p.currency === "usdt" ? `$${p.pay_amount ? p.pay_amount.toFixed(4) : p.amount}` : `₹${p.amount.toLocaleString()}`}</div>
-              <div className="col-span-6 sm:col-span-3 text-xs">
-                <div className="text-[10px] uppercase text-slate-500">UTR</div>
-                <div className="font-mono break-all">{p.utr}</div>
-                {p.note && <div className="text-[10px] text-slate-500 mt-1">note: {p.note}</div>}
-              </div>
-              <div className="col-span-6 sm:col-span-1">
-                {p.screenshot_url && (
-                  <a href={p.screenshot_url} target="_blank" rel="noreferrer" className="text-xs text-sky-300 inline-flex items-center gap-1 hover:underline">
-                    <ImageIcon className="w-3.5 h-3.5" /> Proof
-                  </a>
-                )}
-              </div>
-              <div className="col-span-6 sm:col-span-1">
-                <span className={`inline-flex items-center gap-1.5 text-xs font-mono uppercase ${sm.color}`}>{sm.icon} {p.status}</span>
-              </div>
-              <div className="col-span-12 sm:col-span-2 text-right">
-                {p.status === "pending" ? (
-                  <div className="inline-flex gap-2">
-                    <button onClick={() => approve(p.id)} disabled={busy === p.id} data-testid={`mp-approve-${p.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition-transform inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                    </button>
-                    <button onClick={() => reject(p.id)} disabled={busy === p.id} data-testid={`mp-reject-${p.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 active:scale-95 transition-transform inline-flex items-center gap-1.5">
-                      <XCircle className="w-3.5 h-3.5" /> Reject
-                    </button>
-                  </div>
-                ) : p.review_note ? (
-                  <div className="text-[10px] font-mono text-slate-500">"{p.review_note}"</div>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" data-sheet="Recharges" data-testid="mp-table">
+          <thead><tr><th>#</th><th>Date</th><th>User</th><th>Channel</th><th>Amount (₹)</th><th>USDT</th><th>UTR / Order</th><th>Note</th><th>Status</th><th>Waiting</th><th>Proof</th><th>Action</th></tr></thead>
+          <tbody>
+            {data.items.map((p, i) => {
+              const sm = statusMeta[p.status] || statusMeta.pending;
+              const ageMin = Math.floor((Date.now() - new Date(p.created_at.endsWith("Z") || p.created_at.includes("+") ? p.created_at : `${p.created_at}Z`).getTime()) / 60000);
+              const isStuck = p.status === "pending" && ageMin >= 30;
+              const usdt = p.currency === "usdt";
+              return (
+                <tr key={p.id} data-testid={`mp-row-${p.id}`} style={isStuck ? { background: "#fef3c7" } : undefined}>
+                  <td>{i + 1}</td>
+                  <td className="whitespace-nowrap">{new Date(p.created_at).toLocaleString()}</td>
+                  <td>@{p.username}</td>
+                  <td>{p.channel_name}</td>
+                  <td className="num" data-v={usdt ? (p.credited_coins || "") : p.amount}>{usdt ? (p.credited_coins ? `₹${p.credited_coins.toLocaleString()}` : "—") : `₹${p.amount.toLocaleString()}`}</td>
+                  <td className="num" data-v={usdt ? (p.pay_amount || p.amount) : ""}>{usdt ? (p.pay_amount ? p.pay_amount.toFixed(4) : p.amount) : "—"}</td>
+                  <td className="font-mono break-all">{p.utr}</td>
+                  <td>{p.note || p.review_note || "—"}</td>
+                  <td><span className={`inline-flex items-center gap-1 uppercase text-xs ${sm.color}`}>{sm.icon} {p.status}</span></td>
+                  <td data-testid={isStuck ? `mp-stuck-${p.id}` : undefined}>{p.status === "pending" ? fmtAge(ageMin) : "—"}</td>
+                  <td>{p.screenshot_url ? <a href={p.screenshot_url} target="_blank" rel="noreferrer" className="text-sky-700 inline-flex items-center gap-1 hover:underline"><ImageIcon className="w-3.5 h-3.5" /> Proof</a> : "—"}</td>
+                  <td className="whitespace-nowrap">
+                    {p.status === "pending" ? (
+                      <div className="inline-flex gap-2">
+                        <button onClick={() => approve(p.id)} disabled={busy === p.id} data-testid={`mp-approve-${p.id}`} style={{ color: "#fff" }}
+                                className="px-2.5 py-1 rounded text-xs bg-emerald-600 hover:bg-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Approve</button>
+                        <button onClick={() => reject(p.id)} disabled={busy === p.id} data-testid={`mp-reject-${p.id}`}
+                                className="px-2.5 py-1 rounded text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> Reject</button>
+                      </div>
+                    ) : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          {data.items.length > 0 && (
+            <tfoot><tr><td colSpan={4}>TOTAL ({data.items.length} rows)</td>
+              <td className="num" data-testid="mp-total-inr">₹{data.items.reduce((a, p) => a + (p.currency === "usdt" ? (p.credited_coins || 0) : p.amount), 0).toLocaleString()}</td>
+              <td className="num">{data.items.reduce((a, p) => a + (p.currency === "usdt" ? (p.pay_amount || p.amount) : 0), 0).toFixed(2)}</td>
+              <td colSpan={6}></td></tr></tfoot>
+          )}
+        </table>
       </div>
     </div>
   );
@@ -763,7 +764,7 @@ function WithdrawalsAdmin() {
     const reason = window.prompt("Reject reason:", "Could not process");
     if (reason === null) return;
     setBusy(id);
-    try { await api.post(`/admin/withdrawals/${id}/reject`, { note: reason }); toast.success("Rejected — coins refunded"); load(); }
+    try { await api.post(`/admin/withdrawals/${id}/reject`, { note: reason }); toast.success("Rejected — amount refunded"); load(); }
     catch (e) { toast.error(errorText(e)); }
     finally { setBusy(null); }
   };
@@ -792,44 +793,43 @@ function WithdrawalsAdmin() {
       {data.items.length === 0 && (
         <div className="py-10 text-center text-slate-500 text-sm">No withdrawals in this tab.</div>
       )}
-      <div className="space-y-2">
-        {data.items.map((w) => {
-          const sm = statusMeta[w.status] || statusMeta.pending;
-          return (
-            <div key={w.id} className="grid grid-cols-12 gap-3 items-center p-3 rounded-lg border border-white/5 bg-black/20" data-testid={`wd-row-${w.id}`}>
-              <div className="col-span-12 sm:col-span-3">
-                <div className="font-medium">@{w.username}</div>
-                <div className="text-[10px] text-slate-500">{new Date(w.created_at).toLocaleString()}</div>
-              </div>
-              <div className="col-span-6 sm:col-span-2 text-xl text-yellow-300">₹{w.amount.toLocaleString()}</div>
-              <div className="col-span-6 sm:col-span-3 text-xs">
-                <div className="text-[10px] uppercase text-slate-500">UPI</div>
-                <div className="break-all">{w.upi_id}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">{w.account_name}</div>
-              </div>
-              <div className="col-span-6 sm:col-span-2 text-xs text-slate-400">
-                {w.review_note && <div>note: {w.review_note}</div>}
-                {w.paid_utr && <div className="text-emerald-300">UTR: {w.paid_utr}</div>}
-              </div>
-              <div className="col-span-6 sm:col-span-2 text-right">
-                {w.status === "pending" ? (
-                  <div className="inline-flex gap-2">
-                    <button onClick={() => approve(w.id)} disabled={busy === w.id} data-testid={`wd-approve-${w.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition-transform inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Paid
-                    </button>
-                    <button onClick={() => reject(w.id)} disabled={busy === w.id} data-testid={`wd-reject-${w.id}`}
-                            className="px-3 py-1.5 rounded-md text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 active:scale-95 transition-transform inline-flex items-center gap-1.5">
-                      <XCircle className="w-3.5 h-3.5" /> Reject
-                    </button>
-                  </div>
-                ) : (
-                  <span className={`inline-flex items-center gap-1.5 text-xs uppercase ${sm.color}`}>{sm.icon} {w.status}</span>
-                )}
-              </div>
-            </div>
-          );
-        })}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" data-sheet="Withdrawals" data-testid="wd-table">
+          <thead><tr><th>#</th><th>Date</th><th>User</th><th>Amount (₹)</th><th>Pay to</th><th>Account name</th><th>Status</th><th>Payout UTR</th><th>Note</th><th>Action</th></tr></thead>
+          <tbody>
+            {data.items.map((w, i) => {
+              const sm = statusMeta[w.status] || statusMeta.pending;
+              return (
+                <tr key={w.id} data-testid={`wd-row-${w.id}`}>
+                  <td>{i + 1}</td>
+                  <td className="whitespace-nowrap">{new Date(w.created_at).toLocaleString()}</td>
+                  <td>@{w.username}</td>
+                  <td className="num" data-v={w.amount}>₹{w.amount.toLocaleString()}</td>
+                  <td className="font-mono break-all">{w.upi_id}</td>
+                  <td>{w.account_name || "—"}</td>
+                  <td><span className="inline-flex items-center gap-1 uppercase text-xs">{sm.icon} {w.status}</span></td>
+                  <td className="font-mono">{w.paid_utr || "—"}</td>
+                  <td>{w.review_note || "—"}</td>
+                  <td className="whitespace-nowrap">
+                    {w.status === "pending" ? (
+                      <div className="inline-flex gap-2">
+                        <button onClick={() => approve(w.id)} disabled={busy === w.id} data-testid={`wd-approve-${w.id}`} style={{ color: "#fff" }}
+                                className="px-2.5 py-1 rounded text-xs bg-emerald-600 hover:bg-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Paid</button>
+                        <button onClick={() => reject(w.id)} disabled={busy === w.id} data-testid={`wd-reject-${w.id}`}
+                                className="px-2.5 py-1 rounded text-xs bg-white text-red-700 border border-red-300 hover:bg-red-50 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> Reject</button>
+                      </div>
+                    ) : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          {data.items.length > 0 && (
+            <tfoot><tr><td colSpan={3}>TOTAL ({data.items.length} rows)</td>
+              <td className="num" data-testid="wd-total">₹{data.items.reduce((a, w) => a + w.amount, 0).toLocaleString()}</td>
+              <td colSpan={6}></td></tr></tfoot>
+          )}
+        </table>
       </div>
     </div>
   );
@@ -868,16 +868,22 @@ function AuditLogsAdmin() {
       {items.length === 0 && (
         <div className="py-6 text-center text-slate-500 text-sm">No admin actions logged yet.</div>
       )}
-      <div className="space-y-1">
-        {items.map((r) => (
-          <div key={r.id} className="grid grid-cols-12 gap-2 text-xs px-3 py-2 rounded border border-slate-200 bg-white text-slate-800" data-testid={`audit-row-${r.id}`}>
-            <div className="col-span-3 text-slate-500">{new Date(r.created_at).toLocaleString()}</div>
-            <div className="col-span-2">@{r.actor_username}{r.actor_role === "system" && <span className="ml-1 text-[9px] uppercase font-semibold text-emerald-700">auto</span>}</div>
-            <div className="col-span-3 text-amber-700 font-semibold uppercase">{r.action}</div>
-            <div className="col-span-3 text-slate-600 break-all">{JSON.stringify(r.target)}</div>
-            <div className="col-span-1 text-slate-500">{r.ip}</div>
-          </div>
-        ))}
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs" data-sheet="Audit log" data-testid="audit-table">
+          <thead><tr><th>#</th><th>Date</th><th>Who</th><th>Action</th><th>Details</th><th>IP</th></tr></thead>
+          <tbody>
+            {items.map((r, i) => (
+              <tr key={r.id} data-testid={`audit-row-${r.id}`}>
+                <td>{i + 1}</td>
+                <td className="whitespace-nowrap">{new Date(r.created_at).toLocaleString()}</td>
+                <td>@{r.actor_username}{r.actor_role === "system" ? " (auto)" : ""}</td>
+                <td className="uppercase font-semibold">{r.action}</td>
+                <td className="break-all">{JSON.stringify(r.target)}</td>
+                <td>{r.ip || "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -1449,7 +1455,7 @@ function UserEditorModal({ user, onClose, onSaved }) {
           </div>
           {isDemo && (
             <div className="mt-3">
-              <Field label="Add demo coins (no turnover)" type="number" value={demoCredit} onChange={setDemoCredit} testid="ue-demo-credit" />
+              <Field label="Add demo balance ₹ (no turnover)" type="number" value={demoCredit} onChange={setDemoCredit} testid="ue-demo-credit" />
             </div>
           )}
         </div>

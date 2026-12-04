@@ -55,7 +55,7 @@ export default function PlinkoGame() {
 
   const play = async () => {
     if (busy) return;
-    if (stake <= 0 || stake > (user?.coins || 0)) return toast.error("Not enough coins");
+    if (stake <= 0 || stake > (user?.coins || 0)) return toast.error("Not enough balance");
     setBusy(true);
     try {
       const r = await api.post("/games/plinko/play", { stake, rows, risk });

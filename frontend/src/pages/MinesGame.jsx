@@ -52,7 +52,7 @@ export default function MinesGame() {
 
   const start = async () => {
     if (busy) return;
-    if (stake <= 0 || stake > (user?.coins || 0)) return toast.error("Not enough coins");
+    if (stake <= 0 || stake > (user?.coins || 0)) return toast.error("Not enough balance");
     setBusy(true);
     try {
       const r = await api.post("/games/mines/start", { stake, mines });

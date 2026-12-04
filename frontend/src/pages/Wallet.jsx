@@ -400,7 +400,7 @@ function ManualRechargeForm({ channel, onBack, onSubmitted }) {
           Submit {sym}{Number(amount).toLocaleString()} request
         </button>
         <p className="text-[10px] text-slate-500 font-mono text-center">
-          {isUsdt ? "We verify your txid on-chain and credit automatically — usually within a few minutes." : "Coins credit after admin verifies your UTR — usually within 5 minutes."}
+          {isUsdt ? "We verify your txid on-chain and credit automatically — usually within a few minutes." : "Your balance is credited after admin verifies your UTR — usually within 5 minutes."}
         </p>
       </form>
     </div>
@@ -503,7 +503,7 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         <h2 className="font-heading text-xl font-semibold">Withdraw funds</h2>
       </div>
       <p className="text-xs text-slate-400">
-        Coins are deducted instantly. Admin pays within a few hours after approval.
+        The amount is deducted from your balance instantly. Admin pays within a few hours after approval.
         Min ₹{limits.min.toLocaleString()} · Max ₹{limits.max.toLocaleString()}.
       </p>
 
@@ -629,7 +629,7 @@ function WithdrawForm({ limits, userCoins, onSubmitted }) {
         Withdraw ₹{Number(amount).toLocaleString()}
       </button>
       <p className="text-[10px] text-slate-500 text-center">
-        If rejected, coins are refunded back to your wallet automatically.
+        If rejected, the amount is refunded to your balance automatically.
       </p>
     </form>
   );

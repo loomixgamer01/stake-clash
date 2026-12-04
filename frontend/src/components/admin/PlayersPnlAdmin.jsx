@@ -6,21 +6,29 @@ import api, { errorText } from "../../lib/api";
 const inr = (v) => `₹${Math.round(v || 0).toLocaleString("en-IN")}`;
 
 function List({ title, icon, rows, total, tone, testid }) {
+  const sum = (k) => rows.reduce((t, p) => t + (p[k] || 0), 0);
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden" data-testid={testid}>
       <div className={`px-4 py-3 flex items-center gap-2 font-semibold text-sm ${tone}`}>{icon}{title} <span className="ml-auto text-xs text-slate-500">{rows.length < total ? `top ${rows.length} of ${total}` : total}</span></div>
-      <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
-        {rows.length === 0 && <div className="px-4 py-6 text-sm text-slate-500">No players</div>}
-        {rows.map((p, i) => (
-          <div key={p.id} className="px-4 py-2.5 flex items-center gap-3 text-sm" data-testid={`${testid}-row-${i}`}>
-            <span className="w-5 text-xs text-slate-400">{i + 1}</span>
-            <div className="min-w-0 flex-1">
-              <div className="font-medium text-slate-900 truncate">@{p.username} <span className="text-[10px] text-slate-400 font-mono">{p.uid}</span></div>
-              <div className="text-[11px] text-slate-500">wagered {inr(p.wagered)} · in {inr(p.deposits)} · out {inr(p.withdrawals)}</div>
-            </div>
-            <span className={`font-mono font-semibold ${p.net > 0 ? "text-emerald-700" : "text-red-700"}`}>{p.net > 0 ? "+" : ""}{inr(p.net)}</span>
-          </div>
-        ))}
+      <div className="max-h-[520px] overflow-auto">
+        <table className="w-full text-xs" data-sheet={title.slice(0, 28)}>
+          <thead><tr><th>#</th><th>Player</th><th>UID</th><th>Wagered (₹)</th><th>Deposits (₹)</th><th>Withdrawals (₹)</th><th>Net (₹)</th></tr></thead>
+          <tbody>
+            {rows.map((p, i) => (
+              <tr key={p.id} data-testid={`${testid}-row-${i}`}>
+                <td>{i + 1}</td><td>@{p.username}</td><td className="font-mono">{p.uid}</td>
+                <td className="num" data-v={Math.round(p.wagered || 0)}>{inr(p.wagered)}</td>
+                <td className="num" data-v={Math.round(p.deposits || 0)}>{inr(p.deposits)}</td>
+                <td className="num" data-v={Math.round(p.withdrawals || 0)}>{inr(p.withdrawals)}</td>
+                <td className={`num font-semibold ${p.net > 0 ? "text-emerald-700" : "text-red-700"}`} data-v={Math.round(p.net || 0)}>{p.net > 0 ? "+" : ""}{inr(p.net)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={7} className="text-center text-slate-500 py-6">No players</td></tr>}
+          </tbody>
+          {rows.length > 0 && (
+            <tfoot><tr><td colSpan={3}>TOTAL</td><td className="num">{inr(sum("wagered"))}</td><td className="num">{inr(sum("deposits"))}</td><td className="num">{inr(sum("withdrawals"))}</td><td className="num">{inr(sum("net"))}</td></tr></tfoot>
+          )}
+        </table>
       </div>
     </div>
   );
@@ -34,7 +42,7 @@ export const PlayersPnlAdmin = () => {
     api.get(`/admin/players/pnl?days=${days}&limit=50`).then((r) => setData(r.data)).catch((e) => toast.error(errorText(e)));
   }, [days]);
   return (
-    <div className="space-y-4 max-w-5xl" data-testid="admin-pnl-section">
+    <div className="space-y-4" data-testid="admin-pnl-section">
       <div className="flex flex-wrap items-center gap-2">
         {[[1, "Today"], [7, "7 days"], [30, "30 days"], [0, "All time"]].map(([d, l]) => (
           <button key={d} type="button" onClick={() => setDays(d)} data-testid={`pnl-days-${d}`}
@@ -48,7 +56,7 @@ export const PlayersPnlAdmin = () => {
         )}
       </div>
       {!data ? <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div> : (
-        <div className="grid lg:grid-cols-2 gap-4">
+        <div className="grid gap-4">
           <List title="Players in profit (platform paid out)" icon={<TrendingUp className="w-4 h-4" />} rows={data.winners} total={data.players_up} tone="text-emerald-700 bg-emerald-50" testid="pnl-winners" />
           <List title="Players in loss (platform earned)" icon={<TrendingDown className="w-4 h-4" />} rows={data.losers} total={data.players_down} tone="text-red-700 bg-red-50" testid="pnl-losers" />
         </div>

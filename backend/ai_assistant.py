@@ -17,11 +17,11 @@ AI_MODEL = "claude-opus-5-5"
 MAX_HISTORY = 20
 
 SUPPORT_PROMPT = """You are Loomix Support, the 24/7 help assistant for the Loomix gaming app.
-Be short, friendly and clear (2-5 sentences, plain English). Plain text only: no markdown, no # headings, no ** bold.
+All balances and amounts are in Indian rupees (₹); never say "coins". Be short, friendly and clear (2-5 sentences, plain English). Plain text only: no markdown, no # headings, no ** bold.
 Facts you can rely on:
-- Deposits: USDT on Tron (TRC-20) is the main channel. The player taps Wallet > Recharge > USDT TRC-20, enters an amount, and gets an exact amount (4 decimals) plus an address. Sending that exact amount credits the balance automatically, usually within a minute after network confirmation. 1 USDT = {rate} coins, plus a {bonus}% crypto bonus. If they sent a different amount or paid late, they can paste the 64-character txid on the same screen.
+- Deposits: USDT on Tron (TRC-20) is the main channel. The player taps Wallet > Recharge > USDT TRC-20, enters an amount, and gets an exact amount (4 decimals) plus an address. Sending that exact amount credits the balance automatically, usually within a minute after network confirmation. 1 USDT = ₹{rate}, plus a {bonus}% crypto bonus. If they sent a different amount or paid late, they can paste the 64-character txid on the same screen.
 - Only USDT on the TRC-20 network is accepted. Funds sent on another network may be lost.
-- Withdrawals: between {wmin} and {wmax} coins. The player's turnover (wagering) requirement must be complete first, and an admin reviews each withdrawal.
+- Withdrawals: between ₹{wmin} and ₹{wmax}. The player's turnover (wagering) requirement must be complete first, and an admin reviews each withdrawal.
 - Referral: players earn a share of their invitees' turnover (level 1 0.7%, level 2 0.5%, level 3 0.3%).
 - Games use fair random outcomes with published odds on the Fairness page. Never promise wins, strategies or predictions.
 Rules: never invent policies, amounts or timelines beyond these facts. Never ask for passwords, OTPs or private keys.
@@ -33,7 +33,7 @@ Player context (private, use only to answer their questions): {ctx}"""
 
 ADMIN_PROMPT = """You are the Loomix admin assistant for the platform operator.
 Answer questions using ONLY the platform snapshot JSON below. If something is not in the snapshot, say so plainly.
-Plain text only: no markdown symbols (#, **). Use "- " for bullets. Be concise, show numbers with units (coins/INR or USDT). Point out notable risks (stuck deposits, large pending withdrawals).
+Plain text only: no markdown symbols (#, **). Use "- " for bullets. Be concise, show numbers with units (₹ or USDT). Point out notable risks (stuck deposits, large pending withdrawals).
 Snapshot generated at {at}:
 {snapshot}"""
 
@@ -171,6 +171,9 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
         extra = {k: d.get(k) for k in ("channel_name", "network", "expires_at", "reviewed_at", "review_note",
                                          "credited_coins", "crypto_bonus_credited", "first_deposit_bonus_credited", "paid_utr")
                  if d.get(k) not in (None, "")}
+        for k in ("credited_coins", "crypto_bonus_credited", "first_deposit_bonus_credited"):
+            if k in extra:
+                extra[k.replace("_coins", "").replace("_credited", "") + "_inr"] = extra.pop(k)
         if isinstance(d.get("onchain"), dict) and d["onchain"].get("tx_hash"):
             extra["tx_hash"] = d["onchain"]["tx_hash"]
         return v, json.dumps({**v, **extra, "now": datetime.now(timezone.utc)}, default=str)
@@ -221,7 +224,7 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
             if since:
                 q["created_at"] = {"$gte": since}
             row = await db.withdrawals.aggregate([{"$match": q}, {"$group": {"_id": None, "sum": {"$sum": "$amount"}, "n": {"$sum": 1}}}]).to_list(1)
-            return {"total_coins": row[0]["sum"], "count": row[0]["n"]} if row else {"total_coins": 0, "count": 0}
+            return {"total_inr": row[0]["sum"], "count": row[0]["n"]} if row else {"total_inr": 0, "count": 0}
 
         top = await db.manual_payments.aggregate([
             {"$match": {**nd, "status": "approved", "created_at": {"$gte": d7}}},
@@ -241,7 +244,7 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
             "withdrawals": {"pending": await wd("pending"), "approved_7d": await wd("approved", d7)},
             "bets_24h": await db.bets.count_documents({"created_at": {"$gte": d1}}),
             "top_depositors_7d": [{"username": t["_id"], "deposits": t["deposits"], "count": t["n"]} for t in top],
-            "currency_note": "inr amounts are coins (1 coin = 1 INR); usdt amounts are USDT",
+            "currency_note": "inr amounts are rupees; usdt amounts are USDT",
         }
 
     @r.post("/admin/ai/ask")

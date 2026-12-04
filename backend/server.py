@@ -291,6 +291,7 @@ def public_user(doc: dict) -> dict:
         "referral_code": doc.get("referral_code"),
         "referred_by": doc.get("referred_by_username"),
         "telegram_username": doc.get("telegram_username"),
+        "is_demo": bool(doc.get("is_demo")),
         "created_at": doc["created_at"].isoformat() if isinstance(doc.get("created_at"), datetime) else doc.get("created_at"),
     }
 
@@ -814,7 +815,7 @@ async def search_users(q: str, user=Depends(get_current_user)):
 
 @api.get("/leaderboard")
 async def leaderboard(user=Depends(get_current_user)):
-    cursor = db.users.find({"role": {"$ne": "bot"}}).sort([("wins", -1), ("coins", -1)]).limit(20)
+    cursor = db.users.find({"role": {"$ne": "bot"}, "is_demo": {"$ne": True}}).sort([("wins", -1), ("coins", -1)]).limit(20)
     out = []
     async for u in cursor:
         out.append({
@@ -847,7 +848,7 @@ async def _resolve_username_cache(bet_docs: List[dict]) -> dict:
 @api.post("/bets")
 async def create_bet(payload: CreateBetIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     choice = None
     if payload.game == "coinflip":
@@ -1025,7 +1026,7 @@ async def join_bet(bet_id: str, user=Depends(get_current_user)):
     if doc.get("invited_lower") and doc["invited_lower"] != user["username"].lower():
         raise HTTPException(status_code=403, detail="This bet is private")
     if user.get("coins", 0) < doc["stake"]:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     # Deduct opponent stake
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
@@ -1067,7 +1068,7 @@ async def accept_bet(bet_id: str, user=Depends(get_current_user)):
     if doc.get("invited_lower") != user["username"].lower():
         raise HTTPException(status_code=403, detail="This bet is private")
     if user.get("coins", 0) < doc["stake"]:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -doc["stake"]}})
     update = {
@@ -1138,7 +1139,7 @@ async def pick_bet(bet_id: str, payload: PickIn, user=Depends(get_current_user))
 @api.post("/bets/quickplay")
 async def quickplay(payload: QuickplayIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     bot = await get_bot_user()
 
@@ -1249,7 +1250,7 @@ def _pick_aviator_crash() -> float:
 @api.post("/games/aviator/play")
 async def aviator_play(payload: AviatorPlayIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
     crash = _pick_aviator_crash()
     won = crash >= payload.auto_cashout
     payout = int(round(payload.stake * payload.auto_cashout)) if won else 0
@@ -1296,7 +1297,7 @@ def _fair_mine_positions(mines: int) -> list[int]:
 @api.post("/games/mines/start")
 async def mines_start(payload: MinesStartIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
     # Debit stake up-front
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
     mines_positions = _fair_mine_positions(payload.mines)
@@ -1451,7 +1452,7 @@ def _plinko_path(rows: int, target_slot: int) -> list[int]:
 @api.post("/games/plinko/play")
 async def plinko_play(payload: PlinkoPlayIn, user=Depends(get_current_user)):
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
     slot, mult = _plinko_pick_multiplier(payload.rows, payload.risk)
     path = _plinko_path(payload.rows, slot)
     payout = int(round(payload.stake * mult))
@@ -2295,7 +2296,7 @@ async def lottery_bet(payload: LotteryBetIn, user=Depends(get_current_user)):
     if now >= lock_at or p["status"] != "open":
         raise HTTPException(status_code=400, detail="Bets are locked — wait for the next round")
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
     bet_doc = {
@@ -3265,7 +3266,7 @@ async def friend_challenge(payload: FriendChallengeIn, user=Depends(get_current_
     if not await _are_friends(str(user["_id"]), str(other["_id"])):
         raise HTTPException(status_code=400, detail="Only friends can be challenged privately")
     if user.get("coins", 0) < payload.stake:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
     # Stake locked into escrow on create
     await db.users.update_one({"_id": user["_id"]}, {"$inc": {"coins": -payload.stake}})
     doc = {
@@ -4186,7 +4187,7 @@ async def submit_withdrawal(payload: WithdrawalIn, user=Depends(get_current_user
     if payload.amount < WITHDRAW_MIN or payload.amount > WITHDRAW_MAX:
         raise HTTPException(status_code=400, detail=f"Amount must be between ₹{WITHDRAW_MIN} and ₹{WITHDRAW_MAX}")
     if user.get("coins", 0) < payload.amount:
-        raise HTTPException(status_code=400, detail="Not enough coins")
+        raise HTTPException(status_code=400, detail="Not enough balance")
 
     # Validate account holder name and method-specific destination
     name = (payload.account_name or "").strip() if hasattr(payload, "account_name") else ""
@@ -4369,7 +4370,7 @@ async def admin_reject_withdrawal(withdrawal_id: str, payload: WithdrawalDecisio
     }})
     await create_notification(
         w["user_id"], "withdrawal_rejected",
-        f"Your ₹{w['amount']} withdrawal was rejected. Coins refunded.",
+        f"Your ₹{w['amount']} withdrawal was rejected. The amount is back in your balance.",
         {"amount": w["amount"], "note": (payload.note if payload else None)},
     )
     await _audit_log(admin, "withdrawal_reject", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]},
@@ -4939,8 +4940,9 @@ async def public_live_ticker():
     Only REAL recent wins from `lottery_bets` (most recent first, masked usernames).
     """
     real = []
+    demo_ids = [str(d["_id"]) async for d in db.users.find({"is_demo": True}, {"_id": 1})]
     cursor = db.lottery_bets.find(
-        {"won": True, "payout": {"$gt": 0}, "is_bot": {"$ne": True}, "settled": True}
+        {"won": True, "payout": {"$gt": 0}, "is_bot": {"$ne": True}, "settled": True, "user_id": {"$nin": demo_ids}}
     ).sort([("_id", -1)]).limit(120)
     async for b in cursor:
         pick = str(b.get("pick"))
@@ -5951,7 +5953,7 @@ async def on_startup():
             "qr_image_url": None,
             "upi_id": "your-upi@bank",
             "account_name": "Loomix",
-            "instructions": "Scan the QR or pay to the UPI ID above, then enter the UTR (12-digit transaction ID) from your payment app. Coins will be credited after admin approval (usually within 5 minutes).",
+            "instructions": "Scan the QR or pay to the UPI ID above, then enter the UTR (12-digit transaction ID) from your payment app. Your balance is credited after admin approval (usually within 5 minutes).",
             "min_amount": 100,
             "max_amount": 100000,
             "fixed_amounts": [100, 500, 1000, 2000, 5000, 10000],
@@ -6466,6 +6468,60 @@ async def admin_set_app_settings(payload: AppSettingsIn, admin=Depends(get_admin
                      {"numbers": nums, "keys_changed": {k: "…" + v[-4:] for k, v in keys.items()},
                       "referral_domains": payload.referral_domains})
     return _app_settings_view(doc)
+
+
+class DemoAccountIn(BaseModel):
+    balance: int = Field(default=10000, ge=0, le=100_000_000)
+    username: Optional[str] = Field(default=None, max_length=24, pattern=r"^[A-Za-z0-9_]{3,24}$")
+
+
+def _demo_view(u: dict) -> dict:
+    return {"id": str(u["_id"]), "username": u["username"], "email": u["email"], "balance": int(u.get("coins", 0)),
+            "created_by": u.get("demo_created_by_username"), "created_at": u.get("created_at")}
+
+
+@settings_api.post("/demo-accounts")
+async def create_demo_account(payload: DemoAccountIn, user=Depends(get_manager_or_admin)):
+    username = payload.username or f"demo_{secrets.token_hex(3)}"
+    if await db.users.find_one({"username_lower": username.lower()}):
+        raise HTTPException(status_code=400, detail="Username already taken")
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+    password = "".join(secrets.choice(alphabet) for _ in range(10))
+    now = datetime.now(timezone.utc)
+    doc = {
+        "email": f"{username.lower()}@demo.loomix", "username": username, "username_lower": username.lower(),
+        "password_hash": hash_password(password), "coins": payload.balance, "wins": 0, "losses": 0,
+        "referral_code": await _unique_referral_code(), "referred_by_user_id": None, "referred_by_username": None,
+        "upline_l2_user_id": None, "upline_l3_user_id": None, "created_at": now,
+        "is_demo": True, "demo_created_by": str(user["_id"]), "demo_created_by_username": user.get("username"),
+        "first_deposit_bonus_expired": True, "wager_progress": 0, "withdraw_unlock_required": 0,
+        "bonus_edge_required": 0, "edge_generated": 0.0, "hedge_bet_count": 0, "hedge_wager_total": 0,
+        "daily_wagered": 0, "daily_wagered_date": _today_ist_str(),
+    }
+    res = await db.users.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    await _audit_log(user, "demo_account_create", {"user_id": str(res.inserted_id), "username": username, "balance": payload.balance})
+    return {**_demo_view(doc), "password": password}
+
+
+@settings_api.get("/demo-accounts")
+async def list_demo_accounts(user=Depends(get_manager_or_admin)):
+    q = {"is_demo": True}
+    if user.get("role") != "admin":
+        q["demo_created_by"] = str(user["_id"])
+    return {"items": [_demo_view(u) async for u in db.users.find(q).sort("created_at", -1).limit(500)]}
+
+
+@settings_api.delete("/demo-accounts/{user_id}")
+async def delete_demo_account(user_id: str, user=Depends(get_manager_or_admin)):
+    q = {"_id": ObjectId(user_id), "is_demo": True}
+    if user.get("role") != "admin":
+        q["demo_created_by"] = str(user["_id"])
+    res = await db.users.delete_one(q)
+    if not res.deleted_count:
+        raise HTTPException(status_code=404, detail="Demo account not found")
+    await _audit_log(user, "demo_account_delete", {"user_id": user_id})
+    return {"ok": True}
 
 
 @settings_api.get("/site-config")

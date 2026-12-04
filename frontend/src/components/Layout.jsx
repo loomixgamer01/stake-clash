@@ -37,7 +37,7 @@ export default function Layout({ children }) {
   };
 
   return (
-    <div className="min-h-screen text-zinc-200 bg-[#101114]">
+    <div className="min-h-screen text-zinc-200 bg-[#101114] player-app">
       {/* Mobile frame */}
       <div className="mx-auto w-full max-w-[430px] min-h-screen relative bg-[#101114] border-x border-white/5">
         <header className="sticky top-0 z-50 bg-[#101114] border-b border-white/5">
@@ -47,6 +47,7 @@ export default function Layout({ children }) {
                 <Swords className="w-4 h-4" strokeWidth={2.2} />
               </div>
               <span className="font-heading font-semibold text-base tracking-tight text-white">Loom<span className="text-[#F5C518]">ix</span></span>
+              {user?.is_demo && <span data-testid="demo-badge" className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-sky-500 text-black">Demo</span>}
             </Link>
             <div className="flex items-center gap-1.5 min-[380px]:gap-2 min-w-0">
               {user && user.role !== "admin" && (
