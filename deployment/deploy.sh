@@ -15,8 +15,8 @@
 # USAGE (on a fresh Vultr Ubuntu 22.04 box, as root):
 #     1. Upload coinclash.tar.gz to /root/ via scp
 #     2. mkdir -p /app && tar xzf /root/coinclash.tar.gz -C /app --strip-components=1
-#     3. cp /app/deployment/.env.backend.example  /app/backend/.env
-#        cp /app/deployment/.env.frontend.example /app/frontend/.env
+#     3. cp /app/deployment/env.backend.example  /app/backend/.env
+#        cp /app/deployment/env.frontend.example /app/frontend/.env
 #        nano /app/backend/.env       # set MONGO_URL, JWT_SECRET, ADMIN_*, TRONGRID_API_KEY, etc.
 #        nano /app/frontend/.env      # set REACT_APP_BACKEND_URL=https://yourdomain.com
 #     4. export DOMAIN=yourdomain.com   EMAIL=you@yourdomain.com
@@ -94,11 +94,11 @@ if [[ ! -d /app/backend || ! -d /app/frontend ]]; then
   exit 1
 fi
 if [[ ! -f /app/backend/.env ]]; then
-  echo "❌ /app/backend/.env missing. Copy from /app/deployment/.env.backend.example and edit."
+  echo "❌ /app/backend/.env missing. Copy from /app/deployment/env.backend.example and edit."
   exit 1
 fi
 if [[ ! -f /app/frontend/.env ]]; then
-  echo "❌ /app/frontend/.env missing. Copy from /app/deployment/.env.frontend.example and edit."
+  echo "❌ /app/frontend/.env missing. Copy from /app/deployment/env.frontend.example and edit."
   exit 1
 fi
 

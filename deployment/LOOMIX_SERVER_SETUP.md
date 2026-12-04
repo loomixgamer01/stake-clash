@@ -14,8 +14,8 @@ In Emergent, tap **Save → Save to GitHub** (private repository). `.env` files 
 ```bash
 apt-get update && apt-get install -y git
 git clone https://github.com/YOU/YOUR-REPO.git /app        # private repo: use a GitHub token or deploy key
-cp /app/deployment/.env.backend.example  /app/backend/.env
-cp /app/deployment/.env.frontend.example /app/frontend/.env
+cp /app/deployment/env.backend.example  /app/backend/.env
+cp /app/deployment/env.frontend.example /app/frontend/.env
 nano /app/backend/.env     # set JWT_SECRET (long random), ADMIN_EMAIL/ADMIN_PASSWORD (strong), FRONTEND_URL,
                            # CORS_ORIGINS, TRONGRID_API_KEY, other keys
 nano /app/frontend/.env    # REACT_APP_BACKEND_URL=https://yourdomain.com

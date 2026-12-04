@@ -6174,6 +6174,7 @@ else:
 @app.on_event("startup")
 async def on_startup():
     await load_game_rtp()
+    await load_app_settings()
     await db.users.create_index("email", unique=True)
     await db.users.create_index("username_lower", unique=True)
     await db.users.create_index("referral_code", unique=True, sparse=True)
@@ -6361,6 +6362,7 @@ async def _settings_sync():
         await asyncio.sleep(20)
         try:
             await load_game_rtp()
+            await load_app_settings()
         except Exception:
             logger.exception("Settings sync error")
 
@@ -6448,8 +6450,8 @@ async def _fetch_tron_trc20_transfers(address: str, min_timestamp_ms: int | None
     if not address:
         return []
     headers = {}
-    if TRONGRID_API_KEY:
-        headers["TRON-PRO-API-KEY"] = TRONGRID_API_KEY
+    if os.environ.get("TRONGRID_API_KEY"):
+        headers["TRON-PRO-API-KEY"] = os.environ["TRONGRID_API_KEY"]
     params = {
         "only_confirmed": "true",
         "contract_address": USDT_TRC20_CONTRACT,
@@ -6666,11 +6668,112 @@ async def on_shutdown():
     client.close()
 
 
+# ---------------------------------------------------------------------------
+# Admin-editable app settings (money limits + API keys); DB overrides .env
+# ---------------------------------------------------------------------------
+APP_SETTING_NUMS = {
+    "withdraw_min": ("WITHDRAW_MIN", int, 1, 10_000_000, "Minimum withdrawal (₹)"),
+    "withdraw_max": ("WITHDRAW_MAX", int, 1, 100_000_000, "Maximum withdrawal (₹)"),
+    "usdt_inr_rate": ("USDT_INR_RATE", float, 1, 1000, "1 USDT credits ₹"),
+    "crypto_bonus_percent": ("CRYPTO_RECHARGE_BONUS_PERCENT", float, 0, 50, "USDT recharge bonus %"),
+    "qualified_deposit_min": ("QUALIFIED_DEPOSIT_MIN", int, 1, 10_000_000, "Qualified first deposit (₹)"),
+    "high_winner_threshold": ("HIGH_WINNER_PROFIT_THRESHOLD", int, 1, 100_000_000, "High-winner alert at profit (₹)"),
+}
+APP_SETTING_KEYS = {
+    "TRONGRID_API_KEY": "TronGrid key (USDT TRC-20 auto deposits)",
+    "ANTHROPIC_API_KEY": "Claude AI key (support chat & admin assistant)",
+    "CASINO_API_TOKEN": "Casino API token",
+    "CASINO_API_SECRET": "Casino API secret (32 characters)",
+}
+AI_FACTS: dict = {}
+
+
+def _sync_ai_facts():
+    AI_FACTS.update(rate=int(USDT_INR_RATE), bonus=CRYPTO_RECHARGE_BONUS_PERCENT, wmin=WITHDRAW_MIN, wmax=WITHDRAW_MAX)
+
+
+_sync_ai_facts()
+
+
+async def load_app_settings():
+    doc = await db.settings.find_one({"_id": "app_settings"}) or {}
+    g = globals()
+    for k, v in (doc.get("numbers") or {}).items():
+        if k in APP_SETTING_NUMS:
+            name, typ = APP_SETTING_NUMS[k][:2]
+            g[name] = typ(v)
+    for k, v in (doc.get("keys") or {}).items():
+        if k in APP_SETTING_KEYS and v:
+            os.environ[k] = v
+    _sync_ai_facts()
+
+
+settings_api = APIRouter(prefix="/api")
+
+
+class AppSettingsIn(BaseModel):
+    numbers: Dict[str, float] = {}
+    keys: Dict[str, str] = {}
+
+
+def _app_settings_view(doc: dict) -> dict:
+    g, admin_keys = globals(), (doc.get("keys") or {})
+    return {
+        "numbers": [{"key": k, "label": lab, "value": g[name], "min": lo, "max": hi, "integer": typ is int}
+                    for k, (name, typ, lo, hi, lab) in APP_SETTING_NUMS.items()],
+        "keys": [{"key": k, "label": lab, "set": bool(os.environ.get(k)),
+                  "last4": (os.environ.get(k) or "")[-4:], "source": "admin" if admin_keys.get(k) else "server"}
+                 for k, lab in APP_SETTING_KEYS.items()],
+    }
+
+
+@settings_api.get("/admin/app-settings")
+async def admin_get_app_settings(admin=Depends(get_admin_user)):
+    return _app_settings_view(await db.settings.find_one({"_id": "app_settings"}) or {})
+
+
+@settings_api.put("/admin/app-settings")
+async def admin_set_app_settings(payload: AppSettingsIn, admin=Depends(get_admin_user)):
+    nums, keys = {}, {}
+    for k, v in payload.numbers.items():
+        if k not in APP_SETTING_NUMS:
+            raise HTTPException(status_code=400, detail=f"Unknown setting: {k}")
+        _, typ, lo, hi, lab = APP_SETTING_NUMS[k]
+        if not (lo <= v <= hi):
+            raise HTTPException(status_code=400, detail=f"{lab} must be between {lo} and {hi}")
+        nums[k] = typ(v)
+    wmin = nums.get("withdraw_min", WITHDRAW_MIN)
+    wmax = nums.get("withdraw_max", WITHDRAW_MAX)
+    if wmin > wmax:
+        raise HTTPException(status_code=400, detail="Minimum withdrawal cannot be above the maximum")
+    for k, v in payload.keys.items():
+        v = (v or "").strip()
+        if k not in APP_SETTING_KEYS:
+            raise HTTPException(status_code=400, detail=f"Unknown key: {k}")
+        if not v:
+            continue
+        if len(v) < 8 or any(c.isspace() for c in v):
+            raise HTTPException(status_code=400, detail=f"{APP_SETTING_KEYS[k]} looks invalid")
+        if k == "CASINO_API_SECRET" and len(v) != 32:
+            raise HTTPException(status_code=400, detail="Casino API secret must be exactly 32 characters")
+        keys[k] = v
+    sets = {**{f"numbers.{k}": v for k, v in nums.items()}, **{f"keys.{k}": v for k, v in keys.items()}}
+    if sets:
+        sets["updated_at"] = datetime.now(timezone.utc)
+        await db.settings.update_one({"_id": "app_settings"}, {"$set": sets}, upsert=True)
+    doc = await db.settings.find_one({"_id": "app_settings"}) or {}
+    await load_app_settings()
+    await _audit_log(admin, "app_settings_update",
+                     {"numbers": nums, "keys_changed": {k: "…" + v[-4:] for k, v in keys.items()}})
+    return _app_settings_view(doc)
+
+
+app.include_router(settings_api)
+
 from ai_assistant import build_ai_router  # noqa: E402
 
 app.include_router(build_ai_router(
-    db, get_current_user, get_admin_user, get_support_config,
-    {"rate": int(USDT_INR_RATE), "bonus": CRYPTO_RECHARGE_BONUS_PERCENT, "wmin": WITHDRAW_MIN, "wmax": WITHDRAW_MAX},
+    db, get_current_user, get_admin_user, get_support_config, AI_FACTS,
 ), prefix="/api")
 
 from casino import build_casino_router  # noqa: E402

@@ -16,6 +16,7 @@ import { PlayersPnlAdmin } from "../components/admin/PlayersPnlAdmin";
 import { PerformingAgentsAdmin } from "../components/admin/PerformingAgentsAdmin";
 import { GameRtpAdmin } from "../components/admin/GameRtpAdmin";
 import { GrowthTipsAdmin } from "../components/admin/GrowthTipsAdmin";
+import { AppSettingsAdmin } from "../components/admin/AppSettingsAdmin";
 
 // Admin sidebar menu — each entry is a section name + component group
 const ADMIN_SECTIONS = [
@@ -33,6 +34,7 @@ const ADMIN_SECTIONS = [
   { id: "agents",    label: "Performing agents", iconName: "Award" },
   { id: "rtp",       label: "Game RTP", iconName: "Percent" },
   { id: "growth",    label: "Growth tips", iconName: "Rocket" },
+  { id: "appsettings", label: "Limits & API keys", iconName: "KeyRound" },
   { id: "casino",    label: "Casino", iconName: "Gamepad2" },
   { id: "ai",        label: "AI assistant", iconName: "Sparkles" },
 ];
@@ -109,7 +111,7 @@ export default function Admin() {
   if (!data || !settings) return <div className="text-slate-400 font-mono">Loading admin…</div>;
 
   const s = data.stats;
-  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText, UserCog, Sparkles, Gamepad2, Search, TrendingUp, Award, Percent, Rocket };
+  const ICON_MAP = { BarChart3, Dices, ArrowDownToLine, ArrowUpFromLine, Users, Award, Network, Settings, FileText, UserCog, Sparkles, Gamepad2, Search, TrendingUp, Award, Percent, Rocket, KeyRound };
 
   return (
     <div className="flex min-h-screen relative bg-slate-50 text-slate-900" data-testid="admin-root">
@@ -327,6 +329,7 @@ export default function Admin() {
       {section === "agents" && <PerformingAgentsAdmin />}
       {section === "rtp" && <GameRtpAdmin />}
       {section === "growth" && <GrowthTipsAdmin />}
+      {section === "appsettings" && <AppSettingsAdmin />}
       </main>
     </div>
   );

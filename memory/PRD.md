@@ -691,3 +691,8 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - N+1 fixes: _money_stats_bulk for /admin/users/all (Mongo pagination for coins/wagered/wins/losses/created_at sorts; capped at 5000 for net_profit), subordinates, top-referrers, referral-tree (budget of 400 nodes), backfill bulk_write; new indexes; regex escaping; coinclash.cc fallbacks removed.
 - The Emergent deploy scanner blocks blockchain polling, so the user chose SELF-HOSTING with auto USDT kept. Kit in /app/deployment: LOOMIX_SERVER_SETUP.md (GitHub -> server), deploy.sh (git clone flow, pip extra index), update.sh (git pull + build + restart), supervisor 1 worker, nginx (public blocks /admin; admin on IP:9000 via enable-admin-port.sh), env examples updated with all Loomix vars.
 - memory/test_credentials.md is in .gitignore.
+
+## 2026-12-04 — Admin "Limits & API keys" page
+- GET/PUT /api/admin/app-settings (separate settings_api router included after startup defs). db.settings _id "app_settings" {numbers, keys} overrides .env; reloaded every 20s (_settings_sync) + startup. Numbers: withdraw_min/max, usdt_inr_rate, crypto_bonus_percent, qualified_deposit_min, high_winner_threshold. Keys: TRONGRID/ANTHROPIC/CASINO_API_TOKEN/SECRET (masked last4, write-only, audit-logged masked). User chose no extra password check.
+- AI support facts now live (AI_FACTS dict). Frontend: components/admin/AppSettingsAdmin.jsx, section "appsettings".
+- Server env templates also as deployment/env.backend.example / env.frontend.example (dotfile versions were gitignored). Live repo: github.com/loomixgamer01/stake-clash (old naveennews account flagged). Domain loomixgame.com -> 149.28.159.148 via Cloudflare.
