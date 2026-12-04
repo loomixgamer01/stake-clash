@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 32 (backend only): tested the multi-replica hardening. 24 pytest cases: 23 pass. The one failure is a real 500 on the admin users search. Two other failures in the first run were caused by the tests: a hot reload triggered by writing the test file, and a wrong notification field name. Both pass on re-run. Results: the leader lock is held and renewed every 10s, and a new leader takes over within about 7s after a reload. Color (30s) and Number (15s) periods open, lock and settle on schedule. A TEST user bet Rs.10 on all 10 digits of one Number period: exactly 1 winning bet, and all 10 bets have settled=True with the period's secret. The balance change equals the sum of payouts minus 100 (paid once), and there is exactly 1 win notification. A single player bet settled once and appears in the history. The Mongo check of the last 30 min of settled periods found no missing secret, no unsettled bets, no secret mismatch and no duplicate period_id. On SSE, period_open, period_locked, period_settled, notification and lottery_bet_placed all arrived, with no duplicate period_settled on one connection. An event inserted into db.events with a foreign origin (simulating a second replica) was relayed exactly once. db.events has a TTL of 600s. Admin users/all keeps its shape (items/total/filtered/page/limit/summary), runs in 0.11s, and its deposited/withdrawn match per-user totals; q and high_winners_only work. top-referrers and referral-tree use the preview FRONTEND_URL, with no coinclash.cc. The referral tree has 68 nodes and loads in 0.11s; root_user_id+depth=3 and a bad id (404) both behave. subordinates works for all/direct/team. RTP: the PUT quick 0.95 -> payouts 1.9 path works and was restored to 1.96. A direct DB write (simulating another replica) was picked up within 20s. Smoke tests pass: quickplay, Mines start/reveal/cashout, Plinko, USDT order, stuck deposits, AI support config, casino status (enabled=false, not unlocked). Auth: $2b$ bcrypt, HttpOnly Secure access_token cookie, CORS with an explicit origin and credentials.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/admin/users/all?q=(", "issue": "Returns 500. The q value goes into the Mongo $regex unescaped (username_lower/email), so an invalid regex raises an OperationFailure. Use re.escape(ql). The same pattern exists in /admin/users/search (f'^{q}')."},
+      {"endpoint": "_settle_period crash-safety", "issue": "The period is claimed (status=settled) first. The secret is written in a separate update, and the bets are settled afterwards. If the leader task is cancelled in between, the bets stay settled=False forever (stakes lost, never paid) and the period keeps secret=None. That cancellation happens on a deploy or restart, on a hot reload, or on losing leadership (the supervisor cancels the tasks). Nothing ever retries these, because the engine only sweeps periods with status open or locked. Also, GET /api/lottery/history does `secret >= 5` on every settled period, so one settled period with secret None makes it return 500 for everyone. This also applies briefly in the few ms between the claim and the secret update. Fix: pick the secret before the claim and set status+secret in the same find_one_and_update. Add a recovery sweep for bets with settled=False whose period is settled (the per-bet claim already keeps this safe). Guard None in history."},
+      {"endpoint": "_event_relay", "issue": "The cursor is `at > last` with millisecond Mongo datetimes, using `at` stamped by the source replica before an ensure_future insert. Events inserted late (insert lag, or two events in the same ms) or from a pod with clock skew can be skipped silently. This loses events; it does not duplicate them. Consider a monotonic sequence or ObjectId cursor, or a change stream if Atlas or a replica set is available."},
+      {"endpoint": "broadcast()", "issue": "Dead code: the old for-loop after `return` should be removed. Also, every event (lottery_bet_placed, presence) is now a Mongo write, which is acceptable but worth knowing."},
+      {"endpoint": "_leader_supervisor", "issue": "On Mongo errors, leader = bool(tasks). If Mongo errors last longer than 30s, the old leader keeps running while another replica takes the expired lock (split brain). Settling is idempotent, so this is low risk, but the pollers and the commission scheduler could run twice. Consider stepping down after a missed renewal that lasts longer than the TTL."},
+      {"endpoint": "GET /api/presence", "issue": "presence is per-replica in-memory state, so the online list or count on each replica only shows that pod's SSE clients. presence_join events are relayed, but snapshots are not."},
+      {"endpoint": "periods collection", "issue": "Legacy periods without a `game` field (e.g. 20260625120230 status open/locked) are never settled by the game-scoped engine. This was already the case before (not a regression)."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "passed_tests": [
+    "Leader lock renewed (same owner, expires_at advances after 11s)",
+    "lottery/current color 30s and number 15s; history last settled < duration+5s ago",
+    "10-digit bet: settled once, 1 winner = secret, coin delta == sum(payout)-100, 1 notification",
+    "player single bet: coin delta == payout-10, history shows period/secret",
+    "Mongo integrity over 30 min of settled periods",
+    "SSE: no duplicate period_settled; foreign-origin relay delivered exactly once; events TTL 600",
+    "admin users/all shape+sort+money parity, q, high_winners_only",
+    "top-referrers and referral-tree use FRONTEND_URL; root/depth/404",
+    "promotions/subordinates all/direct/team",
+    "RTP PUT -> payouts 1.9 -> restore 1.96; DB-side change synced within 20s",
+    "Smoke: quickplay, mines, plinko, usdt order, stuck, ai config, casino status locked"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter32_replica_hardening.py", "/app/test_reports/pytest/iter32.xml"],
+  "action_items": [
+    "Escape the regex in admin users/all q (and /admin/users/search) using re.escape. It currently returns 500 on input such as '('",
+    "Make _settle_period crash-safe: set the secret atomically in the claim, add a recovery sweep for settled=False bets on settled periods, and guard secret None in /lottery/history",
+    "Optional: make the event-relay cursor robust (seq or ObjectId), remove the dead code in broadcast, and step the leader down on a long Mongo outage"
+  ],
+  "critical_code_review_comments": [
+    "The settle claim order (status first, then secret, then bets) is not crash-safe. See backend minor issues.",
+    "Hot reload (WatchFiles) restarts the backend whenever any file under /app/backend changes, including tests/. Each reload hands leadership to a new INSTANCE_ID. The handover worked (under 10s gap), and the shutdown hook releases the lock.",
+    "server.py is 6633 lines and should be split (lottery, payments, admin, scheduler modules)"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter32_replica_hardening.py"],
+  "success_rate": {"backend": "96% (23/24; the 1 failure is a real 500 on a regex query)", "frontend": "not tested (backend only)"},
+  "test_credentials": "player@coinclash.io / player123, admin@coinclash.io / admin123 - unchanged",
+  "seed_data_creation": "Created TEST_ users with 5000 coins set in Mongo and number-lottery bets, plus 1 fake db.events doc (origin TEST_other_replica) and 1 USDT order for player. All were deleted by id; a check confirms 0 left. RTP was restored to its prior values (quick 0.98, color 0.9, number 0.9, mines 0.97, plinko 0.97, aviator 0.97). The player balance changed slightly from real plays: 1 number bet of 10, a coinflip of 10, Mines of 10, Plinko of 10. Casino was not unlocked.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with PYTHONDONTWRITEBYTECODE=1 and wait about 12s after editing any file under /app/backend; otherwise WatchFiles reloads the backend mid-test and leadership changes. Notifications use a recipient_id and payload field (not data). The lottery history key is 'periods'. users/all returns items/total. To simulate a second replica, insert into db.events with a different origin, or write db.settings.game_rtp directly."
+}

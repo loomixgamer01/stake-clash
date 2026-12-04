@@ -684,3 +684,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Admin sections: Player search, Winners & losers, Performing agents, Game RTP, Growth tips (fixed checklist in localStorage plus admin invite link).
 - Player UI: WinBurstProvider (coin burst + count-up + sound) on GamePlay, Mines cashout, Plinko >1x, Color/Number lottery wins; MinesArt (SVG gem/bomb, explosion, board shake, beveled tiles); Mines preview shows 3 full rows; lottery/quick multipliers come from usePayouts (60s cache).
 - Manager downline data (recharges, withdrawals, team stats, salary on team net cash) already existed under /manager.
+
+## 2026-12 — Multi-replica hardening + self-hosting (iteration_32 + fixes)
+- Leader lock (db.locks "scheduler", 30s TTL renewed every 10s, released on shutdown) so only one instance runs the period engines, commission scheduler, bonus expiry, USDT TRC-20/BEP-20 pollers and backfill. SSE relay across instances uses a fixed event ring (db.event_ring 1000 slots + counters.event_seq; nothing is deleted). GAME_RTP reloads every 20s.
+- _settle_period: the secret is picked before an atomic claim (status and secret written together). Each bet is claimed with settled False; a recovery sweep re-settles orphaned bets; history skips secret None.
+- N+1 fixes: _money_stats_bulk for /admin/users/all (Mongo pagination for coins/wagered/wins/losses/created_at sorts; capped at 5000 for net_profit), subordinates, top-referrers, referral-tree (budget of 400 nodes), backfill bulk_write; new indexes; regex escaping; coinclash.cc fallbacks removed.
+- The Emergent deploy scanner blocks blockchain polling, so the user chose SELF-HOSTING with auto USDT kept. Kit in /app/deployment: LOOMIX_SERVER_SETUP.md (GitHub -> server), deploy.sh (git clone flow, pip extra index), update.sh (git pull + build + restart), supervisor 1 worker, nginx (public blocks /admin; admin on IP:9000 via enable-admin-port.sh), env examples updated with all Loomix vars.
+- memory/test_credentials.md is in .gitignore.

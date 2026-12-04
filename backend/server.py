@@ -104,16 +104,23 @@ def broadcast(event_type: str, payload: dict) -> None:
     _deliver_local(msg)
     try:
         asyncio.get_running_loop()
-        asyncio.ensure_future(db.events.insert_one(
-            {"origin": INSTANCE_ID, "msg": json.loads(json.dumps(msg, default=str)), "at": datetime.now(timezone.utc)}))
+        asyncio.ensure_future(_relay_write(json.loads(json.dumps(msg, default=str))))
     except RuntimeError:
         pass
-    return
-    for q in list(event_subscribers):
-        try:
-            q.put_nowait(msg)
-        except asyncio.QueueFull:
-            pass
+
+
+EVENT_RING_SLOTS = 1000
+
+
+async def _relay_write(msg: dict) -> None:
+    """Fixed-size ring of recent events (slots are overwritten, nothing is deleted)."""
+    try:
+        c = await db.counters.find_one_and_update({"_id": "event_seq"}, {"$inc": {"seq": 1}},
+                                                  upsert=True, return_document=ReturnDocument.AFTER)
+        await db.event_ring.update_one({"_id": c["seq"] % EVENT_RING_SLOTS},
+                                       {"$set": {"seq": c["seq"], "origin": INSTANCE_ID, "msg": msg}}, upsert=True)
+    except Exception:
+        logger.exception("Event relay write failed")
 
 
 def presence_add(user: dict) -> None:
@@ -2250,13 +2257,17 @@ async def _pick_settle_secret(period: dict) -> int:
 async def _settle_period(period: dict) -> dict:
     """Settle every bet for this period (claimed atomically so it can never run twice)."""
     game = period.get("game", "color")
+    secret = await _pick_settle_secret(period)
     claimed = await db.periods.find_one_and_update(
         {"period_id": period["period_id"], "status": {"$ne": "settled"}},
-        {"$set": {"status": "settled", "settled_at": datetime.now(timezone.utc)}})
+        {"$set": {"status": "settled", "secret": secret, "settled_at": datetime.now(timezone.utc)}})
     if not claimed:
         return await db.periods.find_one({"period_id": period["period_id"]})
-    secret = await _pick_settle_secret(period)
-    await db.periods.update_one({"period_id": period["period_id"]}, {"$set": {"secret": secret}})
+    return await _settle_period_bets(period, game, secret)
+
+
+async def _settle_period_bets(period: dict, game: str, secret: int) -> dict:
+    """Pay every still-unsettled bet of a settled period (each bet claimed once)."""
 
     bets_cursor = db.lottery_bets.find({"period_id": period["period_id"], "settled": False})
     settled_bets = []
@@ -2332,6 +2343,14 @@ async def _period_engine_for(game: str):
             })
             async for past in cursor:
                 await _settle_period(past)
+            # Recovery: settled periods whose bets were interrupted mid-settlement
+            if int(now.timestamp()) % 30 == 0:
+                async for orphan in db.lottery_bets.aggregate([
+                        {"$match": {"game": game, "settled": False, "created_at": {"$gte": now - timedelta(days=2)}}},
+                        {"$group": {"_id": "$period_id"}}]):
+                    pdoc = await db.periods.find_one({"period_id": orphan["_id"], "status": "settled"})
+                    if pdoc and pdoc.get("secret") is not None:
+                        await _settle_period_bets(pdoc, game, pdoc["secret"])
 
             await asyncio.sleep(0.5)
         except Exception:
@@ -2426,7 +2445,7 @@ async def lottery_history(game: str = "color", limit: int = 20, user=Depends(get
     if game not in LOTTERY_GAMES:
         raise HTTPException(status_code=400, detail="Unknown lottery game")
     limit = max(1, min(50, limit))
-    cursor = db.periods.find({"status": "settled", "game": game}).sort("ends_at", -1).limit(limit)
+    cursor = db.periods.find({"status": "settled", "game": game, "secret": {"$ne": None}}).sort("ends_at", -1).limit(limit)
     out = []
     async for p in cursor:
         secret = p["secret"]
@@ -2648,12 +2667,16 @@ async def _on_deposit_credited(uid, coins: int) -> None:
 
 async def _backfill_deposit_totals() -> None:
     """One-time: set deposit_total for users created before it was tracked."""
-    async for u in db.users.find({"deposit_total": {"$exists": False}}, {"_id": 1}):
-        agg = await db.manual_payments.aggregate([
-            {"$match": {"user_id": str(u["_id"]), "status": "approved"}},
-            {"$group": {"_id": None, "t": {"$sum": {"$ifNull": ["$credited_coins", "$amount"]}}}},
-        ]).to_list(length=1)
-        await db.users.update_one({"_id": u["_id"]}, {"$set": {"deposit_total": int(agg[0]["t"]) if agg else 0}})
+    ids = [u["_id"] async for u in db.users.find({"deposit_total": {"$exists": False}}, {"_id": 1})]
+    if not ids:
+        return
+    totals = {r["_id"]: int(r["t"]) async for r in db.manual_payments.aggregate([
+        {"$match": {"user_id": {"$in": [str(i) for i in ids]}, "status": "approved"}},
+        {"$group": {"_id": "$user_id", "t": {"$sum": {"$ifNull": ["$credited_coins", "$amount"]}}}}])}
+    from pymongo import UpdateOne
+    ops = [UpdateOne({"_id": i, "deposit_total": {"$exists": False}}, {"$set": {"deposit_total": totals.get(str(i), 0)}}) for i in ids]
+    for k in range(0, len(ops), 500):
+        await db.users.bulk_write(ops[k:k + 500], ordered=False)
 
 
 async def _credit_commissions_for_date(date_key: str) -> dict:
@@ -3536,8 +3559,8 @@ async def admin_user_search(q: str, admin=Depends(get_admin_user)):
         return {"users": []}
     cursor = db.users.find({
         "$or": [
-            {"username_lower": {"$regex": f"^{q}"}},
-            {"email": {"$regex": f"^{q}"}},
+            {"username_lower": {"$regex": f"^{re.escape(q)}"}},
+            {"email": {"$regex": f"^{re.escape(q)}"}},
             {"referral_code": q.upper()},
         ]
     }).limit(20)
@@ -5301,15 +5324,22 @@ async def admin_users_all(
     if q.strip():
         ql = q.strip().lower()
         flt["$or"] = [
-            {"username_lower": {"$regex": ql}},
-            {"email": {"$regex": ql}},
+            {"username_lower": {"$regex": re.escape(ql)}},
+            {"email": {"$regex": re.escape(ql)}},
             {"referral_code": ql.upper()},
         ]
 
     total_users = await db.users.count_documents(flt)
     # We compute net_profit per-user (deposited/withdrawn aggregated), so we have to
     # fetch the whole filtered set, enrich, then sort+paginate in memory.
-    users_list = await db.users.find(flt, {"password_hash": 0}).to_list(None)
+    db_sortable = {"coins": "coins", "total_wagered": "total_wagered", "wins": "wins", "losses": "losses",
+                   "created_at": "created_at"}
+    if sort in db_sortable and not high_winners_only:
+        users_list = await db.users.find(flt, {"password_hash": 0}).sort(
+            db_sortable[sort], -1 if order == "desc" else 1).skip(skip).limit(limit).to_list(limit)
+        skip = 0
+    else:
+        users_list = await db.users.find(flt, {"password_hash": 0}).sort("created_at", -1).limit(5000).to_list(5000)
     money_map = await _money_stats_bulk([str(u["_id"]) for u in users_list])
     rows = []
     for u in users_list:
@@ -5377,6 +5407,17 @@ async def admin_users_all(
     total_withdrawn = sum(r["withdrawn"] for r in rows)
     total_balances = sum(r["coins"] for r in rows)
     high_winner_count = sum(1 for r in rows if r["high_winner"])
+    if sort in db_sortable and not high_winners_only:
+        ids_all = [str(x["_id"]) async for x in db.users.find(flt, {"_id": 1})]
+        dep = await db.manual_payments.aggregate([{"$match": {"user_id": {"$in": ids_all}, "status": "approved"}},
+                                                  {"$group": {"_id": None, "t": {"$sum": "$amount"}}}]).to_list(1)
+        wd = await db.withdrawals.aggregate([{"$match": {"user_id": {"$in": ids_all}, "status": "approved"}},
+                                             {"$group": {"_id": None, "t": {"$sum": "$amount"}}}]).to_list(1)
+        bal = await db.users.aggregate([{"$match": flt}, {"$group": {"_id": None, "t": {"$sum": "$coins"}}}]).to_list(1)
+        total_deposited = int(dep[0]["t"]) if dep else 0
+        total_withdrawn = int(wd[0]["t"]) if wd else 0
+        total_balances = int(bal[0]["t"]) if bal else 0
+        rows = [None] * total_users
 
     return {
         "items": paginated,
@@ -6250,7 +6291,7 @@ async def on_startup():
     await db.casino_rounds.create_index([("user_id", 1), ("created_at", -1)])
     await db.usdt_incoming.create_index([("matched_payment_id", 1), ("created_at", -1)])
     await db.manual_payments.create_index([("channel_id", 1), ("status", 1), ("pay_micro", 1)])
-    await db.events.create_index("at", expireAfterSeconds=600)
+    await db.event_ring.create_index("seq")
     for fld in ("referred_by_user_id", "upline_l2_user_id", "upline_l3_user_id", "role"):
         await db.users.create_index(fld)
     await db.lottery_bets.create_index([("user_id", 1), ("settled", 1), ("created_at", -1)])
@@ -6271,6 +6312,7 @@ def _start_leader_tasks() -> list:
 
 async def _leader_supervisor():
     tasks: list = []
+    last_ok = datetime.now(timezone.utc)
     while True:
         now = datetime.now(timezone.utc)
         try:
@@ -6278,11 +6320,12 @@ async def _leader_supervisor():
                 {"_id": "scheduler", "$or": [{"owner": INSTANCE_ID}, {"expires_at": {"$lt": now}}]},
                 {"$set": {"owner": INSTANCE_ID, "expires_at": now + timedelta(seconds=30)}}, upsert=True)
             leader = True
+            last_ok = now
         except DuplicateKeyError:
             leader = False
         except Exception:
             logger.exception("Leader lock error")
-            leader = bool(tasks)
+            leader = bool(tasks) and (now - last_ok) < timedelta(seconds=20)
         if leader and not tasks:
             logger.info("Instance %s is now the scheduler leader", INSTANCE_ID[:8])
             tasks = _start_leader_tasks()
@@ -6295,12 +6338,19 @@ async def _leader_supervisor():
 
 
 async def _event_relay():
-    last = datetime.now(timezone.utc)
+    c = await db.counters.find_one({"_id": "event_seq"})
+    last = (c or {}).get("seq", 0)
+    seen: set = set()
     while True:
         try:
-            async for ev in db.events.find({"at": {"$gt": last}, "origin": {"$ne": INSTANCE_ID}}).sort("at", 1).limit(500):
-                last = max(last, ev["at"].replace(tzinfo=timezone.utc))
-                _deliver_local(ev["msg"])
+            async for ev in db.event_ring.find({"seq": {"$gt": last - 50}}).sort("seq", 1).limit(EVENT_RING_SLOTS):
+                if ev["seq"] in seen:
+                    continue
+                seen.add(ev["seq"])
+                last = max(last, ev["seq"])
+                if ev.get("origin") != INSTANCE_ID:
+                    _deliver_local(ev["msg"])
+            seen = {x for x in seen if x > last - 100}
         except Exception:
             logger.exception("Event relay error")
         await asyncio.sleep(1)

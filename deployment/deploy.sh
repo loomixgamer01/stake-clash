@@ -90,7 +90,7 @@ fi
 echo "▶ [2/8] Checking /app contents..."
 if [[ ! -d /app/backend || ! -d /app/frontend ]]; then
   echo "❌ /app/backend or /app/frontend not found."
-  echo "   Extract the tarball first:  mkdir -p /app && tar xzf /root/coinclash.tar.gz -C /app --strip-components=1"
+  echo "   Clone your GitHub repo first:  git clone https://github.com/YOU/YOUR-REPO.git /app"
   exit 1
 fi
 if [[ ! -f /app/backend/.env ]]; then
@@ -111,7 +111,7 @@ if [[ ! -d venv ]]; then
   python3 -m venv venv
 fi
 ./venv/bin/pip install --quiet --upgrade pip wheel
-./venv/bin/pip install --quiet -r requirements.txt
+./venv/bin/pip install --quiet -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 
 # ----------------------------------------------------------------------------
 # 4. Frontend build
