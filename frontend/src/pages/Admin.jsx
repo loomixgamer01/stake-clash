@@ -313,7 +313,6 @@ export default function Admin() {
 
       {section === "settings" && (
         <div className="space-y-6">
-          <EmailSettingsAdmin />
           <SupportConfigAdmin />
           <ReferralProgramAdmin />
         </div>
@@ -968,130 +967,6 @@ function FirstDepositBonusAdmin() {
   );
 }
 
-
-function EmailSettingsAdmin() {
-  const [cfg, setCfg] = useState(null);
-  const [pwd, setPwd] = useState("");
-  const [resendKey, setResendKey] = useState("");
-  const [test, setTest] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = async () => {
-    try { const r = await api.get("/admin/email-settings"); setCfg(r.data); }
-    catch (e) { toast.error(errorText(e)); }
-  };
-  useEffect(() => { load(); }, []);
-  const save = async () => {
-    if (!cfg) return;
-    setBusy(true);
-    try {
-      await api.put("/admin/email-settings", {
-        enabled: !!cfg.enabled,
-        provider: cfg.provider || "smtp",
-        smtp_host: cfg.smtp_host || "",
-        smtp_port: Number(cfg.smtp_port) || 587,
-        smtp_user: cfg.smtp_user || "",
-        smtp_pass: pwd, // empty means keep existing
-        use_tls: cfg.use_tls !== false,
-        resend_api_key: resendKey, // empty means keep existing
-        from_addr: cfg.from_addr,
-        from_name: cfg.from_name || "Loomix",
-      });
-      toast.success("Email settings saved");
-      setPwd(""); setResendKey(""); load();
-    } catch (e) { toast.error(errorText(e)); }
-    finally { setBusy(false); }
-  };
-  const sendTest = async () => {
-    if (!test.trim()) return toast.error("Enter a recipient");
-    try { await api.post("/admin/email-test", { to: test.trim() }); toast.success("Test email sent"); }
-    catch (e) { toast.error(errorText(e)); }
-  };
-  if (!cfg) return null;
-  const provider = cfg.provider || "smtp";
-  return (
-    <div className="card-surface rounded-xl p-6 mt-8" data-testid="admin-email-settings">
-      <div className="flex items-center gap-2 mb-4">
-        <Mail className="w-4 h-4 text-yellow-400" />
-        <h2 className="font-heading font-bold text-lg">Email notifications</h2>
-        <span className="ml-auto text-xs">
-          {cfg.enabled
-            ? <span className="text-emerald-300">enabled · {provider}</span>
-            : <span className="text-slate-400">disabled</span>}
-        </span>
-      </div>
-      <p className="text-xs text-slate-400 mb-4">
-        Used for: forgot-password OTP, recharge approved, withdrawal paid, VIP tier upgrade. Choose Resend (HTTP API, recommended) or any SMTP provider.
-      </p>
-
-      {/* Provider toggle */}
-      <div className="flex gap-2 mb-5">
-        {[{id:"resend",label:"Resend (HTTP)"},{id:"smtp",label:"SMTP"}].map(p => (
-          <button key={p.id} type="button" onClick={() => setCfg({ ...cfg, provider: p.id })}
-                  data-testid={`email-provider-${p.id}`}
-                  className={`px-4 py-2 rounded-md text-sm border transition-colors ${provider === p.id ? "btn-gold border-transparent" : "border-white/10 text-slate-300 hover:bg-white/5"}`}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      {provider === "resend" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="sm:col-span-2">
-            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">
-              Resend API key {cfg.resend_api_key_set && <span className="text-emerald-400 normal-case">· stored</span>}
-            </label>
-            <input type="password" value={resendKey} onChange={(e) => setResendKey(e.target.value)}
-                   placeholder={cfg.resend_api_key_set ? "•••••••• (leave blank to keep)" : "re_..."}
-                   data-testid="email-resend-key"
-                   className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500 font-mono text-sm" />
-            <div className="text-[10px] text-slate-500 mt-1">
-              Get a free key at <span className="text-yellow-300">resend.com → API Keys</span>. Free tier: 3,000 emails/month, 100/day.
-            </div>
-          </div>
-          <Field label="From address" value={cfg.from_addr} onChange={(v) => setCfg({ ...cfg, from_addr: v })} testid="email-from" />
-          <Field label="From name" value={cfg.from_name} onChange={(v) => setCfg({ ...cfg, from_name: v })} testid="email-from-name" />
-          <div className="sm:col-span-2 text-[11px] text-slate-400 bg-black/30 border border-yellow-500/20 rounded-lg p-3">
-            <b className="text-yellow-300">From address tip:</b> Use <code className="text-yellow-200">onboarding@resend.dev</code> for instant testing (delivers only to your verified email). For production, verify your domain at <span className="text-yellow-300">resend.com → Domains</span> and use e.g. <code className="text-yellow-200">no-reply@yourdomain.com</code>.
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="SMTP host" value={cfg.smtp_host} onChange={(v) => setCfg({ ...cfg, smtp_host: v })} testid="email-host" />
-          <Field label="SMTP port" type="number" value={cfg.smtp_port} onChange={(v) => setCfg({ ...cfg, smtp_port: v })} testid="email-port" />
-          <Field label="SMTP user" value={cfg.smtp_user} onChange={(v) => setCfg({ ...cfg, smtp_user: v })} testid="email-user" />
-          <div>
-            <label className="text-xs uppercase tracking-[0.18em] text-slate-400 font-bold">
-              SMTP password {cfg.smtp_pass_set && <span className="text-emerald-400 normal-case">· stored</span>}
-            </label>
-            <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)}
-                   placeholder={cfg.smtp_pass_set ? "•••••••• (leave blank to keep)" : ""}
-                   data-testid="email-pass"
-                   className="mt-2 w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 outline-none focus:border-yellow-500" />
-          </div>
-          <Field label="From address" value={cfg.from_addr} onChange={(v) => setCfg({ ...cfg, from_addr: v })} testid="email-from" />
-          <Field label="From name" value={cfg.from_name} onChange={(v) => setCfg({ ...cfg, from_name: v })} testid="email-from-name" />
-          <label className="inline-flex items-center gap-2 text-sm cursor-pointer mt-2">
-            <input type="checkbox" checked={cfg.use_tls !== false} onChange={(e) => setCfg({ ...cfg, use_tls: e.target.checked })} data-testid="email-tls" className="w-4 h-4" />
-            <span>STARTTLS (port 587)</span>
-          </label>
-        </div>
-      )}
-
-      <label className="inline-flex items-center gap-2 text-sm cursor-pointer mt-4">
-        <input type="checkbox" checked={!!cfg.enabled} onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })} data-testid="email-enabled" className="w-4 h-4" />
-        <span>Enabled (turn on after saving credentials)</span>
-      </label>
-
-      <div className="flex flex-wrap items-center gap-2 mt-5">
-        <button onClick={save} disabled={busy} data-testid="email-save" className="btn-gold px-6 py-2 rounded-md text-sm">{busy ? "Saving…" : "Save settings"}</button>
-        <input type="email" value={test} onChange={(e) => setTest(e.target.value)} placeholder="test@email.com"
-               data-testid="email-test-input"
-               className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-yellow-500" />
-        <button onClick={sendTest} data-testid="email-test-btn" className="px-4 py-2 rounded-md border border-white/10 text-sm text-slate-300 hover:bg-white/5">Send test</button>
-      </div>
-    </div>
-  );
-}
 
 function ManagerCommissionAdmin() {
   const [cfg, setCfg] = useState(null);

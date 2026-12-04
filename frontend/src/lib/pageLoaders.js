@@ -28,7 +28,6 @@ export const pageLoaders = {
   Bonuses: () => import("@/pages/Bonuses"),
   Privacy: () => import("@/pages/Privacy"),
   HowToPlay: () => import("@/pages/HowToPlay"),
-  ForgotPassword: () => import("@/pages/ForgotPassword"),
   Help: () => import("@/pages/Help"),
   Manager: () => import("@/pages/Manager"),
 };

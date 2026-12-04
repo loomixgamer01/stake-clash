@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Loader2, Sparkles, UserRound, RotateCcw } from "lucide-react";
+import { Send, Loader2, Sparkles, UserRound, RotateCcw, ReceiptText } from "lucide-react";
 import api from "@/lib/api";
 import { streamAI } from "@/lib/aiStream";
 
@@ -23,13 +23,23 @@ export const SupportChat = ({ human }) => {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  const [orders, setOrders] = useState(null);
 
   useEffect(() => {
     api.get("/ai/support/history").then((r) => { setSessionId(r.data.session_id); setMsgs(r.data.messages); }).catch(() => {});
   }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [msgs]);
 
-  const send = async (text) => {
+  const toggleOrders = async () => {
+    if (orders) return setOrders(null);
+    try { setOrders((await api.get("/ai/support/orders")).data.orders); } catch { setOrders([]); }
+  };
+  const pickOrder = (o) => {
+    setOrders(null);
+    send(`Check my ${o.type} ${o.code}`, { order_type: o.type, order_id: o.id });
+  };
+
+  const send = async (text, order) => {
     const q = (text ?? input).trim();
     if (!q || busy) return;
     setInput("");
@@ -37,7 +47,7 @@ export const SupportChat = ({ human }) => {
     setMsgs((m) => [...m, { role: "user", text: q }, { role: "assistant", text: "" }]);
     const patchLast = (fn) => setMsgs((m) => { const c = [...m]; c[c.length - 1] = { ...c[c.length - 1], ...fn(c[c.length - 1]) }; return c; });
     try {
-      await streamAI("/ai/support/chat", { message: q, session_id: sessionId }, (ev) => {
+      await streamAI("/ai/support/chat", { message: q, session_id: sessionId, ...order }, (ev) => {
         if (ev.type === "session") setSessionId(ev.session_id);
         else if (ev.type === "delta") patchLast((l) => ({ text: l.text + ev.text }));
         else if (ev.type === "error") patchLast(() => ({ text: ev.message, error: true }));
@@ -70,6 +80,25 @@ export const SupportChat = ({ human }) => {
         {msgs.map((m, i) => <Bubble key={i} role={m.role} text={m.text} testid={`ai-msg-${i}`} />)}
         <div ref={endRef} />
       </div>
+      {orders && (
+        <div className="mt-2 max-h-40 overflow-y-auto space-y-1" data-testid="ai-orders-list">
+          {orders.length === 0 && <div className="text-[11px] text-zinc-500 text-center py-2">No recharges or withdrawals yet.</div>}
+          {orders.map((o) => (
+            <button key={o.id} type="button" disabled={busy} onClick={() => pickOrder(o)} data-testid={`ai-order-${o.id}`}
+                    className="w-full flex items-center justify-between gap-2 text-left text-[11px] px-2.5 py-2 rounded-lg border border-white/10 hover:border-[#F5C518]/50 transition-colors">
+              <span className="min-w-0">
+                <span className="block text-zinc-200 capitalize">{o.type} · {o.currency === "usdt" ? `${o.amount} USDT` : `₹${Number(o.amount).toLocaleString("en-IN")}`}</span>
+                <span className="block text-zinc-500 font-mono truncate">{o.code}</span>
+              </span>
+              <span className="text-[#F5C518] capitalize shrink-0">{o.status}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" onClick={toggleOrders} data-testid="ai-my-orders"
+              className="mt-2 flex items-center justify-center gap-2 text-xs py-2 rounded-lg border border-[#F5C518]/30 text-[#F5C518] hover:bg-[#F5C518]/5 transition-colors">
+        <ReceiptText className="w-3.5 h-3.5" /> {orders ? "Hide my orders" : "Check a recharge or withdrawal"}
+      </button>
       {human && (
         <a href={human} target="_blank" rel="noopener noreferrer" data-testid="ai-talk-to-person"
            className="mt-2 flex items-center justify-center gap-2 text-xs py-2 rounded-lg border border-white/10 text-zinc-300 hover:bg-white/5 transition-colors">

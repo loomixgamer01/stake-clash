@@ -45,7 +45,6 @@ const Fairness = lazy(pageLoaders.Fairness);
 const Bonuses = lazy(pageLoaders.Bonuses);
 const Privacy = lazy(pageLoaders.Privacy);
 const HowToPlay = lazy(pageLoaders.HowToPlay);
-const ForgotPassword = lazy(pageLoaders.ForgotPassword);
 const Help = lazy(pageLoaders.Help);
 const Manager = lazy(pageLoaders.Manager);
 
@@ -89,7 +88,6 @@ export default function App() {
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/games" element={<Protected><GamesHub /></Protected>} />
               <Route path="/casino" element={<Protected><CasinoLobby /></Protected>} />
               <Route path="/games/color" element={<Protected><ColorLottery /></Protected>} />

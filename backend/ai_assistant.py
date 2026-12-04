@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import uuid
+from bson import ObjectId
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
@@ -24,6 +25,8 @@ Facts you can rely on:
 - Referral: players earn a share of their invitees' turnover (level 1 0.7%, level 2 0.5%, level 3 0.3%).
 - Games use fair random outcomes with published odds on the Fairness page. Never promise wins, strategies or predictions.
 Rules: never invent policies, amounts or timelines beyond these facts. Never ask for passwords, OTPs or private keys.
+If the player forgot their password, tell them only the support team can reset it (tap "Talk to a person"); once signed in they can set a new one in Account > Security.
+When a "Selected order" block is given below, the player tapped that order. Explain ITS real status in plain words using only the fields shown, and give the next step: awaiting = payment not seen yet, send the exact amount before it expires; pending = received and under review; approved = done, say what was credited or paid; rejected = say the review note if present; expired = create a new order. Never say money was credited or paid unless the status is approved.
 If the issue needs account action (missing deposit after 30 minutes, withdrawal problem, account lock, complaint), tell them to tap "Talk to a person" and include their UID and txid/UTR.
 If the player seems distressed about losses, respond kindly, suggest taking a break, and point to the human support button.
 Player context (private, use only to answer their questions): {ctx}"""
@@ -50,6 +53,8 @@ KIND_GUIDE = {
 class SupportChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
     session_id: Optional[str] = None
+    order_type: Optional[Literal["recharge", "withdrawal"]] = None
+    order_id: Optional[str] = Field(default=None, max_length=40)
 
 
 class AdminAskIn(BaseModel):
@@ -136,6 +141,40 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
             "turnover_done": user.get("wager_progress", 0), "turnover_required": user.get("withdraw_unlock_required", 0),
             "recent_deposits": deps, "recent_withdrawals": wds}, default=str)
 
+    _ORDER_COLS = {"recharge": "manual_payments", "withdrawal": "withdrawals"}
+
+    def _order_view(kind: str, d: dict) -> dict:
+        oid = str(d["_id"])
+        code = d.get("utr") if kind == "recharge" and str(d.get("utr") or "").startswith("ORD-") else f"{'RC' if kind == 'recharge' else 'WD'}-{oid[-8:].upper()}"
+        return {"type": kind, "id": oid, "code": code, "amount": d.get("amount"),
+                "currency": d.get("currency", "inr"), "status": d.get("status"), "at": d.get("created_at")}
+
+    async def _recent_orders(uid: str) -> list:
+        out = []
+        for kind, col in _ORDER_COLS.items():
+            out += [_order_view(kind, d) async for d in db[col].find({"user_id": uid}).sort("created_at", -1).limit(5)]
+        out.sort(key=lambda o: o["at"] or datetime.min, reverse=True)
+        return out[:8]
+
+    @r.get("/ai/support/orders")
+    async def ai_support_orders(user=Depends(get_current_user)):
+        return {"orders": await _recent_orders(str(user["_id"]))}
+
+    async def _order_ctx(kind: str, order_id: str, uid: str):
+        try:
+            d = await db[_ORDER_COLS[kind]].find_one({"_id": ObjectId(order_id), "user_id": uid})
+        except Exception:  # noqa: BLE001
+            d = None
+        if not d:
+            raise HTTPException(status_code=404, detail="Order not found")
+        v = _order_view(kind, d)
+        extra = {k: d.get(k) for k in ("channel_name", "network", "expires_at", "reviewed_at", "review_note",
+                                         "credited_coins", "crypto_bonus_credited", "first_deposit_bonus_credited", "paid_utr")
+                 if d.get(k) not in (None, "")}
+        if isinstance(d.get("onchain"), dict) and d["onchain"].get("tx_hash"):
+            extra["tx_hash"] = d["onchain"]["tx_hash"]
+        return v, json.dumps({**v, **extra, "now": datetime.now(timezone.utc)}, default=str)
+
     @r.get("/ai/support/config")
     async def ai_support_config():
         cfg = await get_support_config()
@@ -150,6 +189,9 @@ def build_ai_router(db, get_current_user, get_admin_user, get_support_config, fa
     async def ai_support_chat(payload: SupportChatIn, user=Depends(get_current_user)):
         session = await _load_session(payload.session_id, str(user["_id"]), "support")
         system = SUPPORT_PROMPT.format(ctx=await _player_ctx(user), **facts)
+        if payload.order_type and payload.order_id:
+            _, octx = await _order_ctx(payload.order_type, payload.order_id, str(user["_id"]))
+            system += "\nSelected order (live data, read just now): " + octx
         return _stream(session, system, payload.message.strip())
 
     @r.get("/ai/support/history")

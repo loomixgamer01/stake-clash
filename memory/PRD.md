@@ -708,3 +708,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - "//" removed from headings. Tested: iteration_33 (backend 12/12, frontend 100%).
 - NOT yet verified on the VPS: admin login fix + this update (user must Save to GitHub → `cd /app && git pull && bash deployment/update.sh`).
 - Backlog: Terms/Privacy emails still @coinclash.io; "Agent salary" card in BonusesShowcase shows an estimate with no real payout behind it (review); Cloudflare orange cloud + Full(strict).
+
+## Dec 2026 — Email system removed + AI order help
+- Removed: all outgoing emails (SMTP/Resend, reset OTP, recharge/withdrawal/VIP mails), forgot-password page + endpoints, admin "Email notifications" section. Email is still the login ID at signup/login.
+- Login session lasts 365 days (until logout). Login + Security pages warn that only support can reset a forgotten password (admin → player → reset password, already existed).
+- Change password inside account: new password + confirm only (no current password) — user's explicit choice.
+- AI support: "Check a recharge or withdrawal" button lists the player's own recent orders (GET /api/ai/support/orders); tapping one sends order_type/order_id to /api/ai/support/chat and the live order record is injected into the prompt. Other players' orders → 404.
+- Self-tested (curl + screenshot). AI reply wording verified with a direct model call; in-app AI reply NOT verified in preview because the saved ANTHROPIC_API_KEY is rejected ("invalid x-api-key").

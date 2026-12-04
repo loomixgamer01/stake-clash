@@ -10,7 +10,6 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const BTN = "h-10 px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50";
 
 export default function ManagersAdmin() {
-  const base = useInviteBase();
   const [viewing, setViewing] = useState(null);
   return (
     <div className="space-y-6" data-testid="admin-managers">
@@ -30,6 +29,7 @@ export default function ManagersAdmin() {
 }
 
 function InvitePanel() {
+  const base = useInviteBase();
   const [pct, setPct] = useState(10);
   const [note, setNote] = useState("");
   const [items, setItems] = useState([]);

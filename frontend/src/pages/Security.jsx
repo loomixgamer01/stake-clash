@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 export default function Security() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ current_password: "", new_password: "", confirm: "" });
+  const [form, setForm] = useState({ new_password: "", confirm: "" });
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
@@ -16,10 +16,7 @@ export default function Security() {
     }
     setBusy(true);
     try {
-      await api.post("/account/change-password", {
-        current_password: form.current_password,
-        new_password: form.new_password,
-      });
+      await api.post("/account/change-password", { new_password: form.new_password });
       toast.success("Password updated");
       navigate("/account");
     } catch (e) { toast.error(errorText(e)); }
@@ -38,12 +35,9 @@ export default function Security() {
         </h1>
       </div>
       <form onSubmit={submit} className="card-surface rounded-xl p-5 space-y-4">
-        <div>
-          <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1.5 block">Current password</label>
-          <input type="password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })}
-                 required minLength={4} data-testid="sec-current"
-                 className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2.5 text-sm outline-none focus:border-yellow-500" />
-        </div>
+        <p className="text-xs text-slate-400 leading-relaxed" data-testid="sec-warning">
+          Save your new password somewhere safe. If you forget it after logging out, only the support team can reset it.
+        </p>
         <div>
           <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1.5 block">New password</label>
           <input type="password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })}

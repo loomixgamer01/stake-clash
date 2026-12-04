@@ -261,7 +261,7 @@ def create_access_token(user_id: str, email: str) -> str:
     payload = {
         "sub": user_id,
         "email": email,
-        "exp": datetime.now(timezone.utc) + timedelta(days=7),
+        "exp": datetime.now(timezone.utc) + timedelta(days=365),
         "type": "access",
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
@@ -274,7 +274,7 @@ def set_auth_cookie(response: Response, token: str) -> None:
         httponly=True,
         secure=True,
         samesite="none",
-        max_age=60 * 60 * 24 * 7,
+        max_age=60 * 60 * 24 * 365,
         path="/",
     )
 
@@ -448,16 +448,6 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class PasswordResetRequestIn(BaseModel):
-    email: EmailStr
-
-
-class PasswordResetVerifyIn(BaseModel):
-    email: EmailStr
-    otp: str = Field(min_length=4, max_length=10, pattern=r"^\d+$")
-    new_password: str = Field(min_length=8, max_length=128)
-
-
 class CreateBetIn(BaseModel):
     game: Literal["coinflip", "numberguess"]
     stake: int = Field(gt=0, le=1000000)
@@ -491,27 +481,6 @@ class LotteryBetIn(BaseModel):
 
 class StripeKeyIn(BaseModel):
     stripe_api_key: str = Field(min_length=8, max_length=400)
-
-
-# Email settings — supports two providers: SMTP and Resend (HTTP API)
-class EmailSettingsIn(BaseModel):
-    enabled: bool = True
-    provider: Literal["smtp", "resend"] = "smtp"
-    # SMTP fields (used when provider == "smtp")
-    smtp_host: str = Field(default="", max_length=200)
-    smtp_port: int = Field(default=587, ge=1, le=65535)
-    smtp_user: str = Field(default="", max_length=200)
-    smtp_pass: str = Field(default="", max_length=300)
-    use_tls: bool = True
-    # Resend fields (used when provider == "resend")
-    resend_api_key: str = Field(default="", max_length=200)
-    # Shared
-    from_addr: str = Field(min_length=3, max_length=200)
-    from_name: str = Field(default="Loomix", max_length=80)
-
-
-class EmailTestIn(BaseModel):
-    to: str = Field(min_length=3, max_length=200)
 
 
 # Admin per-user updates
@@ -785,83 +754,6 @@ async def login(payload: LoginIn, request: Request, response: Response):
     token = create_access_token(str(user["_id"]), email)
     set_auth_cookie(response, token)
     return {"user": public_user(user), "token": token}
-
-
-# ---------------------------------------------------------------------------
-# Password reset via email OTP
-# ---------------------------------------------------------------------------
-PWD_RESET_OTP_LIFETIME = int(os.environ.get("PWD_RESET_OTP_LIFETIME_MINUTES", "10"))
-PWD_RESET_MAX_PER_HOUR = int(os.environ.get("PWD_RESET_MAX_PER_HOUR", "5"))
-
-
-@api.post("/auth/forgot-password/request")
-async def forgot_password_request(payload: PasswordResetRequestIn, request: Request):
-    """Generate a 6-digit OTP and email it to the user. We DO NOT reveal whether
-    the email exists — return ok=true regardless to prevent account enumeration."""
-    email = payload.email.lower().strip()
-    ip = _client_ip(request)
-    now = datetime.now(timezone.utc)
-    # IP-based throttle counts EVERY request (existent or not) to prevent
-    # email-enumeration via rate-limit bypass.
-    since = now - timedelta(hours=1)
-    recent = await db.password_reset_ip_log.count_documents({"ip": ip, "created_at": {"$gte": since}})
-    if recent >= PWD_RESET_MAX_PER_HOUR:
-        raise HTTPException(status_code=429, detail="Too many password-reset attempts from this network. Try later.")
-    await db.password_reset_ip_log.insert_one({"ip": ip, "created_at": now, "email_attempted": email})
-    user = await db.users.find_one({"email": email})
-    if user:
-        otp = f"{secrets.randbelow(1000000):06d}"
-        otp_hash = hash_password(otp)
-        await db.password_resets.insert_one({
-            "user_id": str(user["_id"]),
-            "email": email,
-            "otp_hash": otp_hash,
-            "ip": ip,
-            "consumed": False,
-            "attempts": 0,
-            "expires_at": now + timedelta(minutes=PWD_RESET_OTP_LIFETIME),
-            "created_at": now,
-        })
-        asyncio.create_task(send_email(
-            email, "Your Loomix password reset code",
-            f"Your password reset code is {otp}. It expires in {PWD_RESET_OTP_LIFETIME} minutes. "
-            f"If you did not request this, ignore this email.",
-            _email_html(
-                "Reset your password",
-                f"Hi @{user.get('username')}, use the code below to reset your Loomix password.<br/><br/>"
-                f"<div style='font-size:32px;font-weight:900;letter-spacing:8px;color:#facc15;padding:16px 0;'>{otp}</div>"
-                f"This code expires in <b>{PWD_RESET_OTP_LIFETIME} minutes</b>. If you didn't request this, ignore this email.",
-            ),
-        ))
-        logger.info("password reset OTP sent to %s (ip=%s)", email, ip)
-    # Always return ok=true
-    return {"ok": True, "message": "If that email is registered, a 6-digit code has been sent."}
-
-
-@api.post("/auth/forgot-password/verify")
-async def forgot_password_verify(payload: PasswordResetVerifyIn, request: Request):
-    email = payload.email.lower().strip()
-    now = datetime.now(timezone.utc)
-    rec = await db.password_resets.find_one(
-        {"email": email, "consumed": False, "expires_at": {"$gt": now}},
-        sort=[("created_at", -1)],
-    )
-    if not rec:
-        raise HTTPException(status_code=400, detail="Code is invalid or expired. Request a new one.")
-    if rec.get("attempts", 0) >= 5:
-        raise HTTPException(status_code=429, detail="Too many incorrect attempts. Request a new code.")
-    if not verify_password(payload.otp, rec["otp_hash"]):
-        await db.password_resets.update_one({"_id": rec["_id"]}, {"$inc": {"attempts": 1}})
-        raise HTTPException(status_code=400, detail="Code is invalid or expired.")
-    user = await db.users.find_one({"email": email})
-    if not user:
-        raise HTTPException(status_code=400, detail="Code is invalid or expired.")
-    new_hash = hash_password(payload.new_password)
-    await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_hash}})
-    await db.password_resets.update_one({"_id": rec["_id"]}, {"$set": {"consumed": True, "used_at": now}})
-    # Clear any login throttle for this IP after a successful reset
-    await db.login_attempts.delete_one({"_id": _client_ip(request)})
-    return {"ok": True, "message": "Password updated. Please log in with your new password."}
 
 
 @api.post("/auth/logout")
@@ -4005,19 +3897,6 @@ async def _credit_recharge_approval(reviewer: dict, payment_id: str, note: str |
         f"Your ₹{p['amount']} recharge was approved!" + (f" Plus ₹{bonus_credited} first-deposit bonus 🎁" if bonus_credited else ""),
         {"amount": p["amount"], "channel": p.get("channel_name"), "utr": p.get("utr"), "bonus": bonus_credited},
     )
-    if deposited_user and deposited_user.get("email"):
-        asyncio.create_task(send_email(
-            deposited_user["email"],
-            "Your recharge is in 💰",
-            f"₹{p['amount']} has been credited to your Loomix balance." + (f" Plus ₹{bonus_credited} first-deposit bonus." if bonus_credited else ""),
-            _email_html(
-                "Recharge approved 💰",
-                f"Hey @{deposited_user.get('username')}, your <b>₹{p['amount']:,}</b> recharge has been credited to your balance." +
-                (f"<br/><br/>🎁 <b>+₹{bonus_credited} first-deposit bonus</b> has also been added on top!" if bonus_credited else ""),
-                "Play now",
-                "/games",
-            ),
-        ))
     if deposited_user:
         try:
             await _award_qualified_referral(deposited_user, int(p["amount"]))
@@ -4270,14 +4149,11 @@ async def delete_bank_account(acc_id: str, user=Depends(get_current_user)):
 # Profile changes
 # ---------------------------------------------------------------------------
 class ChangePasswordIn(BaseModel):
-    current_password: str = Field(min_length=4, max_length=200)
     new_password: str = Field(min_length=6, max_length=200)
 
 
 @api.post("/account/change-password")
 async def change_password(payload: ChangePasswordIn, user=Depends(get_current_user)):
-    if not verify_password(payload.current_password, user["password_hash"]):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
     new_hash = hash_password(payload.new_password)
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_hash}})
     return {"ok": True}
@@ -4461,22 +4337,6 @@ async def admin_approve_withdrawal(withdrawal_id: str, payload: WithdrawalDecisi
         f"Your ₹{w['amount']} withdrawal was paid! UTR: {(payload.paid_utr if payload else '—')}",
         {"amount": w["amount"], "upi_id": w["upi_id"]},
     )
-    # Email
-    try:
-        target_user = await db.users.find_one({"_id": ObjectId(w["user_id"])})
-        if target_user and target_user.get("email"):
-            utr = (payload.paid_utr if payload else None) or "—"
-            asyncio.create_task(send_email(
-                target_user["email"],
-                "Your withdrawal was paid 💸",
-                f"Your ₹{w['amount']} withdrawal to {w['upi_id']} has been paid. UTR: {utr}",
-                _email_html(
-                    "Withdrawal paid 💸",
-                    f"Hey @{target_user.get('username')}, your <b>₹{w['amount']:,}</b> withdrawal to <code style=\"background:#1f1f29;padding:2px 6px;border-radius:4px;\">{w['upi_id']}</code> has been paid.<br/><br/>UTR: <b>{utr}</b>",
-                ),
-            ))
-    except Exception:
-        logger.exception("withdrawal email failed")
     await _audit_log(admin, "withdrawal_approve", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]},
                      ip=(request.client.host if request and request.client else None))
     return {"ok": True}
@@ -5001,166 +4861,6 @@ async def _record_wager(user_id: str, amount: int, *, game: Optional[str] = None
             "reward": reward,
             "perks": new_tier["perks"],
         })
-        if before.get("email"):
-            asyncio.create_task(send_email(
-                before["email"],
-                f"Welcome to {new_tier['name']} VIP",
-                f"Congrats {before.get('username')} — you just hit {new_tier['name']} tier with ₹{new_daily:,} wagered today. New perks are now active." + (f" Bonus reward of ₹{reward} credited." if reward else ""),
-                _email_html(
-                    f"You're {new_tier['name']} VIP 👑",
-                    f"Hey @{before.get('username')}, congrats on hitting <b>{new_tier['name']}</b> tier with ₹{new_daily:,} wagered today.<br/><br/>"
-                    + (f"<b>Reward credited: ₹{reward}</b><br/><br/>" if reward else "")
-                    + f"<b>Your new perks:</b><br/>"
-                    f"• VIP badge: <b>{new_tier['name']}</b><br/>"
-                    f"• Withdraw priority: <b>{'Yes' if new_tier['perks']['withdraw_priority'] else 'Standard'}</b><br/>"
-                    f"Keep playing to climb higher!",
-                ),
-            ))
-
-
-# ---------------------------------------------------------------------------
-# Email notifications (SMTP + Resend)
-# ---------------------------------------------------------------------------
-import aiosmtplib
-import resend as _resend
-from email.message import EmailMessage
-
-
-async def get_email_settings() -> dict | None:
-    doc = await db.settings.find_one({"_id": "email"})
-    if not doc or not doc.get("value"):
-        return None
-    return doc["value"]
-
-
-async def set_email_settings(v: dict) -> None:
-    await db.settings.update_one({"_id": "email"}, {"$set": {"value": v}}, upsert=True)
-
-
-async def _send_via_resend(cfg: dict, to: str, subject: str, body_text: str, body_html: str | None) -> bool:
-    api_key = (cfg.get("resend_api_key") or "").strip()
-    if not api_key:
-        logger.warning("resend: api_key not configured")
-        return False
-    _resend.api_key = api_key
-    params: dict = {
-        "from": f"{cfg.get('from_name', 'Loomix')} <{cfg['from_addr']}>",
-        "to": [to],
-        "subject": subject,
-        "text": body_text,
-    }
-    if body_html:
-        params["html"] = body_html
-    try:
-        # Resend SDK is sync — run in thread to keep event loop free
-        res = await asyncio.to_thread(_resend.Emails.send, params)
-        logger.info("resend email sent to=%s id=%s", to, (res or {}).get("id"))
-        return True
-    except Exception:
-        logger.exception("Resend send failed to %s", to)
-        return False
-
-
-async def _send_via_smtp(cfg: dict, to: str, subject: str, body_text: str, body_html: str | None) -> bool:
-    msg = EmailMessage()
-    msg["From"] = f"{cfg.get('from_name', 'Loomix')} <{cfg['from_addr']}>"
-    msg["To"] = to
-    msg["Subject"] = subject
-    msg.set_content(body_text)
-    if body_html:
-        msg.add_alternative(body_html, subtype="html")
-    try:
-        await aiosmtplib.send(
-            msg,
-            hostname=cfg["smtp_host"],
-            port=int(cfg.get("smtp_port", 587)),
-            username=cfg["smtp_user"],
-            password=cfg["smtp_pass"],
-            start_tls=bool(cfg.get("use_tls", True)),
-            timeout=20,
-        )
-        return True
-    except Exception:
-        logger.exception("SMTP send failed to %s", to)
-        return False
-
-
-async def send_email(to: str, subject: str, body_text: str, body_html: str | None = None) -> bool:
-    cfg = await get_email_settings()
-    if not cfg or not cfg.get("enabled"):
-        return False
-    provider = (cfg.get("provider") or "smtp").lower()
-    if provider == "resend":
-        return await _send_via_resend(cfg, to, subject, body_text, body_html)
-    return await _send_via_smtp(cfg, to, subject, body_text, body_html)
-
-
-def _email_html(title: str, body: str, cta_text: str | None = None, cta_url: str | None = None) -> str:
-    cta_html = ""
-    if cta_text and cta_url:
-        cta_html = f'<p style="margin:24px 0;"><a href="{cta_url}" style="background:#eab308;color:#0a0a0f;padding:12px 22px;border-radius:10px;font-weight:700;text-decoration:none;">{cta_text}</a></p>'
-    return f"""<!doctype html><html><body style="background:#0a0a0f;font-family:Roboto,Arial,sans-serif;color:#f1f5f9;padding:24px;margin:0;">
-  <div style="max-width:560px;margin:auto;background:#0e0e13;border-radius:18px;padding:28px;border:1px solid rgba(255,255,255,0.08);">
-    <div style="font-size:11px;letter-spacing:4px;color:#facc15;text-transform:uppercase;font-weight:700;">Loomix</div>
-    <h1 style="font-size:22px;margin:8px 0 16px;color:#facc15;">{title}</h1>
-    <div style="font-size:14px;line-height:1.6;color:#e2e8f0;">{body}</div>
-    {cta_html}
-    <p style="margin-top:32px;font-size:11px;color:#64748b;">Loomix · Provably fair gaming arena · Play responsibly.</p>
-  </div></body></html>"""
-
-
-@api.get("/admin/email-settings")
-async def admin_get_email_settings(admin=Depends(get_admin_user)):
-    cfg = await get_email_settings()
-    if not cfg:
-        return {
-            "enabled": False, "provider": "smtp",
-            "smtp_host": "", "smtp_port": 587, "smtp_user": "",
-            "smtp_pass_set": False, "use_tls": True,
-            "resend_api_key_set": False,
-            "from_addr": "", "from_name": "Loomix",
-        }
-    return {
-        **cfg,
-        "smtp_pass_set": bool(cfg.get("smtp_pass")),
-        "smtp_pass": "",
-        "resend_api_key_set": bool(cfg.get("resend_api_key")),
-        "resend_api_key": "",
-    }
-
-
-@api.put("/admin/email-settings")
-async def admin_set_email_settings(payload: EmailSettingsIn, admin=Depends(get_admin_user)):
-    # Preserve existing secrets if user submits blank (so they don't get wiped on partial saves)
-    current = await get_email_settings() or {}
-    provider = (payload.provider or "smtp").lower()
-    new_pass = payload.smtp_pass.strip() or current.get("smtp_pass", "")
-    new_key = payload.resend_api_key.strip() or current.get("resend_api_key", "")
-    if provider == "smtp":
-        if not payload.smtp_host.strip():
-            raise HTTPException(status_code=400, detail="SMTP host required")
-        if not payload.smtp_user.strip():
-            raise HTTPException(status_code=400, detail="SMTP user required")
-        if not new_pass:
-            raise HTTPException(status_code=400, detail="SMTP password required")
-    else:  # resend
-        if not new_key:
-            raise HTTPException(status_code=400, detail="Resend API key required")
-    cfg = payload.model_dump()
-    cfg["smtp_pass"] = new_pass
-    cfg["resend_api_key"] = new_key
-    await set_email_settings(cfg)
-    return {"ok": True}
-
-
-@api.post("/admin/email-test")
-async def admin_email_test(payload: EmailTestIn, admin=Depends(get_admin_user)):
-    ok = await send_email(payload.to, "Loomix test email",
-                          "If you received this, your email provider is configured correctly.",
-                          _email_html("Email works", "If you received this, your email provider is configured correctly."))
-    if not ok:
-        raise HTTPException(status_code=400, detail="Send failed — check provider settings and server logs")
-    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
@@ -5856,21 +5556,6 @@ async def manager_approve_withdrawal(withdrawal_id: str, payload: WithdrawalDeci
         f"Your ₹{w['amount']} withdrawal was paid! UTR: {(payload.paid_utr if payload else '—')}",
         {"amount": w["amount"], "upi_id": w["upi_id"]},
     )
-    try:
-        target_user = await db.users.find_one({"_id": ObjectId(w["user_id"])})
-        if target_user and target_user.get("email"):
-            utr = (payload.paid_utr if payload else None) or "—"
-            asyncio.create_task(send_email(
-                target_user["email"],
-                "Your withdrawal was paid 💸",
-                f"Your ₹{w['amount']} withdrawal to {w['upi_id']} has been paid. UTR: {utr}",
-                _email_html(
-                    "Withdrawal paid 💸",
-                    f"Hey @{target_user.get('username')}, your <b>₹{w['amount']:,}</b> withdrawal has been paid.<br/><br/>UTR: <b>{utr}</b>",
-                ),
-            ))
-    except Exception:
-        logger.exception("withdrawal email failed")
     ip = request.client.host if request and request.client else None
     await _audit_log(user, "withdrawal_approve", {"withdrawal_id": withdrawal_id, "amount": w["amount"], "user_id": w["user_id"]}, ip=ip)
     return {"ok": True}
