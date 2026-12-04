@@ -51,6 +51,7 @@ echo ""
 # ----------------------------------------------------------------------------
 echo "▶ [1/8] Installing system packages..."
 export DEBIAN_FRONTEND=noninteractive
+command -v mongod >/dev/null 2>&1 || rm -f /etc/apt/sources.list.d/mongodb-org-*.list
 apt-get update -qq
 apt-get install -y -qq \
   curl wget gnupg ca-certificates lsb-release ufw \
@@ -58,12 +59,12 @@ apt-get install -y -qq \
   python3 python3-venv python3-pip build-essential \
   software-properties-common
 
-# Python 3.11 (backend packages need 3.11+; Ubuntu 22.04 ships 3.10)
-if ! command -v python3.11 >/dev/null 2>&1; then
-  add-apt-repository -y ppa:deadsnakes/ppa
-  apt-get update -qq
-  apt-get install -y -qq python3.11 python3.11-venv python3.11-dev
+# Python 3.11 via uv (works on any Ubuntu version)
+if [[ ! -x /root/.local/bin/uv ]]; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
+UV=/root/.local/bin/uv
+$UV python install 3.11
 
 # Node.js 20.x LTS
 if ! command -v node >/dev/null 2>&1; then
@@ -76,15 +77,13 @@ if ! command -v yarn >/dev/null 2>&1; then
   npm install -g yarn
 fi
 
-# MongoDB 7.0 (community edition)
+# MongoDB (7.0 on Ubuntu 22.04, 8.0 noble packages on 24.04 and newer)
 if ! command -v mongod >/dev/null 2>&1; then
-  echo "▶ [1b/8] Installing MongoDB 7.0..."
-  curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc | gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor
-  CODENAME=$(lsb_release -cs)
-  # Ubuntu 24.04 uses jammy repo (mongo not yet shipping noble repo as of writing)
-  [[ "$CODENAME" == "noble" ]] && CODENAME="jammy"
-  echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu $CODENAME/mongodb-org/7.0 multiverse" \
-    > /etc/apt/sources.list.d/mongodb-org-7.0.list
+  if [[ "$(lsb_release -cs)" == "jammy" ]]; then MVER=7.0; MCODE=jammy; else MVER=8.0; MCODE=noble; fi
+  echo "▶ [1b/8] Installing MongoDB $MVER..."
+  curl -fsSL https://www.mongodb.org/static/pgp/server-$MVER.asc | gpg --yes -o /usr/share/keyrings/mongodb-server-$MVER.gpg --dearmor
+  echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-$MVER.gpg ] https://repo.mongodb.org/apt/ubuntu $MCODE/mongodb-org/$MVER multiverse" \
+    > /etc/apt/sources.list.d/mongodb-org-$MVER.list
   apt-get update -qq
   apt-get install -y -qq mongodb-org
   systemctl enable mongod
@@ -118,7 +117,7 @@ if [[ -d venv ]] && ! ./venv/bin/python -c 'import sys; sys.exit(sys.version_inf
   rm -rf venv
 fi
 if [[ ! -d venv ]]; then
-  python3.11 -m venv venv
+  $UV venv --seed --python 3.11 venv
 fi
 ./venv/bin/pip install --quiet --upgrade pip wheel
 ./venv/bin/pip install --quiet -r requirements.txt --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
