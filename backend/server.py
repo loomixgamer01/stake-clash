@@ -2931,6 +2931,7 @@ async def promotions_program(user=Depends(get_current_user)):
                                               "valid_referral": {"$ne": True}, "is_demo": {"$ne": True}})
     rates = {lv: float(custom.get(lv, cfg["commission_pct"].get(lv, 0))) for lv in ("1", "2", "3")}
     return {
+        "invited": count + pending,
         "commission_pct": rates,
         "custom_rate": bool(custom),
         "valid_referrals": count,
@@ -6555,7 +6556,7 @@ async def public_bonuses():
     charts.append({"id": "spin", "title": "Lucky spin", "headline": f"₹{min(spin_vals)} to ₹{max(spin_vals)}",
                    "note": "1 free spin every 24 hours.", "rows": []})
     charts.append({"id": "milestones", "title": "Invite rewards", "headline": f"Up to ₹{max(m['reward'] for m in ref['milestones']):,}",
-                   "note": f"A friend counts once they recharge ₹{ref['valid_min_deposit']:,} or more and play.", "to": "/promotions",
+                   "note": f"A friend counts once they recharge ₹{ref['valid_min_deposit']:,} or more and play.", "to": "/invitation-bonus",
                    "rows": [[f"{m['friends']} friend{'s' if m['friends'] > 1 else ''}", f"₹{m['reward']:,}"] for m in ref["milestones"]]})
     news.append(f"Invite friends and earn up to ₹{max(m['reward'] for m in ref['milestones']):,} in rewards")
     pct = ref["commission_pct"]

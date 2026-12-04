@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Gift, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import api from "../lib/api";
+import { PageHeader } from "../components/PageHeader";
 
 const Chart = ({ c }) => (
   <div className="rounded-xl border border-white/5 bg-[#1B1D21] p-4" data-testid={`bonus-chart-${c.id}`}>
@@ -34,12 +35,7 @@ export default function Bonuses() {
 
   return (
     <div className="pb-12" data-testid="bonuses-page">
-      <Link to="/games" data-testid="bonuses-back" className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-yellow-300 mb-4">
-        <ArrowLeft className="w-3.5 h-3.5" /> Back
-      </Link>
-      <h1 className="font-heading text-3xl font-semibold inline-flex items-center gap-3">
-        <Gift className="w-7 h-7 text-yellow-300" /> Bonuses
-      </h1>
+      <PageHeader title="Bonuses" />
       <p className="text-sm text-slate-400 mt-2" data-testid="bonuses-terms">{data?.terms}</p>
       {!data && <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-yellow-400" /></div>}
       <div className="space-y-3 mt-5">

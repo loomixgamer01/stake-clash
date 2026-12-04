@@ -737,3 +737,10 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Home game previews play once then stay still (were 7 looping animations); blur effects, glow blobs and pulsing disabled in the player app via CSS.
 - Bonus boxes (Activity list, Bonuses page) flattened to plain cards with solid icon tiles. "Agent salary" card removed (showed an estimate nothing paid).
 - Self-tested with screenshot (no skeleton on tab switches). Real-phone smoothness not measured.
+
+## Dec 2026 — Invitation bonus + VIP pages, consistent back
+- New pages: /invitation-bonus (one card per milestone: invitees, recharge per person, progress, Received/Unfinished; paid once per account, auto-credited) and /vip (today's play, level cards, benefits, Levels/Rules). VIP is status only (badge + priority withdrawals from Platinum); no level-up/monthly cash rewards exist.
+- Invite bonus box removed from Promotion tab (now a menu row linking to its own page). VipCard removed from Account (VIP tile opens /vip).
+- Shared `components/PageHeader.jsx`: back arrow returns to the page the player came from (Bonuses, Invitation bonus, VIP, 4 agency sub-pages). Activity "Daily check-in" tile scrolls to the check-in on the same page.
+- `/promotions/program` now returns `invited`.
+- Self-tested with screenshots only (no testing agent run). Wallet tab not restyled yet.

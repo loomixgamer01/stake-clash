@@ -150,7 +150,7 @@ export default function RewardsList({ onSalaryStub }) {
 
       {/* VIP tier */}
       {vip && (
-        <div className="rounded-xl border border-white/5 bg-[#1B1D21] overflow-hidden" data-testid="bonus-vip-card">
+        <div className="rounded-xl border border-white/5 bg-[#1B1D21] overflow-hidden cursor-pointer" data-testid="bonus-vip-card" onClick={() => navigate("/vip")}>
           <div className="flex items-center gap-3 px-3 py-3">
             <PosterCrown />
             <div className="flex-1 min-w-0">

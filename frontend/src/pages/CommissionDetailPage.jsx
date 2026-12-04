@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api, { errorText } from "../lib/api";
@@ -40,9 +41,7 @@ export default function CommissionDetailPage() {
 
   return (
     <div data-testid="commission-detail-page">
-      <Link to="/promotions" className="inline-flex items-center gap-1.5 text-xs text-slate-400 mb-3">
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to Agency
-      </Link>
+      <PageHeader title="Commission detail" />
       <div className="flex items-center gap-2 mb-3">
         <ScrollText className="w-5 h-5 text-yellow-400" />
         <h1 className="text-xl font-semibold text-slate-100">Commission detail</h1>

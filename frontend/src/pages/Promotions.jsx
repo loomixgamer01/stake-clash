@@ -9,7 +9,6 @@ import {
   BookOpen, HeadphonesIcon, Wallet, TrendingUp, Award, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
-import InviteMilestones from "../components/InviteMilestones";
 
 /**
  * BDG-style "Agency" dashboard.
@@ -131,10 +130,9 @@ export default function Promotions() {
         </button>
       </div>
 
-      <InviteMilestones />
-
       {/* Menu rows */}
       <div className="space-y-2 mb-4">
+        <MenuRow to="/invitation-bonus" icon={Award} label="Invitation bonus" hint="One-time rewards for inviting friends" testid="agency-menu-invite-bonus" />
         <MenuRow to="/promotions/subordinates" icon={Users} label="Subordinate data" hint={`${ov.direct.registered + ov.team.registered} members`} testid="agency-menu-subordinates" />
         <MenuRow to="/promotions/commission" icon={ScrollText} label="Commission detail" hint={`${ov.week.entries} entries this week`} testid="agency-menu-commission" />
         <MenuRow to="/promotions/rules" icon={BookOpen} label="Invitation rules" hint="How referral works" testid="agency-menu-rules" />
@@ -143,7 +141,7 @@ export default function Promotions() {
       </div>
 
       {/* Promotion data footer */}
-      <div className="rounded-xl border border-white/10 bg-black/30 p-3" data-testid="agency-footer">
+      <div className="rounded-xl border border-white/5 bg-[#1B1D21] p-3" data-testid="agency-footer">
         <div className="flex items-center gap-2 mb-2">
           <Award className="w-3.5 h-3.5 text-yellow-400" />
           <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-300">Promotion data</div>
@@ -178,7 +176,7 @@ function StatColumn({ title, testid, rows }) {
 function MenuRow({ to, icon: Icon, label, hint, testid }) {
   return (
     <Link to={to} data-testid={testid}
-          className="flex items-center gap-3 rounded-xl px-3 py-3 bg-black/30 border border-white/5 hover:border-yellow-500/30 active:bg-white/5 press-haptic transition-colors">
+          className="flex items-center gap-3 rounded-xl px-3 py-3 bg-[#1B1D21] border border-white/5 active:opacity-80">
       <div className="w-9 h-9 rounded-lg bg-yellow-500/15 flex items-center justify-center shrink-0">
         <Icon className="w-4.5 h-4.5 text-yellow-300" />
       </div>

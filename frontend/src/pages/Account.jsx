@@ -11,7 +11,6 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { safeCopy } from "../lib/clipboard";
-import VipCard from "../components/VipCard";
 
 function ListRow({ to, icon, tone, label, value, testid }) {
   return (
@@ -99,7 +98,7 @@ export default function Account() {
             <TileLink to="/wallet?tab=history" icon={WalletIcon} tone="red" label="Wallet" size={36} testid="account-row-history-wallet" />
             <TileLink to="/wallet?tab=recharge" icon={ArrowDownToLine} tone="orange" label="Deposit" size={36} testid="account-row-recharge" />
             <TileLink to="/wallet?tab=withdraw" icon={ArrowUpFromLine} tone="blue" label="Withdraw" size={36} testid="account-row-withdraw" />
-            <TileLink to="/promotions" icon={Crown} tone="green" label="VIP" size={36} testid="account-row-promo" />
+            <TileLink to="/vip" icon={Crown} tone="green" label="VIP" size={36} testid="account-row-promo" />
           </div>
         </div>
 
@@ -109,8 +108,6 @@ export default function Account() {
           <HistoryCard to="/wallet?tab=recharge" icon={ArrowDownToLine} tone="red" title="Deposit" sub="My deposit history" testid="account-card-deposit" />
           <HistoryCard to="/wallet?tab=withdraw" icon={ArrowUpFromLine} tone="orange" title="Withdraw" sub="My withdraw history" testid="account-card-withdraw" />
         </div>
-
-        <VipCard />
 
         <div className="rounded-xl bg-[#1B1D21] border border-white/5 p-4">
           <div className="text-sm text-zinc-400">My referral code</div>

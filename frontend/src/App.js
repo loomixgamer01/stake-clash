@@ -42,6 +42,8 @@ const BankAccounts = lazy(pageLoaders.BankAccounts);
 const Security = lazy(pageLoaders.Security);
 const Terms = lazy(pageLoaders.Terms);
 const Bonuses = lazy(pageLoaders.Bonuses);
+const InvitationBonus = lazy(pageLoaders.InvitationBonus);
+const Vip = lazy(pageLoaders.Vip);
 const Privacy = lazy(pageLoaders.Privacy);
 const HowToPlay = lazy(pageLoaders.HowToPlay);
 const Help = lazy(pageLoaders.Help);
@@ -113,6 +115,8 @@ export default function App() {
               <Route path="/account/security" element={<Protected><Security /></Protected>} />
               <Route path="/terms" element={<Protected><Terms /></Protected>} />
               <Route path="/bonuses" element={<Protected><Bonuses /></Protected>} />
+              <Route path="/invitation-bonus" element={<Protected><InvitationBonus /></Protected>} />
+              <Route path="/vip" element={<Protected><Vip /></Protected>} />
               <Route path="/privacy" element={<Protected><Privacy /></Protected>} />
               <Route path="/how-to-play" element={<Protected><HowToPlay /></Protected>} />
               <Route path="/help" element={<Protected><Help /></Protected>} />

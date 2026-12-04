@@ -49,17 +49,17 @@ export default function History() {
               className="mt-3 inline-flex items-center justify-center h-10 px-7 rounded-full border border-[#F5C518]/60 text-[#F5C518] text-sm">Bonus details</Link>
       </div>
       <div className="grid grid-cols-4 gap-1 mb-5" data-testid="activity-tiles">
-        <TileLink to="/bonuses" icon={CalendarCheck} tone="coral" label="Daily check-in" testid="activity-tile-daily" />
-        <TileLink to="/promotions" icon={UserPlus} tone="blue" label="Invitation bonus" testid="activity-tile-invite" />
+        <TileLink onClick={() => document.querySelector('[data-testid="bonuses-showcase"]')?.scrollIntoView({ behavior: "smooth" })} icon={CalendarCheck} tone="coral" label="Daily check-in" testid="activity-tile-daily" />
+        <TileLink to="/invitation-bonus" icon={UserPlus} tone="blue" label="Invitation bonus" testid="activity-tile-invite" />
         <TileLink to="/promotions/rebate" icon={Percent} tone="orange" label="Team rebate" testid="activity-tile-rebate" />
-        <TileLink to="/promotions" icon={Crown} tone="green" label="VIP levels" testid="activity-tile-vip" />
+        <TileLink to="/vip" icon={Crown} tone="green" label="VIP levels" testid="activity-tile-vip" />
       </div>
       <div className="grid grid-cols-2 gap-3 mb-5">
         <Link to="/bonuses" data-testid="activity-card-bonuses" className="rounded-xl overflow-hidden bg-[#1B1D21] border border-white/5 active:opacity-80 transition-opacity">
           <div className="h-20 flex items-center justify-center" style={{ background: "linear-gradient(135deg,#FF9A8B,#E8483A)" }}><Gift className="w-9 h-9 text-white" /></div>
           <div className="p-3"><div className="text-[15px] font-semibold text-zinc-100">Bonuses</div><div className="text-xs text-zinc-500 mt-0.5">Every bonus and how it is paid</div></div>
         </Link>
-        <Link to="/promotions/rules" data-testid="activity-card-invite" className="rounded-xl overflow-hidden bg-[#1B1D21] border border-white/5 active:opacity-80 transition-opacity">
+        <Link to="/invitation-bonus" data-testid="activity-card-invite" className="rounded-xl overflow-hidden bg-[#1B1D21] border border-white/5 active:opacity-80 transition-opacity">
           <div className="h-20 flex items-center justify-center" style={{ background: "linear-gradient(135deg,#F7D774,#C8922A)" }}><UserPlus className="w-9 h-9 text-white" /></div>
           <div className="p-3"><div className="text-[15px] font-semibold text-zinc-100">Invite friends</div><div className="text-xs text-zinc-500 mt-0.5">Share your link and earn rewards</div></div>
         </Link>

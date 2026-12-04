@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../lib/api";
@@ -18,9 +19,7 @@ export default function RebateRatioPage() {
 
   return (
     <div data-testid="rebate-ratio-page" className="pb-24">
-      <Link to="/promotions" className="inline-flex items-center gap-1.5 text-xs text-slate-400 mb-3">
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to Agency
-      </Link>
+      <PageHeader title="Rebate ratio" />
       <div className="flex items-center gap-2 mb-4">
         <Percent className="w-5 h-5 text-yellow-400" />
         <h1 className="text-xl font-semibold text-slate-100">Rebate ratio</h1>
