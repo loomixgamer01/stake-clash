@@ -715,3 +715,12 @@ User caught that VIP tiers were **loss-making**: Diamond ×3 daily bonus multipl
 - Change password inside account: new password + confirm only (no current password) — user's explicit choice.
 - AI support: "Check a recharge or withdrawal" button lists the player's own recent orders (GET /api/ai/support/orders); tapping one sends order_type/order_id to /api/ai/support/chat and the live order record is injected into the prompt. Other players' orders → 404.
 - Self-tested (curl + screenshot). AI reply wording verified with a direct model call; in-app AI reply NOT verified in preview because the saved ANTHROPIC_API_KEY is rejected ("invalid x-api-key").
+
+## Dec 2026 — Contrast, INR wording, demo accounts, Excel-style admin
+- Player app: same black + yellow, higher contrast (CSS overrides scoped to `.player-app` / `.grid-bg` at end of index.css).
+- "coins" wording replaced by ₹ / balance in player UI, backend messages and AI prompts (DB field is still `coins`).
+- Demo accounts: POST/GET/DELETE /api/demo-accounts (admin: all; manager: own, no limits). Visible "Demo" badge in header; excluded from commission, reports, live ticker, leaderboard; withdrawals never pay real money.
+- Admin + manager: Excel-style grid CSS on all tables; Recharges, Withdrawals, Audit, Winners & losers, Performing agents converted to tables with totals; "Export to Excel" button (lib/excel.js, SheetJS) exports every table on the current page with SUM formulas (only rows shown on screen; dates as text).
+- USDT receiving wallet: Admin → Recharges → payment channel (type USDT) → "Wallet address (T…)". All deposits go to that one wallet; orders are told apart by a unique amount. Per-order generated addresses NOT built (needs private keys on server; standing compliance constraint).
+- Tested: iteration_34 (backend 14/14, frontend 100%).
+- Still card/form style (no table): Dashboard, Settings, Game RTP, Growth tips, Player search, Casino, AI assistant.

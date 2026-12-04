@@ -1,0 +1,26 @@
+{
+  "summary": "Iteration 34: tested demo-account endpoints, change-password simplification, removed email endpoints, AI support orders, and the Excel grid + Export to Excel UX on admin/manager/player apps. 14/15 backend tests pass (1 skipped only because the admin had no non-player order available to test cross-user 404). Frontend verified end-to-end: admin Demo Accounts (create/list/delete), Recharges Excel-style table (header, # col, TOTAL footer with SUM formulas), Export to Excel downloads a real xlsx with numeric amount cells and =SUM(..) in the TOTAL row and the Action column excluded. Manager panel shows Demo accounts/Recharges/Withdrawals tabs with Export button. Player app on 390x844: demo account shows DEMO badge, wallet uses ₹Balance wording (no 'coins' visible), /account/security has only sec-new + sec-confirm, /forgot-password renders no reset form, /games pages (mines, wallet) render with good contrast on the dark mobile frame.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter34_demo_accounts.py",
+    "/app/test_reports/pytest/iter34_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is >6500 lines — recommend splitting into resource-scoped routers (users, demo, payments, games, admin). This is a repeat comment from previous iterations.",
+    "Excel export: dates are written as text strings (e.g. '11/13/2026, 4:51:47 PM'). Not failing per spec (only amount cols need to be numeric) but consider shipping real datetime values with Excel number_format for better UX."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter34_demo_accounts.py"],
+  "success_rate": {"backend": "100% (14/14 executed)", "frontend": "100%"},
+  "test_credentials": "admin@coinclash.io/admin123, player@coinclash.io/player123, X-Auth-Token header",
+  "seed_data_creation": "Temporary TEST_ manager + demo accounts created during tests were all cleaned up (DELETE /api/demo-accounts/{id}).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend regression suite at /app/backend/tests/test_iter34_demo_accounts.py covers demo-accounts RBAC, leaderboard exclusion, change-password-only-new, removed forgot-password/email-settings endpoints, and AI support orders shape. Admin promote-manager endpoint confirmed working: POST /api/admin/users/{id}/promote-manager. Frontend selectors verified: admin-nav-demo, demo-balance-input, demo-create-btn, demo-created-box, demo-accounts-table, demo-row-{id}, demo-delete-{id}, mp-tab-all, mp-table, wd-table, export-excel-btn, manager-tab-{team|recharges|withdrawals|demo}, demo-badge, sec-new, sec-confirm.",
+  "rca of the issue": "No bugs found."
+}
